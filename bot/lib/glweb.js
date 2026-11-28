@@ -117,7 +117,7 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
         } else { last = (j.error && (j.error.message || j.error.code)) || ('HTTP ' + r.status);
           if (lite) { liteFail = true; log(`[攻略平台] 模型 ${model} 关掉思考重写没成：${String(last).slice(0, 120)}`); } // 关思考是补救的一步，不成不算这个模型坏了
           else { log(`[攻略平台] 模型 ${model} 不可用：${last}`); LLMERR[model] = { at: Date.now(), msg: String(last).slice(0, 160) }; if (/Arrearage|FreeTierOnly|insufficient|overdue|欠费|余额不足|Quota/i.test(String(last)) && bossDm && Date.now() - (META.llmAlertAt || 0) > 6 * 3600e3) { META.llmAlertAt = Date.now(); saveMeta(); bossDm(`⚠️ 攻略平台的大模型调用被拒了（${model}）：${String(last).slice(0, 120)}\n多半是阿里云百炼欠费或免费额度用完，要去充值，不然出稿和审稿会停。`).catch(() => { }); } } }
-      } catch (e) { last = e.message; if (lite) liteFail = true; }
+      } catch (e) { last = e.message; if (lite) liteFail = true; log(`[攻略平台] 模型 ${model} 没等到结果${lite ? '（关思考那遍）' : big ? '（加大额度那遍）' : ''}：${String(e.message).slice(0, 80)}`); } // 超时、断网以前不留痕迹，查问题时看不出一篇稿卡在哪
       if (liteFail) { if (cut) return cut; tries.splice(i + 1, 0, [u, k, model, 'big']); }
     }
     if (cut) return cut;

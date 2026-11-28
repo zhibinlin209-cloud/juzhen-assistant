@@ -229,7 +229,7 @@ ${JSON.stringify(F)}`;
   }
   function todos(F) {
     const out = [];
-    F.suggest.forEach(h => out.push({ key: `投放|${h.plat}|${h.acc}|${h.title.slice(0, 30)}`, type: '投放建议', title: `${h.plat}·${h.acc}「${h.title.slice(0, 20) || '没写标题'}」值得投放`, detail: `${h.date} 发布，${fmt(h.views)}（账号常态 ${h.times} 倍），互动率 ${h.engRate}%，还没投流` }));
+    F.suggest.forEach(h => out.push({ key: `投放|${h.plat}|${h.acc}|${h.title.slice(0, 30)}`, type: '投放建议', title: `${h.plat}·${h.acc}「${h.title.slice(0, 20) || '没写标题'}」值得投放`, detail: `${h.date} 发布，${h.plat === '小红书' ? '小眼睛' : '播放'} ${fmt(h.views)}（账号常态的 ${h.times} 倍），互动率 ${h.engRate}%，还没投流` }));
     F.alerts.forEach(a => out.push({ key: `${F.date}|${a}`, type: /差评|评分/.test(a) ? '口碑' : '营业异常', title: a, detail: `${F.date} 经营数据` }));
     return out;
   }
