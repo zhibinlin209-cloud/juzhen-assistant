@@ -594,7 +594,8 @@ ${shopLines}
     const cities = []; for (const r of rows.values()) { let c = cities.find(x => x.city === r.city); if (!c) { c = Object.assign({ city: r.city, target: +T['c:' + r.city] || 0, stores: [] }, zero()); cities.push(c); } c.stores.push(r); ['made', 'ok', 'out', 'pub', 'wait'].forEach(k => { c[k] += r[k]; }); }
     const per = x => { x.need = x.target > x.pub ? x.target - x.pub : 0; x.perDay = x.need && left ? Math.ceil(x.need / left) : 0; }; cities.forEach(c => { per(c); c.stores.forEach(per); });
     const mons = []; for (let i = -2; i <= 1; i++) mons.push(new Date(Date.UTC(+cur.slice(0, 4), +cur.slice(5) - 1 + i, 1)).toISOString().slice(0, 7));
-    return { month, cur, months: mons, left, dim, cities }; }
+    const nextM = mons[3]; const nextSet = Object.entries((META.targets || {})[nextM] || {}).filter(([, v]) => +v > 0).map(([k, v]) => `${/^c:/.test(k) ? k.slice(2) : ((briefs().find(b => 'b:' + b.id === k) || {}).name || '').split(' · ')[0]} ${v} 条`); // 本月页面上提醒一句：下个月的目标已经设了哪些
+    return { month, cur, months: mons, left, dim, cities, nextM, nextSet }; }
   function setTarget(month, key, v) { if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('月份不对'); key = String(key || ''); const ok = /^c:/.test(key) ? briefs().some(b => (b.city || '其他') === key.slice(2)) : /^b:/.test(key) ? briefs().some(b => b.id === key.slice(2)) : false; if (!ok) throw new Error('没有这个城市或门店');
     const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function pubs() { const today = bjDay(); const L = []; for (const b of batches()) for (const n of b.notes) { if (!n.assign) continue; const late = !n.pub && n.assign.date < today ? Math.round((Date.parse(today) - Date.parse(n.assign.date)) / DAY) : 0;
