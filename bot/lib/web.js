@@ -69,9 +69,17 @@ function createWeb({ feat, cfg, brief, log, activity, bossId, port, dispatch, do
   const send = (res, code, body, type, extra) => { res.writeHead(code, Object.assign({ 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }, extra || {})); res.end(body); };
   const page = p => { try { return fs.readFileSync(path.join(__dirname, '..', 'cockpit', p)); } catch (e) { return null; } };
 
-  let cache = null;
+  // 老板驾驶舱的数据：算一次要读好几张飞书表（约 10 秒）。原来缓存 3 分钟就作废，林总每次打开都要等 10 秒，等的时候页面上还摆着示例数字（2026-11-29 夜里巡检发现）。
+  // 现在：有旧的先给旧的（标 stale，页面显示「N 分钟前的数据，更新中」并自己再取一次），后台同一时间只算一份；算好存盘，服务重启后也能马上给上一次的。不额外定时去读飞书，没人看就不算。
+  const STATE_F = path.join(process.env.BOT_DATA_DIR || path.join(__dirname, '..'), 'cockpit-state.json');
+  let cache = null, flight = null; try { const c = JSON.parse(fs.readFileSync(STATE_F, 'utf8')); if (c && c.v && c.at) cache = c; } catch (e) { }
+  function refreshState() { if (!flight) flight = computeState().then(v => { cache = { at: Date.now(), v }; try { const t = STATE_F + '.tmp'; fs.writeFileSync(t, JSON.stringify(cache), { mode: 0o600 }); fs.renameSync(t, STATE_F); } catch (e) { } return v; }).finally(() => { flight = null; }); return flight; }
   async function state() {
-    if (cache && Date.now() - cache.at < 3 * 60e3) return cache.v;
+    if (cache && Date.now() - cache.at < 3 * 60e3) return Object.assign({}, cache.v, { at: cache.at });
+    if (cache && Date.now() - cache.at < 36 * 3600e3) { refreshState().catch(e => log('[驾驶舱] 取数出错：' + e.message)); return Object.assign({}, cache.v, { at: cache.at, stale: true }); }
+    const v = await refreshState(); return Object.assign({}, v, { at: cache ? cache.at : Date.now() });
+  }
+  async function computeState() {
     const [F, todos, last, adsA, pipe, deepA] = await Promise.all([brief.facts(), brief.listTodos().catch(() => []), brief.latest().catch(() => null), brief.latestAds ? brief.latestAds().catch(() => null) : null, dispatch && dispatch.pipeline ? dispatch.pipeline().catch(() => null) : null, brief.latestKind ? brief.latestKind('内容分析').catch(() => null) : null]);
     const A = activity();
     const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('en-US');
@@ -81,31 +89,38 @@ function createWeb({ feat, cfg, brief, log, activity, bossId, port, dispatch, do
     const reported = F.stores.length, known = reported + F.missing.length;
     const bad = F.stores.reduce((s, r) => s + r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0), 0);
     const C = F.content || {}; const cy = Object.values(C).reduce((s, v) => s + v.yesterday, 0), c7 = Object.values(C).reduce((s, v) => s + v.last7, 0);
+    const partial = reported > 0 && known > reported; // 半夜和清晨日报还没收全：数字只是已收到的几家，要说清楚
+    const chan = (fn, none) => { try { const L = fn ? fn() : []; if (L.some(x => x.已授权)) return '已授权，取数在接'; if (L.some(x => x.有密钥)) return '密钥已录，等授权'; } catch (e) { } return none; }; // 原来写死「接口待申请」，早就不是了
+    const chJg = chan(jgStatus, '应用已建，等录密钥授权'), chOe = chan(oeStatus, '已入驻，应用待提交');
+    // 待拍板：同一家店同一种提醒每天都会新生成一条（美团评分一直 4.4 就天天一条），攒成一大串。「待定」里同店同类的并成一条，页面上点一次按钮整组处理
+    const gkey = t => t.type === '投放建议' ? 'ad|' + t.id : t.type + '|' + String(t.title).replace(/[\d.,，%+\-→←\s]+/g, '#');
+    const groups = new Map(), shown = []; const dayOf = t => (String(t.detail).match(/\d{1,2}\/\d{1,2}/) || [''])[0];
+    todos.forEach(t => { const pend = t.status === '待定'; if (!pend && Date.now() - t.last >= 3 * DAY) return; /* 处理过的只留近 3 天的，也按同店同类并成一条 */ const k = (pend ? '' : t.status + '|') + gkey(t), g = groups.get(k); if (g) { g.ids.push(t.id); g.n++; g.since = dayOf(t) || g.since; } else { const o = Object.assign({ ids: [t.id], n: 1, since: '' }, t); groups.set(k, o); shown.push(o); } });
     const v = {
       sample: false, boss: cfg.bossName || '林智斌', briefTime: cfg.briefTime || '09:00', date: F.date, weekday: F.weekday, now: Date.now(),
-      ceo: { patrols: A.patrols, reports: A.count('ceo'), say: (F.alerts[0] ? F.alerts.slice(0, 2).join('；') : (reported ? `昨天 ${reported} 家店营业额合计 ${fmt(F.total)}${F.totalWow != null ? '，比上周同日 ' + pct(F.totalWow) : ''}` : '昨天还没有收到门店日报')) + (F.suggest.length ? `；${F.suggest.length} 条内容值得投放还没投` : '') + '。', last: hm(A.last('ceo').at) },
+      ceo: { patrols: A.patrols, reports: A.count('ceo'), say: (F.alerts[0] ? F.alerts.slice(0, 2).join('；') : (reported ? `${partial ? `昨天的日报才收到 ${reported}/${known} 家，这 ${reported} 家` : `昨天 ${reported} 家店`}营业额合计 ${fmt(F.total)}${F.totalWow != null ? '，比上周同日 ' + pct(F.totalWow) : ''}` : '昨天还没有收到门店日报')) + (F.suggest.length ? `；${F.suggest.length} 条内容值得投放还没投` : '') + '。', last: hm(A.last('ceo').at) },
       agents: [
-        { key: 'biz', name: '经营 Agent', hue: 'amber', status: 'ok', big: reported ? fmt(F.total) : '—', unit: '元 · 昨天合计', last: `${hm(A.last('biz').at)} ${A.last('biz').what || '等日报'}`, next: '每 10 分钟', up: `日报 ${hm(A.last('biz').at)}`, down: '补收 每10分钟',
-          sub: [['日报已收', known ? `${reported} / ${known} 家` : '—'], ['比上周同日', pct(F.totalWow)], ['近7天同比去年', pct(F.totalYoy7)], ['未收到', F.missing.slice(0, 3).join('、') || '无']],
+        { key: 'biz', name: '经营 Agent', hue: 'amber', status: 'ok', big: reported ? fmt(F.total) : '—', unit: partial ? `元 · 昨天 ${reported}/${known} 家合计` : '元 · 昨天合计', last: `${hm(A.last('biz').at)} ${A.last('biz').what || '等日报'}`, next: '每 10 分钟', up: `日报 ${hm(A.last('biz').at)}`, down: '补收 每10分钟',
+          sub: [['日报已收', known ? `${reported} / ${known} 家` : '—'], ['比上周同日', pct(F.totalWow)], ['近7天同比去年', pct(F.totalYoy7)], ['未收到', F.missing.length ? F.missing.slice(0, 3).map(n => n.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, '')).join('、') + (F.missing.length > 3 ? ` 等 ${F.missing.length} 家` : '') : '无']],
           kids: F.stores.slice(0, 6).map(r => ({ name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: r.wow != null ? '比上周 ' + pct(r.wow) : '无上周数据', val: fmt(r.revenue), tone: r.wow != null && r.wow < -0.15 ? 'bad' : 'ok' })) },
         { key: 'content', name: '内容 Agent', hue: 'cyan', status: 'ok', big: String(cy), unit: '条 · 昨天发布', last: `${hm(A.last('content').at)} ${A.last('content').what || '—'}`, next: '随群消息', up: `登记 今天 ${A.count('content')} 次`, down: '截图/分享 随到随办',
           sub: [['近 7 天', `${c7} 条`], ['今日派稿', pipe ? `${pipe.done} / ${pipe.today} 已发` : '—'], ['稿件库待派', pipe ? `${pipe.unassigned} 篇` : '—']],
           kids: Object.entries(C).map(([p, x]) => ({ name: p, note: `近7天 ${x.last7} 条`, val: `${x.yesterday}`, tone: x.yesterday ? 'ok' : 'warn' })) },
         { key: 'ads', name: '投放 Agent', hue: 'green', status: F.suggest.length ? 'wait' : 'ok', big: String(F.suggest.length), unit: '条 · 建议投放', last: `${hm(A.last('ceo').at)} 筛选`, next: `明天 ${cfg.briefTime || '09:00'}`, up: `建议 ${F.suggest.length} 条`, down: '按档案标准筛选',
-          sub: [['推广通 近7天', F.tgt ? `${fmt(F.tgt.spend7)} 元 / ${F.tgt.orders7} 单（${F.tgt.dOrders}）` : '等报表接入'], ['推广通建议', F.tgt ? (['可加投', '要调整', '检查'].map(k => [k, F.tgt.stores.filter(o => o.verdict === k).length]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ') || '都维持') : '—'], ['聚光', '接口待申请'], ['本地推', '接口待申请']],
+          sub: [['推广通 近7天', F.tgt ? `${fmt(F.tgt.spend7)} 元 / ${F.tgt.orders7} 单（${F.tgt.dOrders}）` : '等报表接入'], ['推广通建议', F.tgt ? (['可加投', '要调整', '检查'].map(k => [k, F.tgt.stores.filter(o => o.verdict === k).length]).filter(x => x[1]).map(x => x[0] + ' ' + x[1]).join(' · ') || '都维持') : '—'], ['聚光', chJg], ['本地推', chOe]],
           kids: F.suggest.concat(F.hot.filter(h => !F.suggest.includes(h) && !h.boosted)).slice(0, 5).map(h => ({ name: `${h.acc}`, note: `${h.plat} · ${F.suggest.includes(h) ? '建议投' : (h.why || '')}`, val: fmt(h.views), tone: F.suggest.includes(h) ? 'ok' : 'warn' })) },
         { key: 'rep', name: '口碑 Agent', hue: 'rose', status: bad ? 'wait' : 'ok', big: String(bad), unit: '条 · 昨天差评', last: `${hm(A.last('biz').at)} 读日报`, next: '每 10 分钟', up: `差评 ${bad} 条`, down: '评分随日报更新',
           sub: [['评分下降', `${F.alerts.filter(a => /评分/.test(a)).length} 家`], ['外卖评分', F.stores.some(r => r.wmScore != null) ? '已接入' : '日报待加'], ['抖音评分', F.stores.some(r => r.dyScore != null) ? '已接入' : '日报待加']],
           kids: F.stores.filter(r => r.dpScore != null || r.mtScore != null).slice(0, 6).map(r => { const b = r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0); return { name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: `点评 ${r.dpScore ?? '—'} · 美团 ${r.mtScore ?? '—'}`, val: b ? `差评 ${b}` : '0', tone: b ? 'bad' : 'ok' }; }) }
       ],
-      todos: todos.filter(t => t.status === '待定' || Date.now() - t.last < 3 * DAY).slice(0, 20),
+      todos: shown.slice(0, 40), todoN: shown.filter(t => t.status === '待定').length, todoRaw: todos.filter(t => t.status === '待定').length, chan: { jg: chJg, oe: chOe }, partial: partial ? { got: reported, all: known } : null,
       stores: F.stores.map(r => ({ store: r.store, revenue: r.revenue, wow: r.wow, yoy: r.yoy ?? null, yoy7: r.yoy7 ?? null, bad: r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0), dp: r.dpScore, mt: r.mtScore, wm: r.wmScore ?? null, dy: r.dyScore ?? null, dpBad: r.dpBad, mtBad: r.mtBad, wmBad: r.wmBad || 0, dyBad: r.dyBad || 0, dpPrev: r.dpScorePrev, mtPrev: r.mtScorePrev })),
       rules: { scoreMin: 4.5, minBy: Object.assign({ dp: null, mt: 4.5, wm: 4.5, dy: 4.5 }, cfg.scoreMinBy || {}), engXhs: 5, engDy: 3, minXhs: 1000, minDy: 3000, hotTimes: 2 },
       content: F.content, top7: F.top7 || [], hot: F.hot, tgt: F.tgt || null, ads: adsA ? { text: adsA.text, at: adsA.at, by: adsA.by } : null, deep: deepA ? { text: deepA.text, at: deepA.at, by: deepA.by } : null, pipe: pipe || null,
       missing: F.missing, brief: last ? last.text : '', briefAt: last ? last.at : 0,
       suggest: F.suggest, near: F.hot.filter(h => !F.suggest.includes(h) && !h.boosted).slice(0, 6), spend: [], notes: F.notes
     };
-    cache = { at: Date.now(), v }; return v;
+    return v;
   }
 
   const server = http.createServer(async (req, res) => {
@@ -269,7 +284,11 @@ function createWeb({ feat, cfg, brief, log, activity, bossId, port, dispatch, do
       if (!who) return send(res, 401, JSON.stringify({ error: '需要登录' }));
       if (p === '/api/ops' && req.method === 'GET' && ops) { const q = k => String(u.searchParams.get(k) || ''), ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); const from = ok(q('from')) ? q('from') : (ok(q('date')) ? q('date') : ''), to = ok(q('to')) ? q('to') : from, mode = ['day', 'week', 'month', 'custom'].includes(q('mode')) ? q('mode') : ''; try { const day = from ? ops.rangeData(from, to, mode || (from === to ? 'day' : 'custom')) : ops.dailyData(); const n = Math.round((Date.parse(day.to) - Date.parse(day.from)) / 864e5) + 1; return send(res, 200, JSON.stringify({ ok: true, role: who === 'ops' ? 'ops' : 'boss', day, trend: ops.trend(Math.min(Math.max(n, +u.searchParams.get('days') || 35), 120), day.to), gj: gj ? gj.status() : null, last: onGj && onGj.lastTexts ? onGj.lastTexts() : {} })); } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
       if (p === '/api/state' && req.method === 'GET') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '这是老板的页面' })); return send(res, 200, JSON.stringify(await state())); }
-      if (p === '/api/todo' && req.method === 'POST') { let b = ''; for await (const c of req) { b += c; if (b.length > 4096) break; } const j = JSON.parse(b || '{}'); await brief.setTodo(String(j.id || ''), String(j.status || '')); cache = null; log(`[驾驶舱] 待办 ${j.id} → ${j.status}`); return send(res, 200, '{"ok":true}'); }
+      if (p === '/api/todo' && req.method === 'POST') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '这是老板的页面' })); let b = ''; for await (const c of req) { b += c; if (b.length > 8192) break; } const j = JSON.parse(b || '{}');
+        const ids = [...new Set((Array.isArray(j.ids) && j.ids.length ? j.ids : [j.id]).map(x => String(x || '')).filter(x => x && x.length < 60))].slice(0, 60), st = String(j.status || ''); if (!ids.length) return send(res, 400, JSON.stringify({ error: '没有要改的事项' }));
+        for (const id of ids) await brief.setTodo(id, st);
+        if (cache) { (cache.v.todos || []).forEach(t => { if ((t.ids || [t.id]).some(x => ids.includes(x))) t.status = st; }); cache.at = Math.min(cache.at, Date.now() - 4 * 60e3); } // 下次打开先给改过的，后台再重算
+        log(`[驾驶舱] 待办 ${ids.join(',')} → ${st}`); return send(res, 200, '{"ok":true}'); }
       return send(res, 404, '{"error":"没有这个页面"}');
     } catch (e) { log('[驾驶舱] 出错：' + e.message); send(res, 500, JSON.stringify({ error: '服务器出错，稍后再试' })); }
   });

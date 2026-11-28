@@ -97,7 +97,9 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
 .modal { position: fixed; inset: 0; z-index: 20; background: #02060dcc; backdrop-filter: blur(3px); display: grid; place-items: center; padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)) }
 .sheet { width: min(1040px, 100%); max-height: 100%; overflow: auto; background: var(--panel); border: 1px solid var(--line); border-top: 3px solid var(--h, var(--cyan)); border-radius: 14px; box-shadow: 0 30px 80px -20px #000 }
 .mh { position: sticky; top: 0; z-index: 1; display: flex; align-items: baseline; gap: 12px; padding: 16px 20px; background: var(--panel); border-bottom: 1px solid var(--line) }
-.mh h2 { margin: 0; font-size: 18px } .mh span { color: var(--faint); font-size: 12px }
+.mh h2 { margin: 0; font-size: 18px; white-space: nowrap } .mh span { color: var(--faint); font-size: 12px }
+@media (max-width: 700px) { .mh { flex-wrap: wrap; row-gap: 4px } .mh #mSub { order: 3; flex: 1 0 100% } .mh .x { margin-left: auto } }
+#stat { cursor: pointer }
 .x { margin-left: auto; font: inherit; font-size: 22px; line-height: 1; background: none; border: 0; color: var(--mute); cursor: pointer; padding: 0 4px } .x:hover { color: var(--ink) }
 .mb { padding: 16px 20px 22px; display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)) }
 .mb .full { grid-column: 1 / -1 }
@@ -122,7 +124,7 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
       <button class="tab" data-open="todo" id="tab-todo">待拍板<span class="n" id="nTodo">0</span></button>
       <a class="tab" href="/cockpit/ops" style="text-decoration:none">粤迹运营驾驶舱 ↗</a>
     </nav>
-    <div class="status"><span id="sample" class="sample" hidden>示例数据</span><span><i class="dot"></i><span id="online">4/4 Agent 在岗</span></span><span class="mono" id="clock">--:--:--</span></div>
+    <div class="status"><span id="sample" class="sample" hidden>示例数据</span><span id="stat" class="sample" hidden role="button" tabindex="0"></span><span><i class="dot"></i><span id="online">4/4 Agent 在岗</span></span><span class="mono" id="clock">--:--:--</span></div>
   </header>
 
   <section class="org" aria-label="Agent 组织">
@@ -181,12 +183,16 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('en-US');
 const pct = x => x == null ? '—' : (x > 0 ? '+' : '') + (Math.round(x * 1000) / 10) + '%';
-let S = SAMPLE;
+// 正式网站（不是本地预览）：数据到之前不摆示例数字，免得把假数当真（2026-11-29：原来每次打开先显示 10 秒示例数据）
+const LIVE = location.protocol.startsWith('http') && !/claude|claudeusercontent/.test(location.host);
+const EMPTY = { loading: true, sample: false, boss: SAMPLE.boss, briefTime: SAMPLE.briefTime, date: '', weekday: '', ceo: { patrols: 0, reports: 0, say: '正在读取数据…' }, agents: SAMPLE.agents.map(a => ({ key: a.key, name: a.name, hue: a.hue, status: 'ok', big: '—', unit: '', last: '—', next: '—', up: '—', down: a.down, sub: [], kids: [] })), todos: [], stores: [], missing: [], brief: '', suggest: [], near: [], spend: [], rules: SAMPLE.rules, content: {}, hot: [], top7: [] };
+let S = LIVE ? EMPTY : SAMPLE, ERR = '';
+function stat() { const el = $('#stat'); if (!el) return; let t = ''; if (ERR) t = ERR + '，点这里重试'; else if (S.loading) t = '正在读取数据…'; else if (S.stale && S.at) { const m = Math.max(1, Math.round((Date.now() - S.at) / 60e3)); t = `这是 ${m >= 90 ? Math.round(m / 60) + ' 小时' : m + ' 分钟'}前的数据，正在更新…`; } el.textContent = t; el.hidden = !t; }
 
 function render() {
-  $('#sample').hidden = !S.sample;
-  const open = S.todos.filter(t => t.status === '待定');
-  $('#nTodo').textContent = open.length; $('#waitBtn').textContent = `等你 ${open.length} 件`;
+  $('#sample').hidden = !S.sample; stat();
+  const nOpen = S.todoN != null ? S.todoN : S.todos.filter(t => t.status === '待定').length; // 同店同类的提醒已经并成一条
+  $('#nTodo').textContent = nOpen; $('#waitBtn').textContent = `等你 ${nOpen} 件`;
   $('#bossName').textContent = S.boss; $('#linkTxt').textContent = `汇报 每天 ${S.briefTime}`;
   $('#ceoMeta').textContent = `每 10 分钟巡视 · 今天巡视 ${S.ceo.patrols} 轮 · 汇报 ${S.ceo.reports} 次`;
   $('#ceoSay').textContent = S.ceo.say;
@@ -202,9 +208,9 @@ function render() {
 document.addEventListener('click', async e => {
   const b = e.target.closest('[data-act]');
   if (b) {
-    const id = b.parentElement.dataset.id, t = S.todos.find(x => x.id === id); if (!t) return;
-    t.status = b.dataset.act; render();
-    if (!S.sample) { try { await fetch('api/todo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ id, status: t.status }) }); } catch (err) { t.status = '待定'; render(); } }
+    const ids = String(b.parentElement.dataset.ids || '').split(',').filter(Boolean), t = S.todos.find(x => (x.ids || [x.id]).join(',') === ids.join(',')); if (!t) return;
+    const old = t.status; t.status = b.dataset.act; if (S.todoN != null && old === '待定') S.todoN = Math.max(0, S.todoN - 1); render();
+    if (!S.sample) { try { const r = await fetch('api/todo', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ ids, id: ids[0], status: t.status }) }); if (!r.ok) throw new Error('HTTP ' + r.status); } catch (err) { t.status = old; if (S.todoN != null && old === '待定') S.todoN++; ERR = '刚才那一下没存上'; render(); setTimeout(() => { if (ERR === '刚才那一下没存上') { ERR = ''; stat(); } }, 6000); } }
     return;
   }
   const o = e.target.closest('[data-open]'); if (o) { openAgent(o.dataset.open); return; }
@@ -213,9 +219,9 @@ document.addEventListener('click', async e => {
 });
 addEventListener('keydown', e => { if (e.key === 'Escape') closeModal(); });
 let cur = null, lastFocus = null;
-function closeModal() { $('#modal').hidden = true; cur = null; document.body.style.overflow = ''; if (lastFocus) lastFocus.focus(); }
-const todoHtml = list => list.length ? `<div class="todo">${list.map(t => `<div class="item" data-type="${esc(t.type)}"><div class="row"><span class="chip">${esc(t.type)}</span></div><div class="t">${esc(t.title)}</div><div class="d">${esc(t.detail)}</div><div class="row" data-id="${esc(t.id)}">${t.status === '待定' ? `<button class="btn yes" data-act="已同意">${t.type === '投放建议' ? '同意投放' : '知道了，去处理'}</button><button class="btn" data-act="不做">${t.type === '投放建议' ? '不投' : '不用管'}</button>` : `<span class="done">✓ ${esc(t.status)}</span>`}</div></div>`).join('')}</div>` : '<div class="empty">没有需要你处理的事。</div>';
-const adHtml = (h, why) => `<div class="ad"><div class="k"><b>${esc(h.plat)}·${esc(h.acc)}「${esc((h.title || '').slice(0, 22))}」</b><span class="mono">${fmt(h.views)}</span></div><div class="why">${h.date ? esc(h.date) + ' 发布 · ' : ''}${h.times != null ? '账号常态 ' + h.times + ' 倍 · ' : ''}互动率 ${h.engRate}%${why ? ' · ' + esc(why) : ''}${h.boosted ? ' · 已投流' : ''}</div></div>`;
+function closeModal() { $('#modal').hidden = true; cur = null; document.body.style.overflow = ''; if (lastFocus) lastFocus.focus(); if (S._dirty) { S._dirty = false; render(); } }
+const todoHtml = list => list.length ? `<div class="todo">${list.map(t => `<div class="item" data-type="${esc(t.type)}"><div class="row"><span class="chip">${esc(t.type)}</span></div><div class="t">${esc(String(t.title).replace('「」', '「没写标题」'))}</div><div class="d">${esc(t.detail)}${t.n > 1 ? `<br>同样的提醒已经出现 ${t.n} 次${t.since ? `（最早 ${esc(t.since)}）` : ''}，这里点一次就全部处理` : ''}</div><div class="row" data-ids="${esc((t.ids || [t.id]).join(','))}">${t.status === '待定' ? `<button class="btn yes" data-act="已同意">${t.type === '投放建议' ? '同意投放' : '知道了，去处理'}</button><button class="btn" data-act="不做">${t.type === '投放建议' ? '不投' : '不用管'}</button>` : `<span class="done">✓ ${esc(t.status)}</span>`}</div></div>`).join('')}</div>` : '<div class="empty">没有需要你处理的事。</div>';
+const adHtml = (h, why) => `<div class="ad"><div class="k"><b>${esc(h.plat)}·${esc(h.acc)}「${esc((h.title || '').slice(0, 22) || '没写标题')}」</b><span class="mono">${fmt(h.views)}</span></div><div class="why">${h.date ? esc(h.date) + ' 发布 · ' : ''}${h.times != null ? '账号常态 ' + (h.times >= 100 ? Math.round(h.times) : h.times) + ' 倍 · ' : ''}${why && /^互动率/.test(why) ? esc(why) : `互动率 ${h.engRate}%${why ? ' · ' + esc(why) : ''}`}${h.boosted ? ' · 已投流' : ''}</div></div>`;
 function openAgent(k) {
   if (!$('#modal').hidden && cur === k) { /* 刷新 */ } else lastFocus = document.activeElement;
   cur = k; const A = S.agents.find(a => a.key === k) || {}; const sheet = $('#sheet');
@@ -242,13 +248,13 @@ function openAgent(k) {
     title = '投放 Agent'; sub = `标准：起量（常态 ${R.hotTimes} 倍、小红书 ≥${R.minXhs} / 抖音 ≥${R.minDy}）＋ 互动率（小红书 ≥${R.engXhs}% / 抖音 ≥${R.engDy}%）＋ 还没投流`;
     body = `<div class="blk"><h3>✅ 符合标准，适合推 <span>${S.suggest.length} 条</span></h3>${S.suggest.length ? S.suggest.map(h => adHtml(h)).join('') : '<div class="empty">今天没有完全达标的内容。</div>'}${T('投放建议').length ? '<div class="sec">待你拍板</div>' + todoHtml(T('投放建议')) : ''}</div>
       <div class="blk"><h3>差一点 <span>数据好但没达标的原因</span></h3>${S.near.length ? S.near.map(h => adHtml(h, h.why)).join('') : '<div class="empty">无</div>'}</div>
-      <div class="blk full"><h3>投放渠道</h3>${S.ads ? `<div class="ad" style="border-left:3px solid var(--ok,#4ade80);padding-left:12px"><div class="k"><b>🤖 AI 投放分析</b><span class="mono">${esc(new Date(S.ads.at + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}${S.ads.by !== 'AI' ? ' · ' + esc(S.ads.by) : ''}</span></div><div style="white-space:pre-wrap;line-height:1.75;font-size:14px;margin-top:6px">${esc(S.ads.text.replace(/^📈[^\n]*\n+/, ''))}</div></div>` : ''}${S.tgt ? `<div class="ad"><div class="k"><b>推广通（大众点评）近 7 天</b><span class="mono">${fmt(S.tgt.spend7)} 元 · ${S.tgt.orders7} 单 · 单笔 ${S.tgt.cpo ?? '—'} 元</span></div><div class="why">环比再前 7 天：花费 ${esc(S.tgt.dSpend || '—')}，订单 ${esc(S.tgt.dOrders || '—')}，单笔成本 ${esc(S.tgt.dCpo || '—')}（${S.tgt.cpoPrev ?? '—'} → ${S.tgt.cpo ?? '—'}），点击率 ${S.tgt.ctr ?? '—'}%（${esc(S.tgt.dCtr || '—')}）· 数据到 ${esc(S.tgt.last)}${S.tgt.stale > 0 ? `（已经 ${S.tgt.stale} 天没更新）` : ''}</div></div>${(S.ads ? [] : (S.tgt.stores || [])).filter(o => o.verdict && o.verdict !== '维持').map(o => `<div class="ad"><div class="k"><b>${esc(o.verdict === '可加投' ? '✅ 可加投' : o.verdict === '要调整' ? '🔧 要调整' : '⚠️ 检查')} · ${esc(o.store)}</b><span class="mono">${o.cpo ?? '—'} 元/单</span></div><div class="why">${esc(o.why)}<br>👉 ${esc(o.todo)}</div></div>`).join('')}<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mute,#8b95a7)">📋 推广通明细数据（点开看每家店的环比）</summary><div class="tbl"><table><thead><tr><th>门店</th><th>结论</th><th>花费</th><th>环比</th><th>订单</th><th>环比</th><th>单笔成本</th><th>环比</th><th>点击率</th><th>转化</th></tr></thead><tbody>${(S.tgt.stores || []).map(o => `<tr><td>${esc(o.store)}</td><td>${esc(o.verdict || '')}</td><td class="mono">${fmt(o.spend7)}</td><td class="mono">${esc(o.dSpend || '')}</td><td class="mono">${o.orders7}</td><td class="mono">${esc(o.dOrders || '')}</td><td class="mono">${o.cpo ?? '—'}</td><td class="mono">${esc(o.dCpo || '')}</td><td class="mono">${o.ctr ?? '—'}%</td><td class="mono">${o.cvr ?? '—'}%</td></tr>`).join('')}</tbody></table></div><div class="why" style="margin-top:6px;font-size:12px;color:var(--mute,#8b95a7)">判断标准：${esc(S.tgt.rule || '')}（全店单笔成本中位 ${S.tgt.medCpo ?? '—'} 元）</div></details>` : '<div class="ad"><div class="k"><b>推广通（大众点评）</b><span>等报表接入</span></div><div class="why">Debbie 每天把门店报表发到群里后，自动算每家店的花费、团购订单和单笔成本。</div></div>'}<div class="ad"><div class="k"><b>聚光（小红书）</b><span>接口待申请</span></div></div><div class="ad"><div class="k"><b>本地推（抖音）</b><span>接口待申请</span></div></div><div class="ad"><div class="k"><b>抖加</b><span>人工投</span></div><div class="why">没有开放接口，按上面的建议人工投放。</div></div></div>`;
+      <div class="blk full"><h3>投放渠道</h3>${S.ads ? `<div class="ad" style="border-left:3px solid var(--ok,#4ade80);padding-left:12px"><div class="k"><b>🤖 AI 投放分析</b><span class="mono">${esc(new Date(S.ads.at + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}${S.ads.by !== 'AI' ? ' · ' + esc(S.ads.by) : ''}</span></div><div style="white-space:pre-wrap;line-height:1.75;font-size:14px;margin-top:6px">${esc(S.ads.text.replace(/^📈[^\n]*\n+/, ''))}</div></div>` : ''}${S.tgt ? `<div class="ad"><div class="k"><b>推广通（大众点评）近 7 天</b><span class="mono">${fmt(S.tgt.spend7)} 元 · ${S.tgt.orders7} 单 · 单笔 ${S.tgt.cpo ?? '—'} 元</span></div><div class="why">环比再前 7 天：花费 ${esc(S.tgt.dSpend || '—')}，订单 ${esc(S.tgt.dOrders || '—')}，单笔成本 ${esc(S.tgt.dCpo || '—')}（${S.tgt.cpoPrev ?? '—'} → ${S.tgt.cpo ?? '—'}），点击率 ${S.tgt.ctr ?? '—'}%（${esc(S.tgt.dCtr || '—')}）· 数据到 ${esc(S.tgt.last)}${S.tgt.stale > 0 ? `（已经 ${S.tgt.stale} 天没更新）` : ''}</div></div>${(S.ads ? [] : (S.tgt.stores || [])).filter(o => o.verdict && o.verdict !== '维持').map(o => `<div class="ad"><div class="k"><b>${esc(o.verdict === '可加投' ? '✅ 可加投' : o.verdict === '要调整' ? '🔧 要调整' : '⚠️ 检查')} · ${esc(o.store)}</b><span class="mono">${o.cpo ?? '—'} 元/单</span></div><div class="why">${esc(o.why)}<br>👉 ${esc(o.todo)}</div></div>`).join('')}<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mute,#8b95a7)">📋 推广通明细数据（点开看每家店的环比）</summary><div class="tbl"><table><thead><tr><th>门店</th><th>结论</th><th>花费</th><th>环比</th><th>订单</th><th>环比</th><th>单笔成本</th><th>环比</th><th>点击率</th><th>转化</th></tr></thead><tbody>${(S.tgt.stores || []).map(o => `<tr><td>${esc(o.store)}</td><td>${esc(o.verdict || '')}</td><td class="mono">${fmt(o.spend7)}</td><td class="mono">${esc(o.dSpend || '')}</td><td class="mono">${o.orders7}</td><td class="mono">${esc(o.dOrders || '')}</td><td class="mono">${o.cpo ?? '—'}</td><td class="mono">${esc(o.dCpo || '')}</td><td class="mono">${o.ctr ?? '—'}%</td><td class="mono">${o.cvr ?? '—'}%</td></tr>`).join('')}</tbody></table></div><div class="why" style="margin-top:6px;font-size:12px;color:var(--mute,#8b95a7)">判断标准：${esc(S.tgt.rule || '')}（全店单笔成本中位 ${S.tgt.medCpo ?? '—'} 元）</div></details>` : '<div class="ad"><div class="k"><b>推广通（大众点评）</b><span>等报表接入</span></div><div class="why">Debbie 每天把门店报表发到群里后，自动算每家店的花费、团购订单和单笔成本。</div></div>'}<div class="ad"><div class="k"><b>聚光（小红书）</b><span>${esc((S.chan || {}).jg || '接口待申请')}</span></div></div><div class="ad"><div class="k"><b>本地推（抖音）</b><span>${esc((S.chan || {}).oe || '接口待申请')}</span></div></div><div class="ad"><div class="k"><b>抖加</b><span>人工投</span></div><div class="why">没有开放接口，按上面的建议人工投放。</div></div></div>`;
   } else if (k === 'rep') {
     title = '口碑 Agent'; const MB = R.minBy || { dp: null, mt: 4.5, wm: 4.5, dy: 4.5 }; sub = `点评：只看掉分 · 美团/外卖/抖音：低于 4.5 · 任一平台比前一天降 0.1 标红`;
     const sc = (v, prev, min) => v == null ? '<span class="mono" style="color:var(--faint)">—</span>' : `<span class="mono ${(min != null && v < min) || (prev != null && prev - v >= 0.1 - 1e-9) ? 'low' : 'ok-t'}">${v}${prev != null && prev !== v ? `<small style="color:var(--faint)"> ←${prev}</small>` : ''}</span>`;
     const rows = S.stores.slice().sort((a, b) => ((b.bad || 0) - (a.bad || 0)) || ((a.dp ?? 9) - (b.dp ?? 9)));
     const abn = rows.filter(r => [['mt', r.mt], ['wm', r.wm], ['dy', r.dy]].some(([k, v]) => v != null && MB[k] != null && v < MB[k]) || r.bad || (r.dpPrev != null && r.dp != null && r.dpPrev - r.dp >= 0.1 - 1e-9) || (r.mtPrev != null && r.mt != null && r.mtPrev - r.mt >= 0.1 - 1e-9));
-    body = `<div class="blk"><h3>⚠️ 有异常的门店 <span>${abn.length} 家</span></h3>${abn.length ? abn.map(r => { const L = []; [['点评', r.dp, r.dpBad, MB.dp], ['美团', r.mt, r.mtBad, MB.mt], ['外卖', r.wm, r.wmBad, MB.wm], ['抖音', r.dy, r.dyBad, MB.dy]].forEach(([n, v, b, min]) => { if (v != null && min != null && v < min) L.push(`${n} ${v} 低于 ${min}`); if (b) L.push(`${n}差评 ${b} 条`); }); if (r.dpPrev != null && r.dp != null && r.dpPrev - r.dp >= 0.1 - 1e-9) L.push(`点评 ${r.dpPrev}→${r.dp}`); if (r.mtPrev != null && r.mt != null && r.mtPrev - r.mt >= 0.1 - 1e-9) L.push(`美团 ${r.mtPrev}→${r.mt}`); if (!L.length && r.bad) L.push(`差评 ${r.bad} 条`); return `<div class="ad"><div class="k"><b>${esc(r.store)}</b></div><div class="why" style="color:var(--bad)">${esc(L.join('；'))}</div></div>`; }).join('') : '<div class="empty">各平台都正常。</div>'}${T('口碑').length ? '<div class="sec">待处理</div>' + todoHtml(T('口碑')) : ''}</div>
+    body = `<div class="blk"><h3>⚠️ 有异常的门店 <span>${abn.length} 家</span></h3>${abn.length ? abn.map(r => { const L = []; [['点评', r.dp, r.dpBad, MB.dp], ['美团', r.mt, r.mtBad, MB.mt], ['外卖', r.wm, r.wmBad, MB.wm], ['抖音', r.dy, r.dyBad, MB.dy]].forEach(([n, v, b, min]) => { if (v != null && min != null && v < min) L.push(`${n} ${v} 低于 ${min}`); if (b) L.push(`${n}差评 ${b} 条`); }); if (r.dpPrev != null && r.dp != null && r.dpPrev - r.dp >= 0.1 - 1e-9) L.push(`点评 ${r.dpPrev}→${r.dp}`); if (r.mtPrev != null && r.mt != null && r.mtPrev - r.mt >= 0.1 - 1e-9) L.push(`美团 ${r.mtPrev}→${r.mt}`); if (!L.length && r.bad) L.push(`差评 ${r.bad} 条`); return `<div class="ad"><div class="k"><b>${esc(r.store)}</b></div><div class="why" style="color:var(--bad)">${esc(L.join('；'))}</div></div>`; }).join('') : `<div class="empty">${(S.missing || []).length ? `已收到日报的 ${S.stores.length} 家都正常；还有 ${S.missing.length} 家没收到日报。` : '各平台都正常。'}</div>`}${T('口碑').length ? '<div class="sec">待处理</div>' + todoHtml(T('口碑')) : ''}</div>
       <div class="blk"><h3>各店评分 <span>${esc(S.date)}</span></h3><div class="tbl"><table><thead><tr><th>门店</th><th>点评</th><th>美团</th><th>外卖</th><th>抖音</th><th>差评</th></tr></thead><tbody>${rows.map(r => `<tr><td>${esc(r.store)}</td><td>${sc(r.dp, r.dpPrev, MB.dp)}</td><td>${sc(r.mt, r.mtPrev, MB.mt)}</td><td>${sc(r.wm, null, MB.wm)}</td><td>${sc(r.dy, null, MB.dy)}</td><td class="mono ${r.bad ? 'down' : ''}">${r.bad || ''}</td></tr>`).join('')}</tbody></table></div><div class="sec">外卖、抖音评分等华付数科日报加上后自动显示</div></div>`;
   } else {
     title = '等你拍板'; sub = `${S.todos.filter(t => t.status === '待定').length} 件待定`;
@@ -268,10 +274,18 @@ addEventListener('resize', () => requestAnimationFrame(wires));
 function tick() { const d = new Date(Date.now() + (8 * 60 + new Date().getTimezoneOffset()) * 6e4); $('#clock').textContent = d.toTimeString().slice(0, 8); }
 setInterval(tick, 1000); tick();
 
-(async () => {
-  render();
-  if (location.protocol.startsWith('http') && !/claude|claudeusercontent/.test(location.host)) {
-    try { const r = await fetch('api/state', { cache: 'no-store' }); if (r.ok) { S = await r.json(); render(); } } catch (e) { }
-  }
-})();
+let lastOk = 0, failN = 0, busy = false, again = 0;
+async function load() {
+  if (!LIVE || busy) return; busy = true; clearTimeout(again);
+  try { const r = await fetch('api/state', { cache: 'no-store' }); if (r.status === 401) { location.href = 'login'; return; } if (!r.ok) throw new Error('HTTP ' + r.status);
+    const j = await r.json(); if (!j || !Array.isArray(j.agents)) throw new Error('数据不对'); S = j; lastOk = Date.now(); failN = 0; ERR = '';
+    if ($('#modal').hidden) render(); else { stat(); S._dirty = true; } // 正在看弹窗就不整页重画，关掉弹窗时再画
+    if (S.stale) again = setTimeout(load, 5000); // 服务器先给了旧的，过几秒新的就算好了
+  } catch (e) { failN++; ERR = lastOk ? '更新失败，显示的还是上一次的' : '数据没读到'; stat(); again = setTimeout(load, Math.min(60000, 5000 * failN)); }
+  finally { busy = false; }
+}
+document.addEventListener('click', e => { if (e.target.closest('#stat') && ERR) { ERR = ''; stat(); load(); } });
+setInterval(() => { if (!document.hidden && lastOk && Date.now() - lastOk > 5 * 60e3) load(); }, 60e3);
+document.addEventListener('visibilitychange', () => { if (!document.hidden && lastOk && Date.now() - lastOk > 3 * 60e3) load(); });
+render(); load();
 </script>
