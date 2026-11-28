@@ -141,10 +141,10 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
 
   // 指定照某一篇爆款写（林总 2026-11-28：学爆文工厂的「攻略改写」——爆款库里点一篇，这批都学它的句式、开头和内页分法；照抄检查照常）
   function pinTpl(id) { const g = /^[0-9a-f]{24}$/.test(String(id || '')) && glib && glib.get ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
-    const text = String(g.desc || '').trim().slice(0, 900), pages = String((g.ai && g.ai.pagesText) || '').trim().slice(0, 900); if ((text + pages).length < 30) throw new Error('这篇没读到正文和内页文字，没法照着写，换一篇试试');
+    const text = String(g.desc || '').trim().slice(0, 900), pages = String((g.ai && g.ai.pagesText) || '').trim().slice(0, 900); if ((text + pages).length < 30) throw new Error(`《${String(g.title || '').slice(0, 20)}》没读到正文和内页文字，没法照着写，把它去掉再试`);
     return { id: String(id), title: String(g.title || '').slice(0, 60), sub: (g.ai && g.ai.trick) || '指定爆款', text, pages, src: '爆款库', pin: true }; }
   // 一键出一套（林总 2026-11-28：学爆文工厂一次出 30 篇、30 个版式）：每篇换一个版式，这家店用得少的排前面
-  function pickLayouts(n, B, scope) { const keys = Object.keys(LAYOUTS).filter(k => scope === 'all' || LAYOUTS[k].list); const used = new Map();
+  function pickLayouts(n, B, scope, picked) { const keys = scope === 'pick' ? picked : Object.keys(LAYOUTS).filter(k => scope === 'all' || LAYOUTS[k].list); const used = new Map(); // scope=pick：出稿页自己勾了哪几个版式就在这几个里轮
     batches().filter(b => b.brief === B.id && b.kind !== 'manual').forEach(b => b.notes.forEach(x => { const k = x.layout || b.layout; used.set(k, (used.get(k) || 0) + 1); }));
     const order = keys.map(k => ({ k, u: used.get(k) || 0, r: Math.random() })).sort((a, c) => a.u - c.u || a.r - c.r).map(x => x.k); const out = []; for (let i = 0; i < n; i++) out.push(order[i % order.length]); return out; }
 
@@ -448,13 +448,15 @@ ${shopLines}
   const photosOf = sid => { if (!/^[A-Za-z0-9_-]+$/.test(String(sid || ''))) return []; try { return fs.readdirSync(path.join(PD, sid)).filter(f => /^\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)); } catch (e) { return []; } };
   const jobs = new Map();
   async function generate(briefId, layout, n, by, opt) { opt = opt || {};
-    const mix = layout === 'mix_all' ? 'all' : /^mix/.test(String(layout)) ? 'list' : ''; // mix_list / mix_all：一批里每篇换一个版式
+    const picked = Array.isArray(opt.layouts) ? [...new Set(opt.layouts.map(String))].filter(k => LAYOUTS[k]) : []; // 出稿页勾了多个版式（林总 2026-11-28：选版式要能多选）
+    if (picked.length === 1) layout = picked[0]; else if (layout === 'mix_pick' && !picked.length) throw new Error('先选版式');
+    const mix = picked.length > 1 ? 'pick' : layout === 'mix_all' ? 'all' : /^mix/.test(String(layout)) ? 'list' : ''; // 一批里每篇换一个版式：自己勾的几个 / 全部清单类 / 全部版式
     const B = briefs().find(b => b.id === briefId); if (!B) throw new Error('没找到任务书'); if (!mix && !LAYOUTS[layout]) throw new Error('没有这个版式');
-    const pinned = opt.tpl ? pinTpl(opt.tpl) : null;
+    const pins = [...new Set([].concat(opt.tpls || [], opt.tpl || []).map(String).filter(Boolean))].slice(0, 30).map(pinTpl); // 爆款库里选了几篇当模板：每篇稿学其中一篇，按顺序轮着来
     const all = stores(); const main = all.find(s => s.id === B.store); if (!main) throw new Error('任务书的主店不在门店池');
     const pool = poolOf(B, all, main);
-    const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout: mix ? 'mix' : layout, layoutName: mix ? `每篇换版式（${mix === 'all' ? '全部版式' : '清单类'}）` : LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
-    if (mix) batch.layouts = pickLayouts(n, B, mix); if (pinned) { batch.tpl1 = pinned; batch.pin = { id: pinned.id, title: pinned.title }; }
+    const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout: mix ? 'mix' : layout, layoutName: mix ? `每篇换版式（${mix === 'pick' ? '选了 ' + picked.length + ' 个' : mix === 'all' ? '全部版式' : '清单类'}）` : LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
+    if (mix) batch.layouts = pickLayouts(n, B, mix, picked); if (pins.length) { batch.tplPins = pins; batch.pin = pins.map(t => ({ id: t.id, title: t.title })); }
     wj(path.join(BD, id + '.json'), batch); runBatch(batch);
     return batch;
   }
@@ -480,8 +482,9 @@ ${shopLines}
     (async () => {
       for (let k = (batch.k || 0) + 1; k <= n; k++) {
         const dir = B.directions[(k - 1) % B.directions.length];
-        if (!batch.tpls && !batch.tpl1) { try { batch.tpls = pickTpls(n, B, layout).map(t => t && { id: t.id, sub: t.sub, title: t.title, text: t.text, pages: t.pages || '', src: t.src }); } catch (e) { batch.tpls = []; } }
-        const tpl = batch.tpl1 || (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; // 这一篇用哪个版式
+        const pinsL = batch.tplPins || (batch.tpl1 ? [batch.tpl1] : null);
+        if (!batch.tpls && !pinsL) { try { batch.tpls = pickTpls(n, B, layout).map(t => t && { id: t.id, sub: t.sub, title: t.title, text: t.text, pages: t.pages || '', src: t.src }); } catch (e) { batch.tpls = []; } }
+        const tpl = pinsL ? pinsL[(k - 1) % pinsL.length] : (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; // 这一篇用哪个版式
         if (!batch.plans) { try { batch.plans = makePlans(n, B, batch.layouts || layout, pool); } catch (e) { batch.plans = []; log('[攻略平台] 分配变量出错：' + e.message); } }
         const plan = (batch.plans || [])[k - 1];
         const shuffled = pool.slice().sort(() => Math.random() - 0.5);
@@ -1016,7 +1019,7 @@ ${SAMPLE}
       if (p === '/api/briefs' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const L = briefs();
         if (j.del) { const i = L.findIndex(x => x.id === j.del); if (i >= 0 && L.length > 1) L.splice(i, 1); else throw new Error('至少留一份任务书'); wj(BF, L); return J(res, { ok: true }); }
         const b = cleanBrief(j.brief || {}); const i = L.findIndex(x => x.id === b.id); if (i >= 0) L[i] = Object.assign(L[i], b); else { const nb = Object.assign({}, b, { id: 'b' + Date.now().toString(36) }); for (const k of ['name', 'store', 'storeTitle', 'mustDish']) if (!nb[k]) throw new Error('任务书名字、主店、主店标题、必写菜都要填'); L.push(Object.assign({ yesPos: 2, minDishes: 3, tagsOptN: 2, tagsTotal: 9, directions: [], dishes: {}, mustSpots: [], optSpots: [], tagsMust: [], tagsOpt: [], banned: [] }, nb)); } wj(BF, L); return J(res, { ok: true }); }
-      if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const n = Math.max(1, Math.min(/^mix/.test(String(j.layout)) ? 30 : 10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name, { tpl: j.tpl }) }); }
+      if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const many = /^mix/.test(String(j.layout)) || (Array.isArray(j.tpls) && j.tpls.length > 1); const n = Math.max(1, Math.min(many ? 30 : 10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name, { tpl: j.tpl, tpls: Array.isArray(j.tpls) ? j.tpls : [], layouts: j.layouts }) }); } // 多个版式或多篇模板时一次最多 30 篇
       if (p === '/api/batches') return J(res, { ok: true, batches: batches().filter(b => u.searchParams.get('kind') === 'manual' ? b.kind === 'manual' : u.searchParams.get('kind') === 'ai' ? b.kind !== 'manual' : true).map(b => ({ id: b.id, briefName: b.briefName, layoutName: b.layoutName, at: b.at, n: b.n, got: b.notes.length, status: b.status, err: b.err, ok: b.notes.filter(x => /ok/.test(x.status)).length, fix: b.notes.filter(x => /fix/.test(x.status)).length, errs: b.notes.filter(x => x.check.some(c => c[0] === 'err')).length })) });
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)$/); if (m) { const b = getBatch(m[1]); if (b) { const B = briefs().find(x => x.id === b.brief); if (B && b.kind !== 'manual' && B.tagsTotal && b.notes.some(n => (n.tags || []).length < 8)) { b.notes.forEach(n => { for (const t of [...B.tagsMust, ...B.tagsOpt]) { if (n.tags.length >= B.tagsTotal) break; if (!n.tags.includes(t)) n.tags.push(t); } }); wj(path.join(BD, b.id + '.json'), b); } // 改规则前出的稿：话题补到 8–10 个
         if (B || b.kind === 'manual') b.notes.forEach(n => { n.check = checkOf(n, B, b); }); } return J(res, b ? { ok: true, batch: b, layouts: LAYOUTS, sid: (briefs().find(x => x.id === b.brief) || {}).store || '', photos: (sid => photosOf(sid).map(f => `${sid}/${f}`).concat(sucaiFor(sid)))((briefs().find(x => x.id === b.brief) || {}).store) } : { ok: false, error: '没有这个批次' }); } // 按最新任务书重新核对

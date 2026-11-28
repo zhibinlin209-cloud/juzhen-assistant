@@ -438,7 +438,7 @@ function textOf(n) { return `${n.title}\n\n${n.body}\n\n${n.tags.join(' ')}`; }
 async function dlPages(b, n) { (await pagesOf(b, n)).forEach((u, i) => { const a = document.createElement('a'); a.href = u; a.download = `${b.briefName}-第${n.no}篇-P${i + 1}.jpg`; document.body.appendChild(a); setTimeout(() => { a.click(); a.remove(); }, i * 400); }); }
 
 // ================== 页面 ==================
-let ME = null, LAYOUTS = {}; const ST = { tab: 'dash', lib: { sort: 'heat' }, batch: null };
+let ME = null, LAYOUTS = {}; const ST = { tab: 'dash', lib: { sort: 'heat' }, batch: null, pins: [] }; // pins：爆款库里选来当模板的爆款
 const TABS = [['dash', '大盘'], ['lib', '爆款库'], ['brief', '任务书·范文'], ['gen', 'AI 出稿'], ['review', 'AI 审稿'], ['|'], ['writers', '写手稿'], ['submit', '写手投稿'], ['|'], ['dispatch', '派发·发布'], ['cmt', '评论维护'], ['settle', '结算'], ['stores', '门店池'], ['users', '账号']];
 function nav() { const tabs = TABS.filter(([k]) => k === '|' ? ME.role === 'boss' || ME.role === 'ops' : ME.role === 'writer' ? k === 'submit' : ME.role === 'review' ? ['review', 'writers'].includes(k) : ME.role === 'boss' || k !== 'users'); $('#tabs').innerHTML = tabs.map(([k, n, soon]) => k === '|' ? '<span class="tsep"></span>' : `<button class="tab ${ST.tab === k ? 'on' : ''}" data-tab="${k}">${n}${soon ? '<span class="soon">下一步</span>' : ''}</button>`).join(''); }
 document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t) { ST.tab = t.dataset.tab; location.hash = ST.tab; nav(); show(); } });
@@ -477,6 +477,15 @@ async function dash(m) {
   ${d.lib.authors.length ? `<h2>模板号（自动发现）</h2><div class="chips">${d.lib.authors.map(a => `<span class="chip">${h(a.name)}<i>${a.n}篇</i></span>`).join('')}</div>` : ''}</div></div>`;
 }
 
+// 爆款库里选几篇当模板（11-28 林总：选模板要能多选）：选好去「AI 出稿」，每篇稿学其中一篇，按选的顺序轮着来
+const canGen = () => !!ME && (ME.role === 'boss' || ME.role === 'ops');
+const pinned = id => ST.pins.some(x => x.id === id);
+async function pinAdd(id, n0) { if (pinned(id)) return true; if (ST.pins.length >= 30) { toast('一次最多选 30 篇'); return false; }
+  let n = n0; if (!n) { try { n = (await api('/api/lib/' + id)).note; } catch (e) { toast(e.message); return false; } }
+  if ((String(n.desc || '') + String((n.ai && n.ai.pagesText) || '')).trim().length < 30) { toast('这篇没读到正文和内页文字，没法照着写，换一篇'); return false; }
+  ST.pins.push({ id, title: String(n.title || '').slice(0, 40) }); return true; }
+const pinChips = () => ST.pins.map((x, i) => `<span class="chip" style="cursor:default">${i + 1}. ${h(x.title || '（没标题）')} <b data-unpin="${x.id}" title="不要这篇" style="cursor:pointer;margin-left:4px">✕</b></span>`).join('');
+function goGen() { ST.tab = 'gen'; location.hash = 'gen'; nav(); show(); }
 async function lib(m) {
   const f = ST.lib; const q = new URLSearchParams(Object.entries(f).filter(([, v]) => v)).toString(); const d = await api('/api/lib?' + q);
   const facet = (k, name) => d.facets[k].length ? `<div class="row" style="margin:6px 0"><span class="hint" style="width:62px">${name}</span><div class="chips"><span class="chip ${!f[k] ? 'on' : ''}" data-f="${k}" data-v="">全部</span>${d.facets[k].slice(0, 14).map(([v, c]) => `<span class="chip ${f[k] === v ? 'on' : ''}" data-f="${k}" data-v="${h(v)}">${h(v)}<i>${c}</i></span>`).join('')}</div></div>` : '';
@@ -485,22 +494,31 @@ async function lib(m) {
   <div class="row" style="margin-top:8px"><span class="chip ${f.text ? 'on' : ''}" data-f="text" data-v="${f.text ? '' : '1'}">只看能做成文字版式</span><span class="chip ${f.hot ? 'on' : ''}" data-f="hot" data-v="${f.hot ? '' : '1'}">🔥 近期爆</span>
   <select id="sort"><option value="heat">按热度</option><option value="collects">按收藏</option><option value="new">按发布时间</option><option value="in">按入库时间</option></select>
   <input id="q" placeholder="搜标题/作者/关键词" value="${h(f.q || '')}" style="width:200px"></div></div>
-  <div style="margin-top:14px" class="libgrid">${d.items.map(x => `<div class="lc" data-note="${x.id}"><div class="im" style="background-image:url('${(x.files || [])[0] ? `${BASE}/img/${x.id}/${x.files[0]}` : ''}')"><span>${x.hot ? '<span class="tag hot">🔥近期爆</span>' : ''}${x.ai && x.ai.text ? '<span class="tag cy">文字版式</span>' : ''}</span></div><div class="t">${h(x.title)}</div><div class="m">热度 ${x.heat} · 藏 ${fmt(x.collects)} · ${x.pages}页<br>${h((x.ai && x.ai.trick) || '待拆解')} · ${h(x.author).slice(0, 10)}</div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">还没有爆款。今晚插件开始夜间采集后，明早这里就有了。</div>'}</div>`;
+  <div style="margin-top:14px" class="libgrid">${d.items.map(x => `<div class="lc" data-note="${x.id}"><div class="im" style="background-image:url('${(x.files || [])[0] ? `${BASE}/img/${x.id}/${x.files[0]}` : ''}')"><span>${x.hot ? '<span class="tag hot">🔥近期爆</span>' : ''}${x.ai && x.ai.text ? '<span class="tag cy">文字版式</span>' : ''}</span>${canGen() ? `<button class="btn sm" data-sel="${x.id}" style="position:absolute;right:6px;top:6px;padding:2px 8px">＋ 选用</button>` : ''}</div><div class="t">${h(x.title)}</div><div class="m">热度 ${x.heat} · 藏 ${fmt(x.collects)} · ${x.pages}页<br>${h((x.ai && x.ai.trick) || '待拆解')} · ${h(x.author).slice(0, 10)}</div></div>`).join('') || '<div class="empty" style="grid-column:1/-1">还没有爆款。今晚插件开始夜间采集后，明早这里就有了。</div>'}</div>
+  <div class="say" id="pinsbar" style="position:sticky;bottom:10px;z-index:5;margin-top:14px" hidden></div>`;
   $('#sort').value = f.sort || 'heat';
-  m.onclick = async e => { const c = e.target.closest('[data-f]'); if (c) { f[c.dataset.f] = c.dataset.v; return show(); } const n = e.target.closest('[data-note]'); if (n) noteModal(n.dataset.note); };
+  // 选用状态只改按钮和底部那一栏，不整页重画（不然滚动位置会跳回顶上）
+  const paint = () => { m.querySelectorAll('[data-sel]').forEach(bn => { const on = pinned(bn.dataset.sel); bn.classList.toggle('pri', on); bn.textContent = on ? '✓ 已选' : '＋ 选用'; bn.disabled = false; });
+    const bar = $('#pinsbar'); if (!bar) return; bar.hidden = !ST.pins.length; bar.innerHTML = `<h1>📌 已选 ${ST.pins.length} 篇爆款当模板 <button class="btn sm pri" data-pgo style="margin-left:8px">照这 ${ST.pins.length} 篇出稿 →</button> <button class="btn sm" data-pclr>清空</button></h1><div class="chips" style="margin-top:6px">${pinChips()}</div>`; };
+  ST.libPaint = paint; paint();
+  m.onclick = async e => { const sb = e.target.closest('[data-sel]'); if (sb) { const id = sb.dataset.sel; if (pinned(id)) ST.pins = ST.pins.filter(x => x.id !== id); else { sb.disabled = true; sb.textContent = '…'; await pinAdd(id); } return paint(); }
+    const up = e.target.closest('[data-unpin]'); if (up) { ST.pins = ST.pins.filter(x => x.id !== up.dataset.unpin); return paint(); }
+    if (e.target.closest('[data-pgo]')) return goGen(); if (e.target.closest('[data-pclr]')) { ST.pins = []; return paint(); }
+    const c = e.target.closest('[data-f]'); if (c) { f[c.dataset.f] = c.dataset.v; return show(); } const n = e.target.closest('[data-note]'); if (n) noteModal(n.dataset.note); };
   $('#sort').onchange = e => { f.sort = e.target.value; show(); }; $('#q').onchange = e => { f.q = e.target.value.trim(); show(); };
 }
 async function noteModal(id) {
   const { note: n } = await api('/api/lib/' + id); const d = document.createElement('div'); d.className = 'modal';
-  const canPin = ME && (ME.role === 'boss' || ME.role === 'ops'), hasTxt = (String(n.desc || '') + String((n.ai && n.ai.pagesText) || '')).trim().length >= 30;
-  d.innerHTML = `<div><button class="btn x">关闭</button>${canPin ? `<button class="btn pri" data-pin style="float:right;margin-right:8px" ${hasTxt ? '' : 'disabled title="这篇没读到正文和内页文字，没法照着写"'}>照这篇出稿</button>` : ''}<h2 style="margin-top:0">${h(n.title)}</h2>
+  const canPin = canGen(), hasTxt = (String(n.desc || '') + String((n.ai && n.ai.pagesText) || '')).trim().length >= 30, noTxt = hasTxt ? '' : 'disabled title="这篇没读到正文和内页文字，没法照着写"';
+  d.innerHTML = `<div><button class="btn x">关闭</button>${canPin ? `<button class="btn pri" data-pin style="float:right;margin-right:8px" ${noTxt}>${ST.pins.length && !pinned(n.id) ? `加上这篇去出稿（已选 ${ST.pins.length} 篇）` : '照这篇出稿'}</button><button class="btn" data-pin2 style="float:right;margin-right:8px" ${noTxt}>${pinned(n.id) ? '✓ 已选，点一下取消' : '＋ 选用，接着挑'}</button>` : ''}<h2 style="margin-top:0">${h(n.title)}</h2>
   <div class="row hint">${h(n.author)}${n.tplAuthor ? ' <span class="tag am">模板号</span>' : ''} · 发布 ${n.time ? new Date(n.time).toISOString().slice(0, 10) : '—'} · 赞 ${fmt(n.likes)} · 藏 ${fmt(n.collects)} · 评 ${fmt(n.comments)} · 转 ${fmt(n.shares)} · 日均藏+转 ${n.daily} · 热度 ${n.heat} · <a href="${h(n.url)}" target="_blank" rel="noopener" style="color:var(--cyan)">看原帖 ↗</a></div>
   ${n.ai ? `<div class="kv card" style="margin:10px 0"><b>类型</b><span>${h(n.ai.cat)} · ${h(n.ai.type)}</span><b>标题套路</b><span>${h(n.ai.trick)}</span><b>标题骨架</b><span>${h(n.ai.skel)}</span><b>版式</b><span>${h(n.ai.layout)}</span><b>能做文字版式</b><span>${n.ai.text ? '能' : '不适合（靠实拍/景点图）'}</span></div>` : '<p class="hint">AI 还没拆解这篇（入库后几分钟内自动完成）</p>'}
   <div class="imgs">${(n.files || []).map(f => `<img src="${BASE}/img/${n.id}/${f}" loading="lazy">`).join('')}</div>
   <div class="copy">${h(n.desc)}</div>${(n.topComments || []).length ? `<h2>热门评论</h2><div class="copy">${n.topComments.map(c => `${c.a ? '【作者】' : ''}${h(c.t)}${c.l ? `（${c.l}赞）` : ''}`).join('\n')}</div>` : ''}
   <p class="hint">搜到它的关键词：${h((n.kws || []).join('、'))}</p></div>`;
-  d.onclick = e => { if (e.target === d || e.target.classList.contains('x')) d.remove(); const im = e.target.closest('.imgs img'); if (im) bigImg(im.src);
-    if (e.target.closest('[data-pin]')) { ST.pin = { id: n.id, title: String(n.title || '').slice(0, 40) }; d.remove(); ST.tab = 'gen'; location.hash = 'gen'; nav(); show(); toast('已选好，挑任务书和版式后点「开始出稿」'); } }; document.body.appendChild(d);
+  d.onclick = async e => { if (e.target === d || e.target.classList.contains('x')) d.remove(); const im = e.target.closest('.imgs img'); if (im) bigImg(im.src);
+    if (e.target.closest('[data-pin]')) { if (await pinAdd(n.id, n)) { d.remove(); goGen(); toast(`已选 ${ST.pins.length} 篇爆款，挑任务书和版式后点「开始出稿」`); } return; }
+    if (e.target.closest('[data-pin2]')) { if (pinned(n.id)) ST.pins = ST.pins.filter(x => x.id !== n.id); else if (!(await pinAdd(n.id, n))) return; d.remove(); if (ST.libPaint && ST.tab === 'lib') ST.libPaint(); toast(ST.pins.length ? `已选 ${ST.pins.length} 篇，选够了点底下「照这几篇出稿」` : '已取消'); } }; document.body.appendChild(d);
 }
 
 async function brief(m) {
@@ -535,15 +553,27 @@ async function brief(m) {
 async function gen(m) {
   const { briefs } = await api('/api/briefs');
   m.innerHTML = `<h2>AI 出稿 <small>DeepSeek 写文字，程序排版出图，自动核对任务书规则；最后一页留实拍图位置</small></h2>
-  <div class="card">${ST.pin ? `<div class="say" id="pinbar" style="margin:0 0 12px"><h1>📌 这一批照这篇爆款写</h1><p>《${h(ST.pin.title)}》 <button class="btn sm" id="unpin">不照这篇了</button></p><p class="hint" style="margin-top:4px">学它的标题句式、开头口吻和内容的分法，换成我们的城市、店和菜，原句不会照搬。同一篇学太多篇标题会像，建议一次 1–3 篇。</p></div>` : ''}<div class="row"><span class="hint">任务书</span><select id="gb">${briefs.map(b => `<option value="${b.id}">${h(b.name)}</option>`).join('')}</select><span class="hint">篇数</span><input id="gn" type="number" min="1" max="10" value="3" style="width:70px"></div>
-  <h2>选版式 <small>每个版式下面是用最近一篇稿子排出来的样子（前 3 页），点一下选中；后 14 个是照爆文工厂模板库里的爆款版式做的清单类</small></h2><div class="lay2">${[['mix_list', `🎲 每篇换一个版式 · 清单类`, `一批里每篇自动用不同的清单版式（共 ${Object.values(LAYOUTS).filter(v => v.list).length} 个轮着用），这家店用得少的版式排前面。一次最多 30 篇。`], ['mix_all', '🎲 每篇换一个版式 · 攻略＋清单全部', `${Object.keys(LAYOUTS).length} 个版式轮着用，攻略类（8–10 页）和清单类混着出。一次最多 30 篇。`]].map(([k, t, ds]) => `<label data-lk="${k}"><input type="radio" name="lay" value="${k}"><b>${t}</b> <span class="tag cy">一键出一套</span><small>${ds}</small></label>`).join('')}${Object.entries(LAYOUTS).map(([k, v], i) => `<label class="${i ? '' : 'on'}" data-lk="${k}"><input type="radio" name="lay" value="${k}" ${i ? '' : 'checked'}><b>${h(v.name)}</b>${v.list ? ' <span class="tag">清单</span>' : ' <span class="tag am">攻略 8–10 页</span>'}<small>${h(v.desc)}</small><div class="thumbs" data-th="${k}"><span class="hint">排版中…</span></div></label>`).join('')}</div>
+  <div class="card"><div id="pinwrap"></div><div class="row"><span class="hint">任务书</span><select id="gb">${briefs.map(b => `<option value="${b.id}">${h(b.name)}</option>`).join('')}</select><span class="hint">篇数</span><input id="gn" type="number" min="1" max="10" value="3" style="width:70px"><span class="hint" id="gsum"></span></div>
+  <h2>选版式 <small>可以选多个。选 1 个：这一批都用它；选多个：每篇轮着换，这家店用得少的排前面。每个版式下面是用最近一篇稿子排出来的样子（前 3 页）；后 14 个是照爆文工厂模板库里的爆款版式做的清单类</small></h2>
+  <div class="row" style="margin:0 0 10px"><button class="btn sm" data-qs="list">全选清单类（${Object.values(LAYOUTS).filter(v => v.list).length} 个）</button><button class="btn sm" data-qs="all">全选（${Object.keys(LAYOUTS).length} 个）</button><button class="btn sm" data-qs="none">清空</button></div>
+  <div class="lay2">${Object.entries(LAYOUTS).map(([k, v], i) => `<label class="${i ? '' : 'on'}" data-lk="${k}"><input type="checkbox" name="lay" value="${k}" ${i ? '' : 'checked'}><b>${h(v.name)}</b>${v.list ? ' <span class="tag">清单</span>' : ' <span class="tag am">攻略 8–10 页</span>'}<small>${h(v.desc)}</small><div class="thumbs" data-th="${k}"><span class="hint">排版中…</span></div></label>`).join('')}</div>
   <div class="row" style="margin-top:14px"><button class="btn pri" id="go">开始出稿</button><span class="hint">点了就在后台生成，每篇 30–60 秒；写好的稿件自动放进「审稿」的待审稿箱。不用等，可以接着换任务书、换版式再出一批。</span></div></div>
   <h2>出稿记录 <small>生成中的会自动刷新进度</small></h2><div id="gs"></div>`;
   const list = async () => { if (ST.tab !== 'gen' || !$('#gs')) return; const { batches } = await api('/api/batches'); $('#gs').innerHTML = batches.length ? `<div class="card"><table>${batches.slice(0, 12).map(b => `<tr><td>${day(b.at)}</td><td>${h(b.briefName)}<div class="hint">${h(b.layoutName)}</div></td><td>${b.status === 'running' ? `<span class="tag am">生成中 ${b.got}/${b.n}</span>` : `<span class="tag ok">已进待审稿箱 ${b.got} 篇</span>`}${b.err ? `<div class="hint" style="color:var(--bad)">${h(b.err)}</div>` : ''}</td><td><button class="btn sm" data-open="${b.id}">去审稿</button></td></tr>`).join('')}</table></div>` : '<div class="hint">还没有出过稿。</div>'; if (batches.some(b => b.status === 'running')) { clearTimeout(pollT); pollT = setTimeout(list, 10000); } };
-  m.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { ST.batch = o.dataset.open; ST.tab = 'review'; location.hash = 'review'; nav(); show(); } };
-  $('#go').onclick = async () => { $('#go').disabled = true; try { await api('/api/gen', { brief: $('#gb').value, layout: document.querySelector('[name=lay]:checked').value, n: +$('#gn').value, tpl: ST.pin ? ST.pin.id : undefined }); toast('已开始出稿，写好的会自动进待审稿箱'); if (ST.pin) { ST.pin = null; const pb = $('#pinbar'); if (pb) pb.remove(); } await list(); } catch (e) { toast(e.message); } $('#go').disabled = false; };
-  if ($('#unpin')) $('#unpin').onclick = () => { ST.pin = null; $('#pinbar').remove(); };
-  m.querySelector('.lay2').onchange = e => { m.querySelectorAll('.lay2 label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)); const mix = /^mix/.test(document.querySelector('[name=lay]:checked').value), gn = $('#gn'); gn.max = mix ? 30 : 10; if (+gn.value > +gn.max) gn.value = gn.max; }; // 每篇换版式时一次最多 30 篇，单一版式最多 10 篇
+  const selLays = () => [...m.querySelectorAll('[name=lay]:checked')].map(x => x.value);
+  // 篇数跟着选的走：选了几个版式／几篇爆款，默认就出几篇（每个用一次），可以再自己改
+  const sync = auto => { const sel = selLays(), np = ST.pins.length, gn = $('#gn'); m.querySelectorAll('.lay2 label').forEach(l => l.classList.toggle('on', l.querySelector('input').checked)); gn.max = sel.length > 1 || np > 1 ? 30 : 10;
+    if (auto) { const want = Math.max(sel.length > 1 ? sel.length : 0, np > 1 ? np : 0); if (want) gn.value = Math.min(30, want); } if (+gn.value > +gn.max) gn.value = gn.max; const n = +gn.value || 0;
+    $('#gsum').textContent = (!sel.length ? '还没选版式' : sel.length === 1 ? `这一批 ${n} 篇都用选中的这个版式` : `选了 ${sel.length} 个版式，每篇轮着换${n < sel.length ? `（篇数比版式少，只会用到 ${n} 个）` : ''}`) + (np ? `；照 ${np} 篇爆款写${n < np ? `（篇数比爆款少，只会用到前 ${n} 篇）` : ''}` : '') + `；一次最多 ${gn.max} 篇`; };
+  const paintPin = () => { const w = $('#pinwrap'); if (!w) return; w.innerHTML = ST.pins.length ? `<div class="say" style="margin:0 0 12px"><h1>📌 这一批照这 ${ST.pins.length} 篇爆款写 <button class="btn sm" data-unpinall style="margin-left:8px">都不照了</button></h1><div class="chips" style="margin:6px 0">${pinChips()}</div><p class="hint">每篇稿学其中一篇（按上面的顺序轮着来）：学它的标题句式、开头口吻和内容的分法，换成我们的城市、店和菜，原句不会照搬。想再加几篇，回「爆款库」点「＋ 选用」。</p></div>` : ''; };
+  m.onclick = e => { const o = e.target.closest('[data-open]'); if (o) { ST.batch = o.dataset.open; ST.tab = 'review'; location.hash = 'review'; nav(); return show(); }
+    const qs = e.target.closest('[data-qs]'); if (qs) { m.querySelectorAll('[name=lay]').forEach(x => { x.checked = qs.dataset.qs === 'all' || (qs.dataset.qs === 'list' && !!LAYOUTS[x.value].list); }); return sync(true); }
+    const up = e.target.closest('[data-unpin]'); if (up) { ST.pins = ST.pins.filter(x => x.id !== up.dataset.unpin); paintPin(); return sync(true); }
+    if (e.target.closest('[data-unpinall]')) { ST.pins = []; paintPin(); return sync(true); } };
+  $('#go').onclick = async () => { const sel = selLays(); if (!sel.length) return toast('先选版式，可以选多个'); $('#go').disabled = true;
+    try { await api('/api/gen', Object.assign({ brief: $('#gb').value, n: +$('#gn').value, tpls: ST.pins.map(x => x.id) }, sel.length === 1 ? { layout: sel[0] } : { layout: 'mix_pick', layouts: sel })); toast('已开始出稿，写好的会自动进待审稿箱'); if (ST.pins.length) { ST.pins = []; paintPin(); sync(false); } await list(); } catch (e) { toast(e.message); } $('#go').disabled = false; };
+  m.querySelector('.lay2').onchange = () => sync(true); $('#gn').oninput = () => sync(false);
+  paintPin(); sync(true);
   clearTimeout(pollT); list(); layPreviews($('#gb').value);
 }
 async function layPreviews(bid) { // 版式预览：拿最近一篇 AI 稿（没有就用示例）按每个版式排出前 3 页
