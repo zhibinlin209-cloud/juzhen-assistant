@@ -139,6 +139,15 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
     return subs.slice(0, n).map(s => { const L = groups.get(s.k).sort((a, c) => (c.pages ? 1 : 0) - (a.pages ? 1 : 0) || c.daily - a.daily); return L[Math.floor(Math.random() * Math.min(3, L.length))]; });
   }
 
+  // 指定照某一篇爆款写（林总 2026-11-28：学爆文工厂的「攻略改写」——爆款库里点一篇，这批都学它的句式、开头和内页分法；照抄检查照常）
+  function pinTpl(id) { const g = /^[0-9a-f]{24}$/.test(String(id || '')) && glib && glib.get ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
+    const text = String(g.desc || '').trim().slice(0, 900), pages = String((g.ai && g.ai.pagesText) || '').trim().slice(0, 900); if ((text + pages).length < 30) throw new Error('这篇没读到正文和内页文字，没法照着写，换一篇试试');
+    return { id: String(id), title: String(g.title || '').slice(0, 60), sub: (g.ai && g.ai.trick) || '指定爆款', text, pages, src: '爆款库', pin: true }; }
+  // 一键出一套（林总 2026-11-28：学爆文工厂一次出 30 篇、30 个版式）：每篇换一个版式，这家店用得少的排前面
+  function pickLayouts(n, B, scope) { const keys = Object.keys(LAYOUTS).filter(k => scope === 'all' || LAYOUTS[k].list); const used = new Map();
+    batches().filter(b => b.brief === B.id && b.kind !== 'manual').forEach(b => b.notes.forEach(x => { const k = x.layout || b.layout; used.set(k, (used.get(k) || 0) + 1); }));
+    const order = keys.map(k => ({ k, u: used.get(k) || 0, r: Math.random() })).sort((a, c) => a.u - c.u || a.r - c.r).map(x => x.k); const out = []; for (let i = 0; i < n; i++) out.push(order[i % order.length]); return out; }
+
   // 林总 2026-11-27 发的 YES 菜单（各店通用；必吃榜是水东街店、宝藏榜是华强北店的，别的店不能说上榜）
   const YES_MENU = { '王牌推荐': [['爆膏奶油虾', 99], ['蒜巴掌大生蚝', 29], ['椒盐玉米', 32], ['秘汁捞花甲', 38], ['XO酱啫花菜煲', 38], ['榨菜蒸鲜吊龙', 49], ['古法酥脆黄花鱼', 58], ['爆炒鱿鱼须', 65], ['黑椒雪花牛肉粒', 68], ['海胆炒饭2.0', 58], ['椒盐皮皮虾', 108]],
     '海鲜粥': [['青虾粥', 88], ['青虾蟹粥', 118]],
@@ -268,12 +277,14 @@ ${JSON.stringify(pick(got)).slice(0, 9000)}`;
     const recent = batches().filter(b => b.brief === B.id).slice(0, 6).flatMap(b => b.notes);
     const useOf = f => { const m = new Map(); recent.forEach(x => [].concat(f(x) || []).forEach(v => m.set(v, (m.get(v) || 0) + 1))); return m; };
     const angU = useOf(x => x.plan && x.plan.angle), tagU = useOf(x => x.tags), leadU = useOf(x => x.plan && x.plan.lead), shopU = useOf(x => x.sections && x.sections.flatMap(sc => sc.items.map(i => i.name)));
-    const pref = LAYOUT_ANGLE[layout] || []; const angles = [...pref, ...Object.keys(ANGLES).filter(a => !pref.includes(a)).sort((a, c) => (angU.get(a) || 0) - (angU.get(c) || 0) || Math.random() - 0.5)];
+    const mixL = Array.isArray(layout) ? layout : null; const angB = new Map(); // 每篇不同版式时：各篇按自己版式偏好的角度来，一批里尽量不重复
+    const pref = mixL ? [] : (LAYOUT_ANGLE[layout] || []); const angles = [...pref, ...Object.keys(ANGLES).filter(a => !pref.includes(a)).sort((a, c) => (angU.get(a) || 0) - (angU.get(c) || 0) || Math.random() - 0.5)];
     const dishes = [...new Set([B.mustDish, ...Object.entries(B.dishes || {}).filter(([c]) => !/饮|甜品|主食|酒|茶/.test(c)).flatMap(([, l]) => l)])].filter(Boolean).sort((a, c) => (leadU.get(a) || 0) - (leadU.get(c) || 0) || Math.random() - 0.5);
     const opt = (B.tagsOpt || []).filter(t => !(B.tagsMust || []).includes(t)); const nOpt = Math.max(2, Math.min(4, (B.tagsTotal || 9) - (B.tagsMust || []).length - 3));
     const plans = []; const usedTags = new Map();
     for (let k = 0; k < n; k++) {
-      const angle = angles[k % angles.length]; const A = ANGLES[angle];
+      let angle = angles[k % angles.length]; if (mixL) { const pk = (LAYOUT_ANGLE[mixL[k]] || []).filter(a => ANGLES[a]); angle = (pk.length ? pk : angles).slice().sort((a, c) => (angB.get(a) || 0) - (angB.get(c) || 0))[0]; angB.set(angle, (angB.get(angle) || 0) + 1); }
+      const A = ANGLES[angle];
       const tags = opt.slice().sort((a, c) => (usedTags.get(a) || 0) - (usedTags.get(c) || 0) || (tagU.get(a) || 0) - (tagU.get(c) || 0) || Math.random() - 0.5).slice(0, nOpt); tags.forEach(t => usedTags.set(t, (usedTags.get(t) || 0) + 1));
       const near = pool.filter(sh => !sh.far), far = pool.filter(sh => sh.far).sort((a, c) => (shopU.get(a.name) || 0) - (shopU.get(c.name) || 0) || Math.random() - 0.5);
       // 附近的店多了以后（门店池补到 20 多家），每篇只给 15 家、按最近用得少的排、每篇错开 5 家，免得同一批每篇都写同样几家
@@ -292,7 +303,7 @@ ${JSON.stringify(pick(got)).slice(0, 9000)}`;
 【读者】${B.audience}
 【这篇的写法（程序已定，必须照做）】
 - 角度：${P.angleName || '自选'}——${P.angleHow || ''}；正文 ${P.len ? P.len[0] + '–' + P.len[1] : '300–500'} 字。
-${tpl ? `- 学这篇真实爆款的标题句式和开头口吻（套路「${tpl.sub}」）：《${tpl.title}》 ${tpl.text.replace(/\s+/g, ' ').slice(0, 260)}\n  只学句式和口吻，城市、店、原句都不能照搬，不借它的榜单名义和数字。\n` : ''}- 菜名、价格只能用菜单上的（不能编菜名）：${menuText(B) || dishes}
+${tpl && tpl.pin ? `- 同事指定这篇要照着下面这篇真实爆款写：《${tpl.title}》\n  它的正文：${tpl.text.replace(/\s+/g, ' ').slice(0, 600)}\n${tpl.pages ? `  它每一页图上写的：${String(tpl.pages).replace(/\s+/g, ' ').slice(0, 500)}\n` : ''}  学它的标题句式、开头口吻、段落顺序和内容的分法（先写什么后写什么、分几类、每类放几家），换成我们的城市、店和菜。原句不能照搬（连着十来个字一样会被打回重写），不借它的榜单名义和数字，它提到的店一家都不能写。\n` : tpl ? `- 学这篇真实爆款的标题句式和开头口吻（套路「${tpl.sub}」）：《${tpl.title}》 ${tpl.text.replace(/\s+/g, ' ').slice(0, 260)}\n  只学句式和口吻，城市、店、原句都不能照搬，不借它的榜单名义和数字。\n` : ''}- 菜名、价格只能用菜单上的（不能编菜名）：${menuText(B) || dishes}
 - 主店这篇主推「${P.lead || B.mustDish}」，yes.dishes 第一道写它${P.lead && P.lead !== B.mustDish ? `；「${B.mustDish}」也要写，放后面` : ''}，再从菜单里挑 1–2 道。菜单：${dishes}
 - ${P.nextDay ? '可以有 1 个「第二天早餐」分类。' : '不要写「第二天早餐」。'}
 ${B.facts ? `【固定事实，原样写，不能改】${B.facts}\n` : ''}【规则】
@@ -330,7 +341,7 @@ ${shopLines}
     if ((n.traffic || []).length || (n.stay || []).length) out.push(['warn', '住宿、交通的线路站名请人工核对一遍']);
     if (!/(吃|美食|夜宵|攻略|一日游|逛|玩|清单|推荐|去哪)/.test(n.title)) out.push(['err', '标题没有需求词']);
     if ([...n.title].length > 22) out.push(['warn', `标题 ${[...n.title].length} 字，偏长`]);
-    if ((n.navs || []).length && batch.layout === 'nav') out.push(['warn', '导航入口（门、出口、方向）是 AI 写的，发布前要人工核实']);
+    if ((n.navs || []).length && (n.layout || batch.layout) === 'nav') out.push(['warn', '导航入口（门、出口、方向）是 AI 写的，发布前要人工核实']);
     if ((n.cover || []).some(l => brandRe(B).test(l))) out.push(['err', '封面出现店名，像广告']);
     if (brandRe(B).test(n.title)) out.push(['warn', '标题出现店名，像广告']);
     if ((n.sections[1] || {}).items && !(n.sections[1].items.length === 1 && n.sections[1].items[0].main)) out.push(['warn', '主店没有单独成一个分类']);
@@ -436,11 +447,14 @@ ${shopLines}
   }
   const photosOf = sid => { if (!/^[A-Za-z0-9_-]+$/.test(String(sid || ''))) return []; try { return fs.readdirSync(path.join(PD, sid)).filter(f => /^\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)); } catch (e) { return []; } };
   const jobs = new Map();
-  async function generate(briefId, layout, n, by) {
-    const B = briefs().find(b => b.id === briefId); if (!B) throw new Error('没找到任务书'); if (!LAYOUTS[layout]) throw new Error('没有这个版式');
+  async function generate(briefId, layout, n, by, opt) { opt = opt || {};
+    const mix = layout === 'mix_all' ? 'all' : /^mix/.test(String(layout)) ? 'list' : ''; // mix_list / mix_all：一批里每篇换一个版式
+    const B = briefs().find(b => b.id === briefId); if (!B) throw new Error('没找到任务书'); if (!mix && !LAYOUTS[layout]) throw new Error('没有这个版式');
+    const pinned = opt.tpl ? pinTpl(opt.tpl) : null;
     const all = stores(); const main = all.find(s => s.id === B.store); if (!main) throw new Error('任务书的主店不在门店池');
     const pool = poolOf(B, all, main);
-    const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout, layoutName: LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
+    const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout: mix ? 'mix' : layout, layoutName: mix ? `每篇换版式（${mix === 'all' ? '全部版式' : '清单类'}）` : LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
+    if (mix) batch.layouts = pickLayouts(n, B, mix); if (pinned) { batch.tpl1 = pinned; batch.pin = { id: pinned.id, title: pinned.title }; }
     wj(path.join(BD, id + '.json'), batch); runBatch(batch);
     return batch;
   }
@@ -466,23 +480,23 @@ ${shopLines}
     (async () => {
       for (let k = (batch.k || 0) + 1; k <= n; k++) {
         const dir = B.directions[(k - 1) % B.directions.length];
-        if (!batch.tpls) { try { batch.tpls = pickTpls(n, B, layout).map(t => t && { id: t.id, sub: t.sub, title: t.title, text: t.text, pages: t.pages || '', src: t.src }); } catch (e) { batch.tpls = []; } }
-        const tpl = (batch.tpls || [])[k - 1];
-        if (!batch.plans) { try { batch.plans = makePlans(n, B, layout, pool); } catch (e) { batch.plans = []; log('[攻略平台] 分配变量出错：' + e.message); } }
+        if (!batch.tpls && !batch.tpl1) { try { batch.tpls = pickTpls(n, B, layout).map(t => t && { id: t.id, sub: t.sub, title: t.title, text: t.text, pages: t.pages || '', src: t.src }); } catch (e) { batch.tpls = []; } }
+        const tpl = batch.tpl1 || (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; // 这一篇用哪个版式
+        if (!batch.plans) { try { batch.plans = makePlans(n, B, batch.layouts || layout, pool); } catch (e) { batch.plans = []; log('[攻略平台] 分配变量出错：' + e.message); } }
         const plan = (batch.plans || [])[k - 1];
         const shuffled = pool.slice().sort(() => Math.random() - 0.5);
         const spots = [...B.mustSpots, ...B.optSpots.slice().sort(() => Math.random() - 0.5).slice(0, 2)];
         let got = null, err = '', best = null, bestBad = 99;
         for (let t = 0; t < 3 && !got; t++) {
-          try { const r = await llm(promptFor(B, layout, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model;
-            const bad = gate(g, tpl, layout, plan && plan.shops ? plan.shops.length : pool.length); try { check(g, B, batch).filter(c => c[0] === 'err' && /标题/.test(c[1])).forEach(c => bad.push(c[1] + '（标题要有地点词，并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个）')); } catch (e) { } if (!bad.length) got = g; else { err = '不合格：' + bad.join('；'); if (bad.length < bestBad) { best = g; bestBad = bad.length; } log(`[攻略平台] 第 ${k} 篇重写：${bad.join('；')}`); } }
+          try { const r = await llm(promptFor(B, lay, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model;
+            const bad = gate(g, tpl, lay, plan && plan.shops ? plan.shops.length : pool.length); try { check(g, B, batch).filter(c => c[0] === 'err' && /标题/.test(c[1])).forEach(c => bad.push(c[1] + '（标题要有地点词，并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个）')); } catch (e) { } if (!bad.length) got = g; else { err = '不合格：' + bad.join('；'); if (bad.length < bestBad) { best = g; bestBad = bad.length; } log(`[攻略平台] 第 ${k} 篇重写：${bad.join('；')}`); } }
           catch (e) { err = e.message; }
         }
         if (!got && best) { got = best; got.gateWarn = err; }
         batch.k = k;
         if (!got) { batch.err = `第 ${k} 篇失败：${err}`; log('[攻略平台] 出稿失败：' + err); save(); continue; }
         if (cfg.glReview !== false && B.aiReview !== false) { try { const rv = await aiReview(got, B, pool, main, batch, plan); const keepModel = got.model; got = rv.note; got.model = keepModel; got.aiReview = rv.review; } catch (e) { got.aiReview = { error: e.message.slice(0, 80), at: Date.now() }; } }
-        got.no = k; got.dir = dir.name; if (plan) got.plan = { angle: plan.angle, angleName: plan.angleName, lead: plan.lead }; if (tpl) got.tpl = { sub: tpl.sub, title: tpl.title, id: tpl.id, src: tpl.src }; got.status = 'todo'; got.notes = []; batch.notes.push(got); got.check = check(got, B, batch);
+        got.no = k; got.dir = dir.name; if (plan) got.plan = { angle: plan.angle, angleName: plan.angleName, lead: plan.lead }; if (tpl) got.tpl = { sub: tpl.sub, title: tpl.title, id: tpl.id, src: tpl.src, pin: tpl.pin ? 1 : undefined }; if (batch.layouts) got.layout = lay; got.status = 'todo'; got.notes = []; batch.notes.push(got); got.check = check(got, B, batch);
         batch.notes.forEach(x => { x.check = check(x, B, batch); }); save();
       }
       batch.status = 'done'; batch.doneAt = Date.now(); save(); jobs.delete(id); log(`[攻略平台] 出稿完成：${B.name} ${batch.notes.length}/${n} 篇`);
@@ -501,7 +515,7 @@ ${shopLines}
     if (isPic) { n.notes.push({ t: '🤖 想换图不用写给 AI：点这篇下面的「换配图」，从门店图库里自己挑，也可以直接粘贴图片（美食页 2 张、最后一页拼图 1–9 张），保存后马上重新出图。', who: 'AI', at: Date.now() }); wj(f, b); }
     const wantAdd = /增加|添加|补充|多写|再写|写多|加[上几一两三四五六七八九十多点\d]|补[上几一两点]|删掉|去掉/.test(String(note || '')); // 说了要加/删/改内容，就是文字的事，交给 AI 改
     const isLay = !isPic && !wantAdd && /fix/.test(st || '') && note && LAYRE.test(String(note));
-    if (isLay) { try { const A = rj(AF, { items: [] }); const B0 = briefs().find(x => x.id === b.brief) || {}; A.items.push({ id: 'a' + Date.now().toString(36), text: `【审稿时提的排版意见】${B0.name || b.brief || ''} · 版式「${(LAYOUTS[b.layout] || {}).name || b.layout || '手工稿'}」（${b.layout || '-'}）· 第 ${n.no} 篇《${String(n.title).slice(0, 20)}》（批次 ${b.id}）：${String(note).slice(0, 400)}`, page: 'review', by: who, byId: '', role: 'review', at: Date.now(), status: 'todo' }); wj(AF, A);
+    if (isLay) { try { const A = rj(AF, { items: [] }); const B0 = briefs().find(x => x.id === b.brief) || {}; A.items.push({ id: 'a' + Date.now().toString(36), text: `【审稿时提的排版意见】${B0.name || b.brief || ''} · 版式「${(LAYOUTS[n.layout || b.layout] || {}).name || b.layout || '手工稿'}」（${n.layout || b.layout || '-'}）· 第 ${n.no} 篇《${String(n.title).slice(0, 20)}》（批次 ${b.id}）：${String(note).slice(0, 400)}`, page: 'review', by: who, byId: '', role: 'review', at: Date.now(), status: 'todo' }); wj(AF, A);
       n.notes.push({ t: '🤖 这条里有排版/出图方面的意见（字号、留白、图片这些），AI 改稿只能改文字。字的大小、字体、颜色可以自己点这篇下面的「字号」「字体·颜色」马上改；其他排版问题已自动转到「提需求」，改好后所有用这个版式的稿都会跟着变。文字方面的意见照常改。', who: 'AI', at: Date.now() }); wj(f, b); } catch (e) { log('[攻略平台] 排版意见转需求箱出错：' + e.message); } }
     else if (false) { }
     if (/fix/.test(st || '') && note && revToday < 20 && String(note).replace(/【商家】/, '').trim().length >= 3 && cfg.glAutoRevise !== false) { n.revising = { ask: note, who, at: Date.now() }; aiRevise(id, n.no, String(note).replace(/^【商家】/, '').slice(0, 500), who, pg).catch(() => { }); }
@@ -568,6 +582,21 @@ ${shopLines}
   function pub(bid, no, url, who) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +no); if (!n) throw new Error('没有这一篇');
     const m = String(url || '').match(/https?:\/\/[^\s，。]*(xiaohongshu\.com|xhslink\.com)[^\s，。]*/); if (!m) throw new Error('贴小红书笔记链接（App 里点分享→复制链接）');
     n.pub = { url: m[0], at: Date.now(), who }; wj(path.join(BD, bid + '.json'), b); log(`[攻略平台] 第 ${n.no} 篇已发布（${(n.assign || {}).acct || ''}）`); return n.pub; }
+  // ---------- 大盘：按门店看本月进度（林总 2026-11-28：学爆文工厂的商单进度；目标可以按城市设，也可以按门店设，如深圳 12 月 600 条）----------
+  // 出稿按批次时间、通过按 okAt、派出按 assign.at、发布按 pub.at 落在哪个月算；「还没通过」是现在手上待审/要改的总数，不分月
+  const monOf = t => t ? new Date(+t + 8 * 3600e3).toISOString().slice(0, 7) : '';
+  function progress(month) { const today = bjDay(), cur = today.slice(0, 7); if (!/^\d{4}-\d{2}$/.test(String(month || ''))) month = cur;
+    const T = (META.targets || {})[month] || {}; const zero = () => ({ made: 0, ok: 0, out: 0, pub: 0, wait: 0 }); const rows = new Map();
+    briefs().forEach(b => rows.set(b.id, Object.assign({ id: b.id, name: String(b.name || '').split(' · ')[0], city: b.city || '其他', target: +T['b:' + b.id] || 0 }, zero())));
+    for (const b of batches()) { let r = rows.get(b.brief); if (!r) { r = rows.get('_'); if (!r) { r = Object.assign({ id: '_', name: '没归到门店的稿', city: '其他', target: 0 }, zero()); rows.set('_', r); } }
+      for (const n of b.notes) { if (monOf(b.firstAt || b.at) === month) r.made++; if (/ok/.test(n.status || '') && monOf(n.okAt) === month) r.ok++; if (n.assign && monOf(n.assign.at) === month) r.out++; if (n.pub && monOf(n.pub.at) === month) r.pub++; if (!/ok/.test(n.status || '')) r.wait++; } }
+    const [y, mo] = month.split('-').map(Number); const dim = new Date(Date.UTC(y, mo, 0)).getUTCDate(); const left = month === cur ? dim - (+today.slice(8)) + 1 : month > cur ? dim : 0;
+    const cities = []; for (const r of rows.values()) { let c = cities.find(x => x.city === r.city); if (!c) { c = Object.assign({ city: r.city, target: +T['c:' + r.city] || 0, stores: [] }, zero()); cities.push(c); } c.stores.push(r); ['made', 'ok', 'out', 'pub', 'wait'].forEach(k => { c[k] += r[k]; }); }
+    const per = x => { x.need = x.target > x.pub ? x.target - x.pub : 0; x.perDay = x.need && left ? Math.ceil(x.need / left) : 0; }; cities.forEach(c => { per(c); c.stores.forEach(per); });
+    const mons = []; for (let i = -2; i <= 1; i++) mons.push(new Date(Date.UTC(+cur.slice(0, 4), +cur.slice(5) - 1 + i, 1)).toISOString().slice(0, 7));
+    return { month, cur, months: mons, left, dim, cities }; }
+  function setTarget(month, key, v) { if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('月份不对'); key = String(key || ''); const ok = /^c:/.test(key) ? briefs().some(b => (b.city || '其他') === key.slice(2)) : /^b:/.test(key) ? briefs().some(b => b.id === key.slice(2)) : false; if (!ok) throw new Error('没有这个城市或门店');
+    const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function pubs() { const today = bjDay(); const L = []; for (const b of batches()) for (const n of b.notes) { if (!n.assign) continue; const late = !n.pub && n.assign.date < today ? Math.round((Date.parse(today) - Date.parse(n.assign.date)) / DAY) : 0;
     L.push({ bid: b.id, no: n.no, title: n.title, briefName: b.briefName, src: b.kind === 'manual' ? '写手·' + b.by : 'AI', ...n.assign, pub: n.pub || null, late, due: !n.pub && n.assign.date === today, url: cardUrl(b.id, n.no) }); }
     return L.sort((a, c) => (a.pub ? 1 : 0) - (c.pub ? 1 : 0) || a.date.localeCompare(c.date)); }
@@ -902,6 +931,7 @@ ${SAMPLE}
           return J(res, { ok: true, id: it.id }); }
         return J(res, { ok: true, boss: isBoss, feed: isBoss ? `${base}q/${askKey()}` : undefined, items: A.items.filter(x => isBoss || x.byId === me.id).slice(-80).reverse() }); }
       if (p === '/api/me') return J(res, { ok: true, me: { name: me.name, role: me.role, roleName: ROLE[me.role] }, layouts: LAYOUTS });
+      if (p === '/api/progress') { if (req.method === 'POST') { if (!isBoss) throw new Error('只有老板能改目标'); const j = JSON.parse(await body(req, 2000)); setTarget(j.month, j.key, j.target); return J(res, Object.assign({ ok: true, boss: true }, progress(j.month))); } return J(res, Object.assign({ ok: true, boss: isBoss }, progress(u.searchParams.get('month')))); }
       if (p === '/api/dash') { const B = batches(); const st = glib.status(); return J(res, { ok: true, lib: { total: st.total, night: st.night, day: st.day, pause: st.pause, window: st.window, authors: st.authors, seed: st.seed }, stores: stores().length, briefs: briefs().length, batches: B.length, notes: B.reduce((s, b) => s + b.notes.length, 0), late: pubs().filter(x => x.late).length, due: pubs().filter(x => x.due).length, todo: B.reduce((s, b) => s + b.notes.filter(n => n.status === 'todo').length, 0), recent: B.slice(0, 5).map(b => ({ id: b.id, briefName: b.briefName, layoutName: b.layoutName, at: b.at, n: b.notes.length, status: b.status })) }); }
       if (p === '/api/submit' && req.method === 'POST') { const j = JSON.parse(await body(req, 30e6)); const b = submit(j, me); return J(res, { ok: true, id: b.id }); }
       if (p === '/api/mine') return J(res, { ok: true, mine: batches().filter(b => b.kind === 'manual' && b.byId === me.id).map(b => ({ id: b.id, at: b.at, brief: b.brief, briefName: b.briefName, note: b.notes[0] })) });
@@ -985,7 +1015,7 @@ ${SAMPLE}
       if (p === '/api/briefs' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const L = briefs();
         if (j.del) { const i = L.findIndex(x => x.id === j.del); if (i >= 0 && L.length > 1) L.splice(i, 1); else throw new Error('至少留一份任务书'); wj(BF, L); return J(res, { ok: true }); }
         const b = cleanBrief(j.brief || {}); const i = L.findIndex(x => x.id === b.id); if (i >= 0) L[i] = Object.assign(L[i], b); else { const nb = Object.assign({}, b, { id: 'b' + Date.now().toString(36) }); for (const k of ['name', 'store', 'storeTitle', 'mustDish']) if (!nb[k]) throw new Error('任务书名字、主店、主店标题、必写菜都要填'); L.push(Object.assign({ yesPos: 2, minDishes: 3, tagsOptN: 2, tagsTotal: 9, directions: [], dishes: {}, mustSpots: [], optSpots: [], tagsMust: [], tagsOpt: [], banned: [] }, nb)); } wj(BF, L); return J(res, { ok: true }); }
-      if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const n = Math.max(1, Math.min(10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name) }); }
+      if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const n = Math.max(1, Math.min(/^mix/.test(String(j.layout)) ? 30 : 10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name, { tpl: j.tpl }) }); }
       if (p === '/api/batches') return J(res, { ok: true, batches: batches().filter(b => u.searchParams.get('kind') === 'manual' ? b.kind === 'manual' : u.searchParams.get('kind') === 'ai' ? b.kind !== 'manual' : true).map(b => ({ id: b.id, briefName: b.briefName, layoutName: b.layoutName, at: b.at, n: b.n, got: b.notes.length, status: b.status, err: b.err, ok: b.notes.filter(x => /ok/.test(x.status)).length, fix: b.notes.filter(x => /fix/.test(x.status)).length, errs: b.notes.filter(x => x.check.some(c => c[0] === 'err')).length })) });
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)$/); if (m) { const b = getBatch(m[1]); if (b) { const B = briefs().find(x => x.id === b.brief); if (B && b.kind !== 'manual' && B.tagsTotal && b.notes.some(n => (n.tags || []).length < 8)) { b.notes.forEach(n => { for (const t of [...B.tagsMust, ...B.tagsOpt]) { if (n.tags.length >= B.tagsTotal) break; if (!n.tags.includes(t)) n.tags.push(t); } }); wj(path.join(BD, b.id + '.json'), b); } // 改规则前出的稿：话题补到 8–10 个
         if (B || b.kind === 'manual') b.notes.forEach(n => { n.check = checkOf(n, B, b); }); } return J(res, b ? { ok: true, batch: b, layouts: LAYOUTS, sid: (briefs().find(x => x.id === b.brief) || {}).store || '', photos: (sid => photosOf(sid).map(f => `${sid}/${f}`).concat(sucaiFor(sid)))((briefs().find(x => x.id === b.brief) || {}).store) } : { ok: false, error: '没有这个批次' }); } // 按最新任务书重新核对
@@ -1003,6 +1033,6 @@ ${SAMPLE}
   // 第一次出样稿有几篇失败（模型 JSON 不规范，已修）：把没出满的系统样稿重出一次
   setTimeout(() => { try { if (META.sampled2 || !META.sampled) return; META.sampled2 = Date.now(); saveMeta(); let i = 0; for (const b of batches()) { if (b.by !== '系统样稿' || b.status === 'running' || b.notes.length >= b.n) continue; try { fs.unlinkSync(path.join(BD, b.id + '.json')); } catch (e) { } const l = b.layout; setTimeout(() => generate(b.brief, l, 2, '系统样稿').catch(e => log('[攻略平台] 样稿出错：' + e.message)), (i++) * 20e3); } } catch (e) { log('[攻略平台] 补样稿出错：' + e.message); } }, 60e3);
   setTimeout(() => { try { if (batches().length || !(cfg.qwenKey || cfg.deepseekKey) || META.sampled) return; META.sampled = Date.now(); saveMeta(); const b = briefs()[0]; if (!b) return; ['clean', 'green', 'nav', 'memo'].forEach((l, i) => setTimeout(() => generate(b.id, l, 2, '系统样稿').catch(e => log('[攻略平台] 样稿出错：' + e.message)), i * 20e3)); log('[攻略平台] 开始出样稿'); } catch (e) { log('[攻略平台] 样稿出错：' + e.message); } }, 90e3);
-  return { genCmt, genTasks, handle, generate, LAYOUTS, syncSucai, sucaiFor, _t: { submit, assign, pubs, pub, edit, getBatch, checkManual, makePlans, promptFor, poolOf, briefs, stores }, bossSetupLink: (h) => setupLink(ensureBoss().id, h || 6) };
+  return { genCmt, genTasks, handle, generate, LAYOUTS, syncSucai, sucaiFor, _t: { submit, assign, pubs, pub, edit, getBatch, checkManual, makePlans, promptFor, poolOf, briefs, stores, pickLayouts, pinTpl, progress, setTarget }, bossSetupLink: (h) => setupLink(ensureBoss().id, h || 6) };
 }
 module.exports = { createGlweb };
