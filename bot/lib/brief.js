@@ -256,6 +256,11 @@ ${JSON.stringify(F)}`;
     do { const d = await api.call('POST', `/bitable/v1/apps/${T.app}/tables/${T.tid}/records/search`, {}, Object.assign({ page_size: 500 }, pt ? { page_token: pt } : {})); out.push(...(d.items || [])); pt = d.has_more ? d.page_token : ''; } while (pt);
     return out.map(x => { const f = x.fields || {}; return { id: x.record_id, title: String(val(f['事项']) || ''), type: String(val(f['类型']) || '其他'), status: String(val(f['状态']) || '待定'), detail: String(val(f['详情']) || ''), first: f['首次出现'] || 0, last: f['最近出现'] || 0 }; }).sort((a, b) => b.last - a.last);
   }
+  // 一次改一组（驾驶舱把同店同类的待办并成一条后，点一次要改好几条；一条条改太慢）
+  async function setTodos(ids, status) {
+    if (!['待定', '已同意', '已执行', '不做'].includes(status)) throw new Error('状态不对');
+    const T = await ensure('待办与决策'); for (let i = 0; i < ids.length; i += 400) await api.call('POST', `/bitable/v1/apps/${T.app}/tables/${T.tid}/records/batch_update`, { records: ids.slice(i, i + 400).map(id => ({ record_id: id, fields: { 状态: status } })) });
+  }
   async function setTodo(id, status) {
     if (!['待定', '已同意', '已执行', '不做'].includes(status)) throw new Error('状态不对');
     const T = await ensure('待办与决策'); await api.call('PUT', `/bitable/v1/apps/${T.app}/tables/${T.tid}/records/${id}`, { fields: { 状态: status } });
@@ -313,7 +318,7 @@ ${JSON.stringify(D)}`;
   // 其他 AI 分析（如内容分析）存档 / 取最新一份
   async function saveKind(kind, r, data) { if (!cfg.dailyBaseUrl) return; try { const A = await ensure('简报存档'); await api.call('POST', `/bitable/v1/apps/${A.app}/tables/${A.tid}/records`, { fields: { 日期: (bjDay(Date.now()) - 1) * DAY - TZ, 类型: kind, 正文: r.text, 数据: JSON.stringify(data || {}).slice(0, 90000), 生成方式: r.by, 生成时间: Date.now() } }); } catch (e) { log(`[${kind}] 存档失败：` + e.message); } }
   async function latestKind(kind) { if (!cfg.dailyBaseUrl) return null; const A = await ensure('简报存档'); const d = await api.call('POST', `/bitable/v1/apps/${A.app}/tables/${A.tid}/records/search`, { sort: [{ field_name: '生成时间', desc: true }] }, { page_size: 50 }); const f = ((d.items || []).find(x => val((x.fields || {})['类型']) === kind) || {}).fields; return f ? { text: String(val(f['正文']) || ''), at: f['生成时间'] || 0, by: String(val(f['生成方式']) || '') } : null; }
-  return { saveKind, latestKind, facts, profile, plain, write, make, archive, listTodos, setTodo, latest, ads, latestAds, _allowed: allowed };
+  return { saveKind, latestKind, facts, profile, plain, write, make, archive, listTodos, setTodo, setTodos, latest, ads, latestAds, _allowed: allowed };
 }
 
 module.exports = { tgtAnalyze, createBrief, bjDay };
