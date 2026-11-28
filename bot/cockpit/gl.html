@@ -584,7 +584,7 @@ function reviewBatch(m, b, share, compact) {
   // 排版放到下一帧，避免卡住
   const renderPv = n => { const el = m.querySelector(`[data-pv="${n.no}"]`); if (!el || el.dataset.done) return; el.dataset.done = 1; pagesOf(b, n).then(us => { el.innerHTML = us.map(u => `<img src="${u}">`).join(''); }).catch(() => { el.innerHTML = '<span class="hint">这篇排版出错了，刷新页面再试</span>'; }); };
   // 一批稿多的时候（一键出一套最多 30 篇）：滚到哪篇才排哪篇的图，不然一次全排手机会卡
-  if (window.IntersectionObserver && b.notes.length > 4) { const io = new window.IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const n = b.notes.find(x => String(x.no) === en.target.dataset.pv); if (n) renderPv(n); }), { rootMargin: '800px 0px' }); b.notes.forEach(n => { const el = m.querySelector(`[data-pv="${n.no}"]`); if (el) io.observe(el); }); }
+  if (window.IntersectionObserver && b.notes.length > 4) { const io = new window.IntersectionObserver(es => es.forEach(en => { if (!en.isIntersecting) return; io.unobserve(en.target); const n = b.notes.find(x => String(x.no) === en.target.dataset.pv); if (n) renderPv(n); }), { rootMargin: '800px 0px' }); b.notes.forEach((n, i) => { if (i < 3) return setTimeout(() => renderPv(n), 30 + i * 60); /* 头 3 篇直接排，打开就能看 */ const el = m.querySelector(`[data-pv="${n.no}"]`); if (el) io.observe(el); }); }
   else b.notes.forEach((n, i) => setTimeout(() => renderPv(n), 30 + i * 60));
   m.onclick = async e => {
     const card = e.target.closest('[data-no]'); if (!card) return; const no = +card.dataset.no; const n = b.notes.find(x => x.no === no);
