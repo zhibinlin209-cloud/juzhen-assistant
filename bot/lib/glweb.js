@@ -93,17 +93,34 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
     if (cfg.deepseekKey) { try { const r = await fetch('https://api.deepseek.com/user/balance', { headers: { authorization: 'Bearer ' + cfg.deepseekKey }, signal: AbortSignal.timeout(15000) }); const j = await r.json().catch(() => ({})); out.deepseek.ok = r.ok; out.deepseek.available = j.is_available; out.deepseek.balances = (j.balance_infos || []).map(b => ({ currency: b.currency, total: b.total_balance, granted: b.granted_balance, topped: b.topped_up_balance })); if (!r.ok) out.deepseek.err = (j.error && j.error.message) || 'HTTP ' + r.status; } catch (e) { out.deepseek.err = e.message; } }
     const [pb, pk] = qwenKeys()[0] || []; if (pk) for (const m of [...new Set([...(cfg.glModels || ['deepseek-v4-pro', 'deepseek-v4.1-flash', 'qwen-plus']), ...(cfg.glReviewModels || ['qwen-max'])])].slice(0, 6)) { const t0 = Date.now(); try { const r = await fetch(pb + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + pk }, signal: AbortSignal.timeout(40000), body: JSON.stringify({ model: m, max_tokens: 8, messages: [{ role: 'user', content: '回复：好' }] }) }); const j = await r.json().catch(() => ({})); out.qwen.models.push({ model: m, ok: r.ok, ms: Date.now() - t0, err: r.ok ? '' : String((j.error && (j.error.message || j.error.code)) || 'HTTP ' + r.status).slice(0, 160) }); } catch (e) { out.qwen.models.push({ model: m, ok: false, err: e.message }); } }
     return out; }
+  // 会思考的模型（百炼上的 deepseek-v4 系列默认先思考再写）：思考和正文共用 max_tokens 这一个额度。
+  // 11-29 查出来：额度 8000 时一篇平均就用掉 7000 多，近六成的稿写到后半截被截断（出发前注意、导航避坑、甚至主店那段没写出来，程序补上括号照收）。
+  // 所以这类模型：额度放宽到 10000（约 40 字/秒，295 秒内写得完；Node 自带的 fetch 等响应头最多 300 秒，再大也等不到）；
+  // 写到一半额度用完、或者额度全花在思考上正文一个字没出 → 同一个模型关掉思考（enable_thinking=false）再写一遍，快而且一定写得完；
+  // 关思考那遍也没成 → 退回原来的办法：有半截的用半截（缺的由出稿门槛判断要不要重写），一个字没有的加大额度再试一次。
+  const THINKS = m => /^deepseek-v4/.test(String(m));
   async function llm(prompt, models) {
     const tries = [];
     if (cfg.deepseekKey && !models) tries.push(['https://api.deepseek.com/chat/completions', cfg.deepseekKey, 'deepseek-chat']);
     for (const m of models || cfg.glModels || ['deepseek-v4-pro', 'deepseek-v4.1-flash', 'qwen-plus']) for (const [bu, k] of qwenKeys()) tries.push([bu + '/chat/completions', k, m]); // 同一个模型先用新 key，被拒再用原来那把
-    let last = '没有配置大模型';
-    for (const [u, k, model, big] of tries) {
-      try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, signal: AbortSignal.timeout(big ? 360000 : 240000), body: JSON.stringify({ model, temperature: 0.85, max_tokens: big ? 16000 : 8000, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: prompt }] }) });
-        const j = await r.json().catch(() => ({})); if (r.ok) { useAdd(model, j.usage); const t = (((j.choices || [])[0] || {}).message || {}).content || ''; if (t) return { text: t, model }; const fr = ((j.choices || [])[0] || {}).finish_reason || ''; last = '返回空内容（' + fr + '）'; log(`[攻略平台] 模型 ${model} ${last}${big ? '（已加大额度）' : ''}`); if (fr === 'length' && !big) tries.splice(tries.indexOf(tries.find(t => t[1] === k && t[2] === model)) + 1, 0, [u, k, model, true]); continue; } // 会思考的模型把字数额度用在思考上、正文一个字没出：同一个模型加大额度再来一次，别直接降级
-        last = (j.error && (j.error.message || j.error.code)) || ('HTTP ' + r.status); log(`[攻略平台] 模型 ${model} 不可用：${last}`); LLMERR[model] = { at: Date.now(), msg: String(last).slice(0, 160) }; if (/Arrearage|FreeTierOnly|insufficient|overdue|欠费|余额不足|Quota/i.test(String(last)) && bossDm && Date.now() - (META.llmAlertAt || 0) > 6 * 3600e3) { META.llmAlertAt = Date.now(); saveMeta(); bossDm(`⚠️ 攻略平台的大模型调用被拒了（${model}）：${String(last).slice(0, 120)}\n多半是阿里云百炼欠费或免费额度用完，要去充值，不然出稿和审稿会停。`).catch(() => { }); }
-      } catch (e) { last = e.message; }
+    let last = '没有配置大模型', cut = null;
+    for (let i = 0; i < tries.length; i++) {
+      const [u, k, model, mode] = tries[i]; const big = mode === 'big', lite = mode === 'lite', think = THINKS(model) && !lite; let liteFail = false;
+      const req = { model, temperature: 0.85, max_tokens: big ? 16000 : think ? 10000 : 8000, response_format: { type: 'json_object' }, messages: [{ role: 'user', content: prompt }] }; if (lite) req.enable_thinking = false;
+      try { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + k }, signal: AbortSignal.timeout(big ? 360000 : think ? 295000 : 240000), body: JSON.stringify(req) });
+        const j = await r.json().catch(() => ({}));
+        if (r.ok) { useAdd(model, j.usage); const ch = (j.choices || [])[0] || {}; const t = (ch.message || {}).content || '', fr = ch.finish_reason || '';
+          if (t && fr === 'length' && think && !big) { cut = { text: t, model, cut: true }; log(`[攻略平台] 模型 ${model} 写到一半额度用完，关掉思考重写一遍`); tries.splice(i + 1, 0, [u, k, model, 'lite']); }
+          else if (t && lite && fr === 'length') { if (!cut || t.length > cut.text.length) cut = { text: t, model, cut: true }; liteFail = true; }
+          else if (t) return lite ? { text: t, model, lite: true } : { text: t, model };
+          else { last = '返回空内容（' + fr + '）'; log(`[攻略平台] 模型 ${model} ${last}${big ? '（已加大额度）' : lite ? '（已关思考）' : ''}`); if (lite) liteFail = true; else if (fr === 'length' && !big) tries.splice(i + 1, 0, [u, k, model, think ? 'lite' : 'big']); } // 额度全花在思考上、正文一个字没出：别直接降级到差一档的模型
+        } else { last = (j.error && (j.error.message || j.error.code)) || ('HTTP ' + r.status);
+          if (lite) { liteFail = true; log(`[攻略平台] 模型 ${model} 关掉思考重写没成：${String(last).slice(0, 120)}`); } // 关思考是补救的一步，不成不算这个模型坏了
+          else { log(`[攻略平台] 模型 ${model} 不可用：${last}`); LLMERR[model] = { at: Date.now(), msg: String(last).slice(0, 160) }; if (/Arrearage|FreeTierOnly|insufficient|overdue|欠费|余额不足|Quota/i.test(String(last)) && bossDm && Date.now() - (META.llmAlertAt || 0) > 6 * 3600e3) { META.llmAlertAt = Date.now(); saveMeta(); bossDm(`⚠️ 攻略平台的大模型调用被拒了（${model}）：${String(last).slice(0, 120)}\n多半是阿里云百炼欠费或免费额度用完，要去充值，不然出稿和审稿会停。`).catch(() => { }); } } }
+      } catch (e) { last = e.message; if (lite) liteFail = true; }
+      if (liteFail) { if (cut) return cut; tries.splice(i + 1, 0, [u, k, model, 'big']); }
     }
+    if (cut) return cut;
     throw new Error(last);
   }
   const norm = s => String(s || '').replace(/[（(].*?[)）]/g, '').replace(/[\s·・.]/g, '');
@@ -339,6 +356,9 @@ ${shopLines}
     if (!new RegExp(placeWordsOf(B).map(reEsc).join('|')).test(n.title)) out.push(['err', '标题没有地点词']);
     if (n.stay !== undefined && (!(n.route || []).length || !(n.traffic || []).length || !(n.stay || []).length)) out.push(['warn', '行程/住宿/交通有缺，图会少几页']);
     if ((n.traffic || []).length || (n.stay || []).length) out.push(['warn', '住宿、交通的线路站名请人工核对一遍']);
+    const lay0 = n.layout || batch.layout; if (LAYOUTS[lay0] && !LAYOUTS[lay0].list && n.tips !== undefined && !(n.tips || []).length) out.push(['warn', '「出发前注意」没写出来，图会少一两页']);
+    if (lay0 === 'nav' && n.navs !== undefined && !(n.navs || []).length) out.push(['warn', '「导航避坑」那几页没写出来（这个版式主要看这页），建议这篇重出']);
+    if (n.gateWarn) out.push(['warn', 'AI 重写了 3 次还有没达标的：' + String(n.gateWarn).replace(/^不合格：/, '').slice(0, 100)]);
     if (!/(吃|美食|夜宵|攻略|一日游|逛|玩|清单|推荐|去哪)/.test(n.title)) out.push(['err', '标题没有需求词']);
     if ([...n.title].length > 22) out.push(['warn', `标题 ${[...n.title].length} 字，偏长`]);
     if ((n.navs || []).length && (n.layout || batch.layout) === 'nav') out.push(['warn', '导航入口（门、出口、方向）是 AI 写的，发布前要人工核实']);
@@ -467,7 +487,9 @@ ${shopLines}
     const need = Math.max(3, Math.min((LAYOUTS[layout] || {}).list ? 8 : 5, (avail || 99) - 1)); // 清单类版式店少了一页都排不满；可用的店本来就少的门店不强求
     if (others < need) bad.push(`清单只写了 ${others} 家别的店，至少要 ${need + 1} 家（按品类分好）`);
     const cv = (n.cover || []).find(l => [...String(l)].length > 10); if (cv) bad.push(`封面「${cv}」太长，每行最多 9 个字`);
-    if (layout !== 'list' && !(LAYOUTS[layout] || {}).list) { if ((n.route || []).length < 4) bad.push('route 行程至少 5 站'); if (!(n.stay || []).length) bad.push('stay 住宿建议没写'); if (!(n.traffic || []).length) bad.push('traffic 交通没写'); }
+    if (layout !== 'list' && !(LAYOUTS[layout] || {}).list) { if ((n.route || []).length < 4) bad.push('route 行程至少 5 站'); if (!(n.stay || []).length) bad.push('stay 住宿建议没写'); if (!(n.traffic || []).length) bad.push('traffic 交通没写');
+      if ((n.tips || []).length < 3) bad.push('tips「出发前注意」没写够（要 6–8 条，每条 ≤40 字）；整份 JSON 要写完整，别停在半截'); } // 11-29：这几页常常因为模型字数额度用完没写出来，图就少一两页
+    if (layout === 'nav' && (n.navs || []).length < 2) bad.push('navs「导航避坑」没写（这个版式主要就看这页，写 3–4 个容易导错的地方）');
     const cp = copiedFrom(tpl, n); if (cp) bad.push(`照抄了范文原句「${cp}」，要用自己的话`);
     if (/搬走|已关门|关门了|倒闭|被清退|早已清退|拆了/.test(String(n.body))) bad.push('写了哪家店搬走/关门/被清退这种拿不准的事');
     return bad; }
@@ -489,13 +511,15 @@ ${shopLines}
         const plan = (batch.plans || [])[k - 1];
         const shuffled = pool.slice().sort(() => Math.random() - 0.5);
         const spots = [...B.mustSpots, ...B.optSpots.slice().sort(() => Math.random() - 0.5).slice(0, 2)];
-        let got = null, err = '', best = null, bestBad = 99;
+        let got = null, err = '', best = null, bestBad = 99, bestWhy = '';
         for (let t = 0; t < 3 && !got; t++) {
-          try { const r = await llm(promptFor(B, lay, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model;
-            const bad = gate(g, tpl, lay, plan && plan.shops ? plan.shops.length : pool.length); try { check(g, B, batch).filter(c => c[0] === 'err' && /标题/.test(c[1])).forEach(c => bad.push(c[1] + '（标题要有地点词，并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个）')); } catch (e) { } if (!bad.length) got = g; else { err = '不合格：' + bad.join('；'); if (bad.length < bestBad) { best = g; bestBad = bad.length; } log(`[攻略平台] 第 ${k} 篇重写：${bad.join('；')}`); } }
+          try { const r = await llm(promptFor(B, lay, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model; if (r.lite) g.lite = 1; if (r.cut) g.cut = 1; // lite＝关掉思考写的，cut＝字数额度用完、后半截没写完
+            const bad = gate(g, tpl, lay, plan && plan.shops ? plan.shops.length : pool.length);
+            try { check(g, B, batch).filter(c => c[0] === 'err').forEach(c => { if (/标题/.test(c[1])) bad.push(c[1] + '（标题要有地点词，并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个）'); else if (/主店菜品只有/.test(c[1])) bad.push(`${c[1]}：yes.dishes 要从菜单里写够 ${B.minDishes} 道、每道一句口感，yes.order、yes.when、yes.fit、yes.blurb 也都要写`); }); } catch (e) { } // 主店那段空着审稿的人改不了（改文案只能改标题正文），所以出稿时就拦
+            if (!bad.length) got = g; else { err = '不合格：' + bad.join('；'); if (bad.length < bestBad) { best = g; bestBad = bad.length; bestWhy = bad.join('；'); } log(`[攻略平台] 第 ${k} 篇重写：${bad.join('；')}`); } }
           catch (e) { err = e.message; }
         }
-        if (!got && best) { got = best; got.gateWarn = err; }
+        if (!got && best) { got = best; got.gateWarn = bestWhy; }
         batch.k = k;
         if (!got) { batch.err = `第 ${k} 篇失败：${err}`; log('[攻略平台] 出稿失败：' + err); save(); continue; }
         if (cfg.glReview !== false && B.aiReview !== false) { try { const rv = await aiReview(got, B, pool, main, batch, plan); const keepModel = got.model; got = rv.note; got.model = keepModel; got.aiReview = rv.review; } catch (e) { got.aiReview = { error: e.message.slice(0, 80), at: Date.now() }; } }
