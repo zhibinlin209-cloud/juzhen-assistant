@@ -295,7 +295,7 @@ async function load() {
   finally { busy = false; }
 }
 document.addEventListener('click', e => { if (e.target.closest('#stat') && ERR) { ERR = ''; stat(); load(); } });
-setInterval(() => { if (!document.hidden && lastOk && Date.now() - lastOk > 5 * 60e3) load(); }, 60e3);
+setInterval(() => { if (!document.hidden && lastOk && Date.now() - lastOk > 20 * 60e3) load(); }, 60e3); // 一直开着摆在屏幕上：20 分钟自己更新一次就够（每次更新服务器要把飞书几张表重读一遍，5 分钟一次太勤）；切回这个页面时下面那行会马上更新
 document.addEventListener('visibilitychange', () => { if (!document.hidden && lastOk && Date.now() - lastOk > 3 * 60e3) load(); });
 render(); load();
 </script>
