@@ -232,7 +232,7 @@ ${JSON.stringify(pick(n0)).slice(0, 9000)}`;
   async function aiReview(got, B, pool, main, batch, plan) {
     const pick = n => ({ title: n.title, cover: n.cover, body: n.body, ending: n.ending, tags: n.tags, sections: n.sections.map(sc => ({ h: sc.h, items: sc.items.filter(i => !i.main).map(i => ({ shop: i.name, say: i.say })) })), route: n.route, spots: n.spots, yes: n.yes, stay: n.stay, traffic: n.traffic, tips: n.tips, navs: n.navs, good: n.good, skip: n.skip });
     const shops = pool.map(sh => `${sh.name}｜${sh.area}${sh.far ? '｜离主店远（要坐车）' : '｜主店附近'}｜营业${sh.hours || '不详'}`).join('\n');
-    const prompt = `你是小红书攻略的审稿编辑，专门挑会被本地人挑错、会被平台判成广告或 AI 文的地方。下面是一篇刚写好的稿子（JSON），请逐项检查，然后指出要改的句子。
+    const prompt = `你是小红书攻略的审稿编辑，专门挑会被本地人挑错、会被平台判成广告或 AI 文的地方。下面是一篇刚写好的稿子（JSON），请逐项检查，然后指出要改的句子。${batch.voice === 'brand' ? '\n【这篇是品牌官方号发的攻略，店家口吻说「我们家」是对的，不要改成游客或顾客口吻；反过来，凡是写成顾客亲身体验的句子（吃过、排过队、朋友推荐）都要改掉】' : ''}
 【门店事实（以这个为准）】${B.storeTitle}｜${B.address}｜营业${B.hours}｜人均${B.price}｜${B.facts || ''}
 【菜单（菜名价格只能用这些）】${menuText(B) || ''}
 【可用的周边店（店名、位置、营业时间以这个为准）】
@@ -311,12 +311,12 @@ ${JSON.stringify(pick(got)).slice(0, 9000)}`;
     }
     return plans;
   }
-  function promptFor(B, layout, dir, pool, spots, prev, k, tpl, plan) {
-    const P = plan || {}; const dishes = Object.entries(B.dishes).map(([c, l]) => `${c}：${l.join('、')}`).join('；');
+  function promptFor(B, layout, dir, pool, spots, prev, k, tpl, plan, voice) {
+    const P = plan || {}; const brand = voice === 'brand'; /* 品牌官方攻略（林总 2026-11-29）：店家自己的号发，用店家口吻，不装游客/本地博主 */ const dishes = Object.entries(B.dishes).map(([c, l]) => `${c}：${l.join('、')}`).join('；');
     const shops = P.shops ? pool.filter(sh => P.shops.includes(sh.name)) : pool;
     const shopLines = shops.map(sh => `- ${sh.name}｜${sh.area}${sh.far ? '｜离主店远（坐地铁才到，只能写成另找时间去，不能写成步行顺路）' : '｜主店附近'}｜${sh.cat}｜人均${sh.price}｜营业${sh.hours}｜招牌：${sh.dishes}`).join('\n');
     const L = LAYOUTS[layout]; const ref = refs().slice().sort(() => Math.random() - 0.5)[0];
-    return `你是小红书本地生活博主，写一篇「${dir.name}」方向的图文攻略（顺带推荐${B.city || '深圳'}一家${B.storeType || '海鲜大排档'}），要像真实游客或本地人自己整理的，不能像广告。版式「${L.name}」只决定图怎么排，你只写文字。
+    return `${brand ? `你是「${B.storeTitle}」品牌官方账号的内容编辑，以店家身份（我们／我们家）写一篇「${dir.name}」方向的图文攻略：帮来${B.city || '深圳'}的人把附近的吃喝玩安排好，顺带介绍我们自己的店。这篇由品牌官方号发布，大方说是我们家，不装成游客、本地博主或顾客，不写任何「我去吃过」「朋友带我去」之类的消费体验；介绍别家店用「值得去试试」「招牌是…」这种推荐口吻。` : `你是小红书本地生活博主，写一篇「${dir.name}」方向的图文攻略（顺带推荐${B.city || '深圳'}一家${B.storeType || '海鲜大排档'}），要像真实游客或本地人自己整理的，不能像广告。`}版式「${L.name}」只决定图怎么排，你只写文字。
 【读者】${B.audience}
 【这篇的写法（程序已定，必须照做）】
 - 角度：${P.angleName || '自选'}——${P.angleHow || ''}；正文 ${P.len ? P.len[0] + '–' + P.len[1] : '300–500'} 字。
@@ -324,11 +324,11 @@ ${tpl && tpl.pin ? `- 同事指定这篇要照着下面这篇真实爆款写：�
 - 主店这篇主推「${P.lead || B.mustDish}」，yes.dishes 第一道写它${P.lead && P.lead !== B.mustDish ? `；「${B.mustDish}」也要写，放后面` : ''}，再从菜单里挑 1–2 道。菜单：${dishes}
 - ${P.nextDay ? '可以有 1 个「第二天早餐」分类。' : '不要写「第二天早餐」。'}
 ${B.facts ? `【固定事实，原样写，不能改】${B.facts}\n` : ''}【规则】
-1. 标题 ≤20 字，有地点词＋需求词（${B.titleRule}），往「${dir.words.join('」「')}」靠。封面和标题不能出现店名、品牌名、「大排档」。
+1. 标题 ≤20 字，有地点词＋需求词（${B.titleRule}），往「${dir.words.join('」「')}」靠。${brand ? '封面和标题以攻略信息为主，不用堆店名。' : '封面和标题不能出现店名、品牌名、「大排档」。'}
 2. 主店「${B.storeTitle}」程序会单独放成「${B.mainCat || '晚饭·' + (B.storeType || '海鲜大排档')}」排第 2 家，sections 里不要写它；正文里提它时用一句具体的话（菜＋什么时候去），不能写「见图片」这种话，全文提主店不超过 2 次。
 3. sections 只用下面列的店（店名照抄）：第一类叫「中午垫一口」放 1 家粉面/小吃，后面 2–3 类按真实品类分（不同品类别混一起），共 ${L.list ? '8–14' : '6–9'} 家，每家 say 写 18–30 字招牌菜＋口感。正文里提到的店也要写全名。
 4. route 7–9 站，时间要在各店营业时间内，按地理顺序走不折返，「离主店远」的店不能进同一天步行路线；spots 必须有 ${(B.mustSpots || []).join('、') || '1 个景点'}，可再加：${B.optSpots.join('、')}。
-5. 只写常识性、不会错的信息：不写门票价格、开放时间、具体门/出口编号（固定事实里给的除外），不编亲身经历细节（「刚好碰上」「土著朋友甩来」这类别写）；不写哪家店搬走了、关门了、被清退了、导航会带错到哪里这种你没法确定的事。
+5. 只写常识性、不会错的信息：不写门票价格、开放时间、具体门/出口编号（固定事实里给的除外），不编亲身经历细节（「刚好碰上」「土著朋友甩来」这类别写）${brand ? '，也不写任何顾客视角的体验和评价（「吃完」「排了多久」「回头客都说」）；自家菜只写做法、食材、口感，不写「全网最」「必吃榜第一」这种夸大说法' : ''}；不写哪家店搬走了、关门了、被清退了、导航会带错到哪里这种你没法确定的事。
 6. 不用这些词：${[...B.banned, ...CLICHE].join('、')}；也不说「无广」「自费」「不是广告」。分条内容每段 4–6 条。
 7. tags 只写 ${P.aiTags || 3} 个跟这篇内容贴的（地点、景点、菜名、场景，如 #白石洲夜宵 #生腌），不带别家店名品牌名；固定话题 ${[...B.tagsMust, ...(P.tags || [])].join(' ')} 程序会加，你不要重复写。
 8. cover 2 行（导航避坑可 3–4 行），每行 ≤9 字，像随手记的一句话。
@@ -343,7 +343,7 @@ ${shopLines}
 "route":[{"t":"10:00","place":"","do":"≤16字","tip":"≤24字"}],
 "stay":[{"area":"住宿区域（不写酒店名和价格），写 2–3 个不同区域","why":"≤36字","fit":"≤14字"}],"traffic":[{"how":"3–4 条：从高铁站/机场/口岸过来、市内怎么走、晚上怎么回，如 从深圳北站过来","detail":"≤45字，只写确定的线路站名，不写票价"}],
 "spots":[{"place":"","tip":"≤24字"}],
-"yes":{"dishes":[{"name":"","line":"≤22字口感/吃法"}],"order":["2人：…","4人：…"],"when":"","fit":"","blurb":"≤70字，像朋友安利，写 2–3 道菜的口感"},
+"yes":{"dishes":[{"name":"","line":"≤22字口感/吃法"}],"order":["2人：…","4人：…"],"when":"","fit":"","blurb":"≤70字，${brand ? '店家口吻介绍 2–3 道菜的做法和口感' : '像朋友安利，写 2–3 道菜的口感'}"},
 "coverSub":"≤14字","intro":["60–100字","40–70字"],"tagline":"≤16字",
 "good":[{"place":"","why":"≤26字"}],"skip":[{"place":"","why":"≤26字真实原因"}],"streets":[{"place":"","why":"≤22字"}],
 "tips":["6–8 条，每条 ≤40 字"],
@@ -361,6 +361,7 @@ ${shopLines}
     if (n.gateWarn) out.push(['warn', 'AI 重写了 3 次还有没达标的：' + String(n.gateWarn).replace(/^不合格：/, '').slice(0, 100)]);
     if (!/(吃|美食|夜宵|攻略|一日游|逛|玩|清单|推荐|去哪)/.test(n.title)) out.push(['err', '标题没有需求词']);
     if ([...n.title].length > 22) out.push(['warn', `标题 ${[...n.title].length} 字，偏长`]);
+    if (n.voice === 'brand' || batch.voice === 'brand') out.push(['warn', '品牌官方攻略：只用品牌官方号发；发布时在平台勾选「AI 辅助创作」']);
     if ((n.navs || []).length && (n.layout || batch.layout) === 'nav') out.push(['warn', '导航入口（门、出口、方向）是 AI 写的，发布前要人工核实']);
     if ((n.cover || []).some(l => brandRe(B).test(l))) out.push(['err', '封面出现店名，像广告']);
     if (brandRe(B).test(n.title)) out.push(['warn', '标题出现店名，像广告']);
@@ -476,6 +477,7 @@ ${shopLines}
     const all = stores(); const main = all.find(s => s.id === B.store); if (!main) throw new Error('任务书的主店不在门店池');
     const pool = poolOf(B, all, main);
     const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout: mix ? 'mix' : layout, layoutName: mix ? `每篇换版式（${mix === 'pick' ? '选了 ' + picked.length + ' 个' : mix === 'all' ? '全部版式' : '清单类'}）` : LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
+    if (opt.voice === 'brand') { batch.voice = 'brand'; batch.layoutName += ' · 品牌官方攻略'; }
     if (mix) batch.layouts = pickLayouts(n, B, mix, picked); if (pins.length) { batch.tplPins = pins; batch.pin = pins.map(t => ({ id: t.id, title: t.title })); }
     wj(path.join(BD, id + '.json'), batch); runBatch(batch);
     return batch;
@@ -513,7 +515,7 @@ ${shopLines}
         const spots = [...B.mustSpots, ...B.optSpots.slice().sort(() => Math.random() - 0.5).slice(0, 2)];
         let got = null, err = '', best = null, bestBad = 99, bestWhy = '';
         for (let t = 0; t < 3 && !got; t++) {
-          try { const r = await llm(promptFor(B, lay, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model; if (r.lite) g.lite = 1; if (r.cut) g.cut = 1; // lite＝关掉思考写的，cut＝字数额度用完、后半截没写完
+          try { const r = await llm(promptFor(B, lay, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan, batch.voice) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model; if (r.lite) g.lite = 1; if (r.cut) g.cut = 1; // lite＝关掉思考写的，cut＝字数额度用完、后半截没写完
             const bad = gate(g, tpl, lay, plan && plan.shops ? plan.shops.length : pool.length);
             try { check(g, B, batch).filter(c => c[0] === 'err').forEach(c => { if (/标题/.test(c[1])) bad.push(c[1] + '（标题要有地点词，并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个）'); else if (/主店菜品只有/.test(c[1])) bad.push(`${c[1]}：yes.dishes 要从菜单里写够 ${B.minDishes} 道、每道一句口感，yes.order、yes.when、yes.fit、yes.blurb 也都要写`); }); } catch (e) { } // 主店那段空着审稿的人改不了（改文案只能改标题正文），所以出稿时就拦
             if (!bad.length) got = g; else { err = '不合格：' + bad.join('；'); if (bad.length < bestBad) { best = g; bestBad = bad.length; bestWhy = bad.join('；'); } log(`[攻略平台] 第 ${k} 篇重写：${bad.join('；')}`); } }
@@ -523,7 +525,7 @@ ${shopLines}
         batch.k = k;
         if (!got) { batch.err = `第 ${k} 篇失败：${err}`; log('[攻略平台] 出稿失败：' + err); save(); continue; }
         if (cfg.glReview !== false && B.aiReview !== false) { try { const rv = await aiReview(got, B, pool, main, batch, plan); const keepModel = got.model; got = rv.note; got.model = keepModel; got.aiReview = rv.review; } catch (e) { got.aiReview = { error: e.message.slice(0, 80), at: Date.now() }; } }
-        got.no = k; got.dir = dir.name; if (plan) got.plan = { angle: plan.angle, angleName: plan.angleName, lead: plan.lead }; if (tpl) got.tpl = { sub: tpl.sub, title: tpl.title, id: tpl.id, src: tpl.src, pin: tpl.pin ? 1 : undefined }; if (batch.layouts) got.layout = lay; got.status = 'todo'; got.notes = []; batch.notes.push(got); got.check = check(got, B, batch);
+        got.no = k; got.dir = dir.name; if (batch.voice === 'brand') { got.voice = 'brand'; const AIL = '（本篇由 AI 辅助整理，菜品和营业信息以门店为准）'; if (!String(got.body || '').includes('AI 辅助')) got.body = String(got.body || '').replace(/\s+$/, '') + '\n\n' + AIL; } if (plan) got.plan = { angle: plan.angle, angleName: plan.angleName, lead: plan.lead }; if (tpl) got.tpl = { sub: tpl.sub, title: tpl.title, id: tpl.id, src: tpl.src, pin: tpl.pin ? 1 : undefined }; if (batch.layouts) got.layout = lay; got.status = 'todo'; got.notes = []; batch.notes.push(got); got.check = check(got, B, batch);
         batch.notes.forEach(x => { x.check = check(x, B, batch); }); save();
       }
       batch.status = 'done'; batch.doneAt = Date.now(); save(); jobs.delete(id); log(`[攻略平台] 出稿完成：${B.name} ${batch.notes.length}/${n} 篇`);
@@ -1016,7 +1018,7 @@ ${SAMPLE}
         saveTask(t); return J(res, { ok: true }); }
       m = p.match(/^\/cshot\/(t[0-9a-z]+)\/([A-Z])\.jpg$/); if (m) return serveJpg(res, path.join(SHD, m[1], m[2] + '.jpg'));
       if (p === '/api/cmt' && req.method === 'GET') return J(res, { ok: true, list: cmtList().slice(0, 60), plays: Object.fromEntries(Object.entries(PLAYS).map(([k, v]) => [k, v[0]])) });
-      if (p === '/api/cmt' && req.method === 'POST' && me.role !== 'writer') { const j = JSON.parse(await body(req, 20000)); if (j.del) { try { fs.unlinkSync(path.join(CD2, String(j.del).replace(/[^a-z0-9]/g, '') + '.json')); } catch (e) { } return J(res, { ok: true }); } return J(res, { ok: true, rec: await genCmt(j, me.name) }); }
+      if (p === '/api/cmt' && req.method === 'POST' && me.role !== 'writer') { const j = JSON.parse(await body(req, 20000)); if (j.del) { try { fs.unlinkSync(path.join(CD2, String(j.del).replace(/[^a-z0-9]/g, '') + '.json')); } catch (e) { } return J(res, { ok: true }); } return J(res, { ok: false, error: '评论大厅已停用：不再用 AI 生成评论稿（林总 2026-11-29）。手上已有的评论任务照旧做完、照旧结算。' }); }
       if (p === '/api/cmt/peek') return J(res, { ok: true, known: noteTextOf(u.searchParams.get('url') || '') });
       if (p === '/api/pubs') return J(res, { ok: true, pubs: pubs(), today: bjDay() });
       if (p === '/api/lib') return J(res, glib.query(Object.fromEntries(u.searchParams)));
@@ -1043,7 +1045,7 @@ ${SAMPLE}
       if (p === '/api/briefs' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const L = briefs();
         if (j.del) { const i = L.findIndex(x => x.id === j.del); if (i >= 0 && L.length > 1) L.splice(i, 1); else throw new Error('至少留一份任务书'); wj(BF, L); return J(res, { ok: true }); }
         const b = cleanBrief(j.brief || {}); const i = L.findIndex(x => x.id === b.id); if (i >= 0) L[i] = Object.assign(L[i], b); else { const nb = Object.assign({}, b, { id: 'b' + Date.now().toString(36) }); for (const k of ['name', 'store', 'storeTitle', 'mustDish']) if (!nb[k]) throw new Error('任务书名字、主店、主店标题、必写菜都要填'); L.push(Object.assign({ yesPos: 2, minDishes: 3, tagsOptN: 2, tagsTotal: 9, directions: [], dishes: {}, mustSpots: [], optSpots: [], tagsMust: [], tagsOpt: [], banned: [] }, nb)); } wj(BF, L); return J(res, { ok: true }); }
-      if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const many = /^mix/.test(String(j.layout)) || (Array.isArray(j.tpls) && j.tpls.length > 1); const n = Math.max(1, Math.min(many ? 30 : 10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name, { tpl: j.tpl, tpls: Array.isArray(j.tpls) ? j.tpls : [], layouts: j.layouts }) }); } // 多个版式或多篇模板时一次最多 30 篇
+      if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const many = /^mix/.test(String(j.layout)) || (Array.isArray(j.tpls) && j.tpls.length > 1); const n = Math.max(1, Math.min(many ? 30 : 10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name, { tpl: j.tpl, tpls: Array.isArray(j.tpls) ? j.tpls : [], layouts: j.layouts, voice: j.voice }) }); } // 多个版式或多篇模板时一次最多 30 篇
       if (p === '/api/batches') return J(res, { ok: true, batches: batches().filter(b => u.searchParams.get('kind') === 'manual' ? b.kind === 'manual' : u.searchParams.get('kind') === 'ai' ? b.kind !== 'manual' : true).map(b => ({ id: b.id, briefName: b.briefName, layoutName: b.layoutName, at: b.at, n: b.n, got: b.notes.length, status: b.status, err: b.err, ok: b.notes.filter(x => /ok/.test(x.status)).length, fix: b.notes.filter(x => /fix/.test(x.status)).length, errs: b.notes.filter(x => x.check.some(c => c[0] === 'err')).length })) });
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)$/); if (m) { const b = getBatch(m[1]); if (b) { const B = briefs().find(x => x.id === b.brief); if (B && b.kind !== 'manual' && B.tagsTotal && b.notes.some(n => (n.tags || []).length < 8)) { b.notes.forEach(n => { for (const t of [...B.tagsMust, ...B.tagsOpt]) { if (n.tags.length >= B.tagsTotal) break; if (!n.tags.includes(t)) n.tags.push(t); } }); wj(path.join(BD, b.id + '.json'), b); } // 改规则前出的稿：话题补到 8–10 个
         if (B || b.kind === 'manual') b.notes.forEach(n => { n.check = checkOf(n, B, b); }); } return J(res, b ? { ok: true, batch: b, layouts: LAYOUTS, sid: (briefs().find(x => x.id === b.brief) || {}).store || '', photos: (sid => photosOf(sid).map(f => `${sid}/${f}`).concat(sucaiFor(sid)))((briefs().find(x => x.id === b.brief) || {}).store) } : { ok: false, error: '没有这个批次' }); } // 按最新任务书重新核对
