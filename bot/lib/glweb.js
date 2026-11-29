@@ -232,7 +232,7 @@ ${JSON.stringify(pick(n0)).slice(0, 9000)}`;
   async function aiReview(got, B, pool, main, batch, plan) {
     const pick = n => ({ title: n.title, cover: n.cover, body: n.body, ending: n.ending, tags: n.tags, sections: n.sections.map(sc => ({ h: sc.h, items: sc.items.filter(i => !i.main).map(i => ({ shop: i.name, say: i.say })) })), route: n.route, spots: n.spots, yes: n.yes, stay: n.stay, traffic: n.traffic, tips: n.tips, navs: n.navs, good: n.good, skip: n.skip });
     const shops = pool.map(sh => `${sh.name}｜${sh.area}${sh.far ? '｜离主店远（要坐车）' : '｜主店附近'}｜营业${sh.hours || '不详'}`).join('\n');
-    const prompt = `你是小红书攻略的审稿编辑，专门挑会被本地人挑错、会被平台判成广告或 AI 文的地方。下面是一篇刚写好的稿子（JSON），请逐项检查，然后指出要改的句子。${batch.voice === 'brand' ? '\n【这篇是品牌官方号发的攻略，店家口吻说「我们家」是对的，不要改成游客或顾客口吻；反过来，凡是写成顾客亲身体验的句子（吃过、排过队、朋友推荐）都要改掉】' : ''}
+    const prompt = `你是小红书攻略的审稿编辑，专门挑会被本地人挑错、会被平台判成广告或 AI 文的地方。下面是一篇刚写好的稿子（JSON），请逐项检查，然后指出要改的句子。${batch.voice === 'brand' ? '\n【这篇是品牌官方号发的攻略，店家口吻说「我们家」是对的，不要改成游客或顾客口吻；反过来，凡是写成顾客亲身体验的句子（吃过、排过队、朋友推荐）都要改掉；菜的产地、到货频率、用料品种如果门店事实里没写，也要删掉】' : ''}
 【门店事实（以这个为准）】${B.storeTitle}｜${B.address}｜营业${B.hours}｜人均${B.price}｜${B.facts || ''}
 【菜单（菜名价格只能用这些）】${menuText(B) || ''}
 【可用的周边店（店名、位置、营业时间以这个为准）】
@@ -328,7 +328,7 @@ ${B.facts ? `【固定事实，原样写，不能改】${B.facts}\n` : ''}【规
 2. 主店「${B.storeTitle}」程序会单独放成「${B.mainCat || '晚饭·' + (B.storeType || '海鲜大排档')}」排第 2 家，sections 里不要写它；正文里提它时用一句具体的话（菜＋什么时候去），不能写「见图片」这种话，全文提主店不超过 2 次。
 3. sections 只用下面列的店（店名照抄）：第一类叫「中午垫一口」放 1 家粉面/小吃，后面 2–3 类按真实品类分（不同品类别混一起），共 ${L.list ? '8–14' : '6–9'} 家，每家 say 写 18–30 字招牌菜＋口感。正文里提到的店也要写全名。
 4. route 7–9 站，时间要在各店营业时间内，按地理顺序走不折返，「离主店远」的店不能进同一天步行路线；spots 必须有 ${(B.mustSpots || []).join('、') || '1 个景点'}，可再加：${B.optSpots.join('、')}。
-5. 只写常识性、不会错的信息：不写门票价格、开放时间、具体门/出口编号（固定事实里给的除外），不编亲身经历细节（「刚好碰上」「土著朋友甩来」这类别写）${brand ? '，也不写任何顾客视角的体验和评价（「吃完」「排了多久」「回头客都说」）；自家菜只写做法、食材、口感，不写「全网最」「必吃榜第一」这种夸大说法' : ''}；不写哪家店搬走了、关门了、被清退了、导航会带错到哪里这种你没法确定的事。
+5. 只写常识性、不会错的信息：不写门票价格、开放时间、具体门/出口编号（固定事实里给的除外），不编亲身经历细节（「刚好碰上」「土著朋友甩来」这类别写）${brand ? '，也不写任何顾客视角的体验和评价（「吃完」「排了多久」「回头客都说」）；自家菜只写口感、吃法和菜单上有的信息，产地、到货频率、用料品种、做法工序这些只有固定事实里写了才能写（比如没写产地就不能写「湛江来的」「每日到货」），不写「全网最」「必吃榜第一」这种夸大说法' : ''}；不写哪家店搬走了、关门了、被清退了、导航会带错到哪里这种你没法确定的事。
 6. 不用这些词：${[...B.banned, ...CLICHE].join('、')}；也不说「无广」「自费」「不是广告」。分条内容每段 4–6 条。
 7. tags 只写 ${P.aiTags || 3} 个跟这篇内容贴的（地点、景点、菜名、场景，如 #白石洲夜宵 #生腌），不带别家店名品牌名；固定话题 ${[...B.tagsMust, ...(P.tags || [])].join(' ')} 程序会加，你不要重复写。
 8. cover 2 行（导航避坑可 3–4 行），每行 ≤9 字，像随手记的一句话。
@@ -362,6 +362,7 @@ ${shopLines}
     if (!/(吃|美食|夜宵|攻略|一日游|逛|玩|清单|推荐|去哪)/.test(n.title)) out.push(['err', '标题没有需求词']);
     if ([...n.title].length > 22) out.push(['warn', `标题 ${[...n.title].length} 字，偏长`]);
     if (n.voice === 'brand' || batch.voice === 'brand') out.push(['warn', '品牌官方攻略：只用品牌官方号发；发布时在平台勾选「AI 辅助创作」']);
+    if ((n.voice === 'brand' || batch.voice === 'brand') && /产地|直供|每日|当天|空运|到货|现杀|现开|湛江|阳江|大连|进口/.test(JSON.stringify([n.body, n.yes]))) out.push(['warn', '店家口吻里写了产地／到货／现做这类说法，品牌号发出去就是商家承诺，发布前请和门店核对是真的']);
     if ((n.navs || []).length && (n.layout || batch.layout) === 'nav') out.push(['warn', '导航入口（门、出口、方向）是 AI 写的，发布前要人工核实']);
     if ((n.cover || []).some(l => brandRe(B).test(l))) out.push(['err', '封面出现店名，像广告']);
     if (brandRe(B).test(n.title)) out.push(['warn', '标题出现店名，像广告']);
