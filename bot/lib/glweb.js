@@ -316,11 +316,11 @@ ${JSON.stringify(pick(got)).slice(0, 9000)}`;
     const shops = P.shops ? pool.filter(sh => P.shops.includes(sh.name)) : pool;
     const shopLines = shops.map(sh => `- ${sh.name}｜${sh.area}${sh.far ? '｜离主店远（坐地铁才到，只能写成另找时间去，不能写成步行顺路）' : '｜主店附近'}｜${sh.cat}｜人均${sh.price}｜营业${sh.hours}｜招牌：${sh.dishes}`).join('\n');
     const L = LAYOUTS[layout]; const ref = refs().slice().sort(() => Math.random() - 0.5)[0];
-    return `${brand ? `你是「${B.storeTitle}」品牌官方账号的内容编辑，以店家身份（我们／我们家）写一篇「${dir.name}」方向的图文攻略：帮来${B.city || '深圳'}的人把附近的吃喝玩安排好，顺带介绍我们自己的店。这篇由品牌官方号发布，大方说是我们家，不装成游客、本地博主或顾客，不写任何「我去吃过」「朋友带我去」之类的消费体验；介绍别家店用「值得去试试」「招牌是…」这种推荐口吻。` : `你是小红书本地生活博主，写一篇「${dir.name}」方向的图文攻略（顺带推荐${B.city || '深圳'}一家${B.storeType || '海鲜大排档'}），要像真实游客或本地人自己整理的，不能像广告。`}版式「${L.name}」只决定图怎么排，你只写文字。
+    return `${brand ? `你是「${B.storeTitle}」品牌官方账号的内容编辑，以店家身份（我们／我们家）写一篇「${dir.name}」方向的图文攻略：帮来${B.city || '深圳'}的人把附近的吃喝玩安排好，顺带介绍我们自己的店。这篇由品牌官方号发布，大方说是我们家，不装成游客、本地博主或顾客，不写任何「我去吃过」「朋友带我去」之类的消费体验；介绍别家店用「值得去试试」「招牌是…」这种推荐口吻。标题、封面、正文都不能用博主人设的说法：「本地人」「私藏」「熬夜整理」「帮你踩坑」「亲测」「抄作业」「为什么没人告诉我」之类都不行；下面给的爆款范文只学它的分类和信息顺序，不学它的口吻。` : `你是小红书本地生活博主，写一篇「${dir.name}」方向的图文攻略（顺带推荐${B.city || '深圳'}一家${B.storeType || '海鲜大排档'}），要像真实游客或本地人自己整理的，不能像广告。`}版式「${L.name}」只决定图怎么排，你只写文字。
 【读者】${B.audience}
 【这篇的写法（程序已定，必须照做）】
 - 角度：${P.angleName || '自选'}——${P.angleHow || ''}；正文 ${P.len ? P.len[0] + '–' + P.len[1] : '300–500'} 字。
-${tpl && tpl.pin ? `- 同事指定这篇要照着下面这篇真实爆款写：《${tpl.title}》\n  它的正文：${tpl.text.replace(/\s+/g, ' ').slice(0, 600)}\n${tpl.pages ? `  它每一页图上写的：${String(tpl.pages).replace(/\s+/g, ' ').slice(0, 500)}\n` : ''}  学它的标题句式、开头口吻、段落顺序和内容的分法（先写什么后写什么、分几类、每类放几家），换成我们的城市、店和菜。原句不能照搬（连着十来个字一样会被打回重写），不借它的榜单名义和数字，它提到的店一家都不能写。\n` : tpl ? `- 学这篇真实爆款的标题句式和开头口吻（套路「${tpl.sub}」）：《${tpl.title}》 ${tpl.text.replace(/\s+/g, ' ').slice(0, 260)}\n  只学句式和口吻，城市、店、原句都不能照搬，不借它的榜单名义和数字。\n` : ''}- 菜名、价格只能用菜单上的（不能编菜名）：${menuText(B) || dishes}
+${tpl && tpl.pin ? `- 同事指定这篇要照着下面这篇真实爆款写：《${tpl.title}》\n  它的正文：${tpl.text.replace(/\s+/g, ' ').slice(0, 600)}\n${tpl.pages ? `  它每一页图上写的：${String(tpl.pages).replace(/\s+/g, ' ').slice(0, 500)}\n` : ''}  学它${brand ? '' : '的标题句式、开头口吻、'}${brand ? '的' : ''}段落顺序和内容的分法（先写什么后写什么、分几类、每类放几家），换成我们的城市、店和菜${brand ? '；口吻一律用店家自己的' : ''}。原句不能照搬（连着十来个字一样会被打回重写），不借它的榜单名义和数字，它提到的店一家都不能写。\n` : tpl ? `- ${brand ? '参考这篇真实爆款的信息结构（只学怎么分类、先写什么，不学口吻，标题用店家自己的话）' : '学这篇真实爆款的标题句式和开头口吻'}（套路「${tpl.sub}」）：《${tpl.title}》 ${tpl.text.replace(/\s+/g, ' ').slice(0, 260)}\n  ${brand ? '只学结构，' : '只学句式和口吻，'}城市、店、原句都不能照搬，不借它的榜单名义和数字。\n` : ''}- 菜名、价格只能用菜单上的（不能编菜名）：${menuText(B) || dishes}
 - 主店这篇主推「${P.lead || B.mustDish}」，yes.dishes 第一道写它${P.lead && P.lead !== B.mustDish ? `；「${B.mustDish}」也要写，放后面` : ''}，再从菜单里挑 1–2 道。菜单：${dishes}
 - ${P.nextDay ? '可以有 1 个「第二天早餐」分类。' : '不要写「第二天早餐」。'}
 ${B.facts ? `【固定事实，原样写，不能改】${B.facts}\n` : ''}【规则】
@@ -362,6 +362,7 @@ ${shopLines}
     if (!/(吃|美食|夜宵|攻略|一日游|逛|玩|清单|推荐|去哪)/.test(n.title)) out.push(['err', '标题没有需求词']);
     if ([...n.title].length > 22) out.push(['warn', `标题 ${[...n.title].length} 字，偏长`]);
     if (n.voice === 'brand' || batch.voice === 'brand') out.push(['warn', '品牌官方攻略：只用品牌官方号发；发布时在平台勾选「AI 辅助创作」']);
+    if ((n.voice === 'brand' || batch.voice === 'brand') && /本地人|私藏|熬夜|帮你踩|亲测|抄作业|没人告诉我|博主/.test([n.title, (n.cover || []).join(''), n.body].join(''))) out.push(['err', '品牌官方攻略里出现了博主人设的说法（本地人、私藏、熬夜整理、亲测之类），品牌号不能这样写，请改掉']);
     if ((n.voice === 'brand' || batch.voice === 'brand') && /产地|直供|每日|当天|空运|到货|现杀|现开|湛江|阳江|大连|进口/.test(JSON.stringify([n.body, n.yes]))) out.push(['warn', '店家口吻里写了产地／到货／现做这类说法，品牌号发出去就是商家承诺，发布前请和门店核对是真的']);
     if ((n.navs || []).length && (n.layout || batch.layout) === 'nav') out.push(['warn', '导航入口（门、出口、方向）是 AI 写的，发布前要人工核实']);
     if ((n.cover || []).some(l => brandRe(B).test(l))) out.push(['err', '封面出现店名，像广告']);
