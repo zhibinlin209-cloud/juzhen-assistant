@@ -745,8 +745,9 @@ async function users(m) {
   <h2>开新账号</h2><div class="card row"><input id="un" placeholder="名字（如 小卢）"><select id="ur"><option value="ops">运营/策划：爆款库、出稿、审稿、门店池</option><option value="review">审稿：只能审稿</option><option value="writer">写手：只能投稿、看自己稿子的审稿意见</option></select><button class="btn pri" id="ua">生成设置链接</button></div><div id="ul"></div>
   <h2>员工怎么登录</h2><p class="hint">点「生成设置链接」后把链接发给他（24 小时内有效、只能用一次），他自己设置账号和密码。以后登录网址：${h(location.origin + BASE + '/')}</p>`;
   if (ME.role === 'boss') { const box = document.createElement('div'); m.appendChild(box); llmBox(box); }
-  const showLink = l => { $('#ul').innerHTML = `<div class="say"><p>设置链接（已复制，24 小时内有效、只能用一次）：<br><span class="mono" style="word-break:break-all">${h(l)}</span></p></div>`; copy(l); };
-  $('#ua').onclick = async () => { const name = $('#un').value.trim(); if (!name) return toast('先写名字'); const r = await api('/api/users', { name, role: $('#ur').value }); await users(m); showLink(r.link); };
+  // 林总 11-30：链接出来后要有复制键（自动复制在部分浏览器不生效）
+  const showLink = l => { $('#ul').innerHTML = `<div class="say"><p>设置链接（24 小时内有效、只能用一次），点「复制链接」后发给他：</p><div class="row" style="margin-top:6px"><input id="ulink" readonly value="${h(l)}" class="mono" style="flex:1;min-width:240px"><button class="btn pri" id="ucp">复制链接</button></div></div>`; $('#ulink').onclick = e => e.target.select(); $('#ucp').onclick = () => { $('#ulink').select(); copy(l); $('#ucp').textContent = '✓ 已复制'; }; };
+  $('#ua').onclick = async () => { const name = $('#un').value.trim(); if (!name) return toast('先写名字'); const r = await api('/api/users', { name, role: $('#ur').value }); if (!r.link) return toast('没生成成功，再点一次'); await users(m); showLink(r.link); };
   m.onclick = async e => { const rs = e.target.closest('[data-rs]'), off = e.target.closest('[data-off]'); if (rs) { const r = await api('/api/users', { id: rs.dataset.rs, reset: 1 }); await users(m); showLink(r.link); } if (off && confirm('停用后他就登录不了，确定？')) { await api('/api/users', { id: off.dataset.off, off: 1 }); users(m); } };
 }
 
