@@ -40,6 +40,19 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   if (!fs.existsSync(SF) || !fs.existsSync(BF)) { const seed = require('./glseed'); if (!fs.existsSync(SF)) wj(SF, seed.shops); if (!fs.existsSync(BF)) wj(BF, [seed.brief]); log('[攻略平台] 导入初始门店池和白石洲任务书'); }
   { const L = rj(RF, []); const del = (rj(path.join(D, 'meta.json'), {}).refDel || []); const add = (require('./glseed').refs || []).filter(r => !L.some(x => x.id === r.id) && !del.includes(r.id)); if (add.length || !fs.existsSync(RF)) wj(RF, L.concat(add)); } // 新加进初始数据的范文自动补进来
   const stores = () => rj(SF, []), briefs = () => rj(BF, []), refs = () => rj(RF, []);
+  // 爆款库分类（林总 2026-11-30）：大类「品宣爆款」「攻略爆款」两个固定（可改名、不能删），其余同事自己加；一篇可以多选。范文录入时选攻略/品宣，自动进爆款库对应分类
+  const LTF = path.join(D, 'libtags.json'); const BASE_TAGS = [{ id: 'px', name: '品宣爆款' }, { id: 'gl', name: '攻略爆款' }];
+  const libTags = () => { const T = rj(LTF, {}); T.list = Array.isArray(T.list) ? T.list : []; BASE_TAGS.slice().reverse().forEach(b => { if (!T.list.some(x => x.id === b.id)) T.list.unshift(Object.assign({}, b)); }); T.map = T.map || {}; return T; };
+  const refKind = r => (r.kind === 'px' ? 'px' : 'gl'); // 老范文都是攻略
+  const refTags = (r, T) => T.map[r.id] || [refKind(r)];
+  const refItem = (r, T) => ({ id: r.id, ref: 1, title: r.name, author: r.by || '我们', files: r.imgs || [], img: (r.imgs || [])[0] ? `/refimg/${r.id}/${r.imgs[0]}` : '', pages: (r.imgs || []).length, heat: 0, collects: 0, daily: 0, firstAt: r.at || 0, ut: refTags(r, T), kind: refKind(r) });
+  function libQuery(f) { const T = libTags(); const ut = String(f.ut || ''); const off = +f.off || 0, n = +f.n || 60;
+    const r0 = glib.query(Object.assign({}, f, { off: 0, n: 1e6 })); let items = r0.items.map(x => Object.assign({}, x, { ut: T.map[x.id] || [] }));
+    const aiF = ['cat', 'type', 'trick', 'text', 'hot', 'days'].some(k => f[k]); // 筛了 AI 拆解的条件，就不混范文进来
+    let own = aiF ? [] : refs().map(r => refItem(r, T)).filter(x => !f.q || (x.title + x.author).includes(f.q));
+    if (ut === 'none') { items = items.filter(x => !x.ut.length); own = []; } else if (ut) { items = items.filter(x => x.ut.includes(ut)); own = own.filter(x => x.ut.includes(ut)); }
+    const all = own.concat(items); const cnt = {}; let none = 0; glib.query({ n: 1e6 }).items.forEach(x => { const t = T.map[x.id] || []; if (!t.length) none++; t.forEach(k => { cnt[k] = (cnt[k] || 0) + 1; }); }); refs().forEach(r => refTags(r, T).forEach(k => { cnt[k] = (cnt[k] || 0) + 1; }));
+    return Object.assign(r0, { total: all.length, all: r0.all + refs().length, items: all.slice(off, off + n), tags: T.list.map(t => Object.assign({ n: cnt[t.id] || 0, base: BASE_TAGS.some(b => b.id === t.id) }, t)), untagged: none }); }
   { const L = refs(); if (L.some(r => r.imgDesc && !(r.imgs || []).length)) { L.forEach(r => { if (!(r.imgs || []).length) delete r.imgDesc; }); wj(RF, L); } } // 图删光了，版式说明也去掉
   { const L = briefs(); let ch = false; L.forEach(b => { if (!b.city) { b.city = '深圳'; ch = true; } if (b.id === 'b1' && !b.placeWords) { b.placeWords = ['白石洲', '华侨城', '蛇口', '南头', '深圳湾']; b.storeType = b.storeType || '海鲜大排档'; ch = true; } if (b.id === 'b1' && !b.nearAreas) { b.nearAreas = ['白石洲', '世界之窗', '华侨城', '欢乐谷', '沙河', '深圳湾']; b.facts = b.facts || '店在博耐家居广场一楼，白石洲站 C 口出来步行约 260 米；营业 17:00-次日02:00；爆膏奶油虾用的是罗氏虾（不是龙虾）'; ch = true; } }); if (ch) wj(BF, L); }
   { const L = briefs(); let ch = false; const more = ['#深圳美食攻略', '#深圳旅游攻略', '#南山宵夜', '#海鲜大排档', '#广式大排档', '#深圳本地人推荐', '#华侨城', '#深圳湾公园']; L.forEach(b => { if (!b.tagsTotal) { b.tagsTotal = 9; b.tagsOpt = [...new Set([...(b.tagsOpt || []), ...more])]; if (!(b.tagsMust || []).includes('#YES也是大排档')) b.tagsMust = [...(b.tagsMust || []), '#YES也是大排档']; ch = true; } }); if (ch) wj(BF, L); } // 林总 2026-11-27：话题 8–10 个，必带 #YES也是大排档
@@ -157,7 +170,8 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   }
 
   // 指定照某一篇爆款写（林总 2026-11-28：学爆文工厂的「攻略改写」——爆款库里点一篇，这批都学它的句式、开头和内页分法；照抄检查照常）
-  function pinTpl(id) { const g = /^[0-9a-f]{24}$/.test(String(id || '')) && glib && glib.get ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
+  function pinTpl(id) { if (/^r[0-9a-z]+$/.test(String(id || ''))) { const r = refs().find(x => x.id === String(id)); if (!r) throw new Error('没有这篇范文'); return { id: r.id, title: String(r.name || '').slice(0, 60), sub: '自家范文', text: String(r.text || ''), pages: r.imgDesc || '', src: '范文', pin: true }; }
+    const g = /^[0-9a-f]{24}$/.test(String(id || '')) && glib && glib.get ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
     const text = String(g.desc || '').trim().slice(0, 900), pages = String((g.ai && g.ai.pagesText) || '').trim().slice(0, 900); if ((text + pages).length < 30) throw new Error(`《${String(g.title || '').slice(0, 20)}》没读到正文和内页文字，没法照着写，把它去掉再试`);
     return { id: String(id), title: String(g.title || '').slice(0, 60), sub: (g.ai && g.ai.trick) || '指定爆款', text, pages, src: '爆款库', pin: true }; }
   // 一键出一套（林总 2026-11-28：学爆文工厂一次出 30 篇、30 个版式）：每篇换一个版式，这家店用得少的排前面
@@ -315,7 +329,7 @@ ${JSON.stringify(pick(got)).slice(0, 9000)}`;
     const P = plan || {}; const brand = voice === 'brand'; /* 品牌官方攻略（林总 2026-11-29）：店家自己的号发，用店家口吻，不装游客/本地博主 */ const dishes = Object.entries(B.dishes).map(([c, l]) => `${c}：${l.join('、')}`).join('；');
     const shops = P.shops ? pool.filter(sh => P.shops.includes(sh.name)) : pool;
     const shopLines = shops.map(sh => `- ${sh.name}｜${sh.area}${sh.far ? '｜离主店远（坐地铁才到，只能写成另找时间去，不能写成步行顺路）' : '｜主店附近'}｜${sh.cat}｜人均${sh.price}｜营业${sh.hours}｜招牌：${sh.dishes}`).join('\n');
-    const L = LAYOUTS[layout]; const ref = refs().slice().sort(() => Math.random() - 0.5)[0];
+    const L = LAYOUTS[layout]; const ref = refs().filter(r => refKind(r) === 'gl').sort(() => Math.random() - 0.5)[0]; // 品宣范文不拿来学攻略写法
     return `${brand ? `你是「${B.storeTitle}」品牌官方账号的内容编辑，以店家身份（我们／我们家）写一篇「${dir.name}」方向的图文攻略：帮来${B.city || '深圳'}的人把附近的吃喝玩安排好，顺带介绍我们自己的店。这篇由品牌官方号发布，大方说是我们家，不装成游客、本地博主或顾客，不写任何「我去吃过」「朋友带我去」之类的消费体验；介绍别家店用「值得去试试」「招牌是…」这种推荐口吻。标题、封面、正文都不能用博主人设的说法：「本地人」「私藏」「熬夜整理」「帮你踩坑」「亲测」「抄作业」「为什么没人告诉我」之类都不行；下面给的爆款范文只学它的分类和信息顺序，不学它的口吻。` : `你是小红书本地生活博主，写一篇「${dir.name}」方向的图文攻略（顺带推荐${B.city || '深圳'}一家${B.storeType || '海鲜大排档'}），要像真实游客或本地人自己整理的，不能像广告。`}版式「${L.name}」只决定图怎么排，你只写文字。
 【读者】${B.audience}
 【这篇的写法（程序已定，必须照做）】
@@ -1023,8 +1037,16 @@ ${SAMPLE}
       if (p === '/api/cmt' && req.method === 'POST' && me.role !== 'writer') { const j = JSON.parse(await body(req, 20000)); if (j.del) { try { fs.unlinkSync(path.join(CD2, String(j.del).replace(/[^a-z0-9]/g, '') + '.json')); } catch (e) { } return J(res, { ok: true }); } return J(res, { ok: false, error: '评论大厅已停用：不再用 AI 生成评论稿（林总 2026-11-29）。手上已有的评论任务照旧做完、照旧结算。' }); }
       if (p === '/api/cmt/peek') return J(res, { ok: true, known: noteTextOf(u.searchParams.get('url') || '') });
       if (p === '/api/pubs') return J(res, { ok: true, pubs: pubs(), today: bjDay() });
-      if (p === '/api/lib') return J(res, glib.query(Object.fromEntries(u.searchParams)));
-      m = p.match(/^\/api\/lib\/([0-9a-f]{24})$/); if (m) { const n = glib.get(m[1]); return J(res, n ? { ok: true, note: n } : { ok: false, error: '没有这篇' }); }
+      if (p === '/api/lib') return J(res, libQuery(Object.fromEntries(u.searchParams)));
+      m = p.match(/^\/api\/lib\/([0-9a-f]{24})$/); if (m) { const n = glib.get(m[1]); if (n) n.ut = libTags().map[n.id] || []; return J(res, n ? { ok: true, note: n } : { ok: false, error: '没有这篇' }); }
+      m = p.match(/^\/api\/lib\/(r[0-9a-z]+)$/); if (m) { const r = refs().find(x => x.id === m[1]); if (!r) return J(res, { ok: false, error: '没有这篇范文' }); return J(res, { ok: true, note: Object.assign(refItem(r, libTags()), { desc: r.text, imgDesc: r.imgDesc || '' }) }); }
+      if (p === '/api/libtags' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const T = libTags(); const nm = String(j.name || '').trim().slice(0, 12);
+        if (j.op === 'add') { if (!nm) throw new Error('分类名不能空'); if (T.list.some(x => x.name === nm)) throw new Error('已经有这个分类'); T.list.push({ id: 't' + Date.now().toString(36), name: nm }); }
+        else if (j.op === 'ren') { const t = T.list.find(x => x.id === j.id); if (!t) throw new Error('没有这个分类'); if (!nm) throw new Error('分类名不能空'); if (T.list.some(x => x.name === nm && x.id !== t.id)) throw new Error('已经有这个分类'); t.name = nm; }
+        else if (j.op === 'del') { if (BASE_TAGS.some(b => b.id === j.id)) throw new Error('品宣爆款、攻略爆款是两个大类，可以改名，不能删'); T.list = T.list.filter(x => x.id !== j.id); Object.keys(T.map).forEach(k => { T.map[k] = T.map[k].filter(x => x !== j.id); if (!T.map[k].length) delete T.map[k]; }); }
+        else if (j.op === 'set') { const id = String(j.note || ''); const isRef = /^r[0-9a-z]+$/.test(id) && refs().some(x => x.id === id); if (!isRef && !(/^[0-9a-f]{24}$/.test(id) && glib.get(id))) throw new Error('没有这篇'); const ids = [...new Set([].concat(j.ids || []).map(String))].filter(x => T.list.some(t => t.id === x)); if (ids.length || isRef) T.map[id] = ids; else delete T.map[id]; }
+        else throw new Error('不认识的操作');
+        wj(LTF, T); return J(res, { ok: true, tags: T.list, ut: j.op === 'set' ? T.map[String(j.note)] || [] : undefined }); }
       if (p === '/api/night') return J(res, glib.status());
       m = p.match(/^\/photo\/([A-Za-z0-9_-]+)\/(\d+\.jpg)$/); if (m) { const f = path.join(PD, m[1], m[2]); if (!fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); }
       m = p.match(/^\/api\/photos\/([A-Za-z0-9_-]+)$/);
@@ -1038,9 +1060,9 @@ ${SAMPLE}
       if (p === '/api/stores' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const L = stores(); const s = j.store || {}; if (!s.name) throw new Error('店名不能空'); const i = L.findIndex(x => x.id === s.id); const clean = { id: s.id || 's' + Date.now().toString(36), name: String(s.name).slice(0, 40), planted: !!s.planted, district: String(s.district || ''), area: String(s.area || ''), cat: String(s.cat || ''), slot: String(s.slot || ''), dishes: String(s.dishes || ''), price: +s.price || null, star: +s.star || null, hours: String(s.hours || ''), addr: String(s.addr || ''), checked: s.checked ? Date.now() : (i >= 0 ? L[i].checked : null) }; if (j.del && i >= 0) L.splice(i, 1); else if (i >= 0) L[i] = Object.assign(L[i], clean); else L.push(clean); wj(SF, L); return J(res, { ok: true }); }
       if (p === '/api/refs' && req.method === 'GET') return J(res, { ok: true, refs: refs() });
       if (p === '/api/refs' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 40e6)); const L = refs(); let touched = '';
-        if (j.del) { const i = L.findIndex(x => x.id === j.del); if (i >= 0) L.splice(i, 1); try { fs.rmSync(path.join(RID, String(j.del).replace(/[^a-z0-9]/g, '')), { recursive: true, force: true }); } catch (e) { } META.refDel = (META.refDel || []).concat(j.del); saveMeta(); }
+        if (j.del) { const i = L.findIndex(x => x.id === j.del); if (i >= 0) L.splice(i, 1); try { fs.rmSync(path.join(RID, String(j.del).replace(/[^a-z0-9]/g, '')), { recursive: true, force: true }); } catch (e) { } META.refDel = (META.refDel || []).concat(j.del); saveMeta(); const T = libTags(); if (T.map[j.del]) { delete T.map[j.del]; wj(LTF, T); } }
         else if (j.id) { const r = L.find(x => x.id === j.id); if (!r) throw new Error('没有这篇范文'); if (j.delImg) { r.imgs = (r.imgs || []).filter(f => f !== j.delImg); const f = refImgFile(r.id, j.delImg); if (f) try { fs.unlinkSync(f); } catch (e) { } if (r.imgs.length) touched = r.id; else delete r.imgDesc; } if (j.imgs) addRefImgs(r, j.imgs); touched = r.id; }
-        else { const t = String(j.text || '').trim(); if (t.length < 50) throw new Error('范文太短'); const r = { id: 'r' + Date.now().toString(36), name: String(j.name || t.split('\n')[0]).slice(0, 40), text: t.slice(0, 5000), by: me.name, at: Date.now() }; if (j.imgs && j.imgs.length) { addRefImgs(r, j.imgs); touched = r.id; } L.push(r); }
+        else { const t = String(j.text || '').trim(); if (t.length < 50) throw new Error('范文太短'); const r = { id: 'r' + Date.now().toString(36), name: String(j.name || t.split('\n')[0]).slice(0, 40), text: t.slice(0, 5000), kind: j.kind === 'px' ? 'px' : 'gl', by: me.name, at: Date.now() }; if (j.imgs && j.imgs.length) { addRefImgs(r, j.imgs); touched = r.id; } L.push(r); }
         wj(RF, L); if (touched) describeRef(touched); return J(res, { ok: true, n: L.length }); }
       m = p.match(/^\/refimg\/(r[0-9a-z]+)\/(\d+\.jpg)$/); if (m) return serveJpg(res, refImgFile(m[1], m[2]));
       if (p === '/api/briefs' && req.method === 'GET') return J(res, { ok: true, briefs: briefs() });
