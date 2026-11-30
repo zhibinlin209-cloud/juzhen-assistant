@@ -237,3 +237,7 @@
 - 图上直接改字：cv() 记录每段字的位置 c._bx → pagesOf 的 us.bx；pageModal 叠可点的框；接口 POST /api/batch/:id/retext {no, old, new}（找改动的那一截＋稿里能找到的最长上下文，用 applyEdits 替换，同一句多处出现会一起改）。
 - 派发下拉：data/gl/picks.json（accts/people），GET/POST /api/picks；assignModal 改成下拉单选＋手填。注意：gl.html 里原来有两份 assignModal，已删掉没用的那份。
 - 测试：/tmp/gltest/t4–t6；版式截图用本地起服务＋playwright（/tmp/glrender）。
+
+### 2026-11-30 晚 照爆款原帖版式（林总）
+- 爆款库「＋ 选用」的模板，在 AI 出稿「选版式」里多一个「📌 照爆款原帖版式」（layout 'pin'，有选模板时默认勾上）。文字照原帖结构改写（prompt/门槛按 clean 的 8–10 页攻略），图按原帖样式排。
+- 样式：服务器 tplStyle(id) 用 vision 看原帖封面＋第 2 张图，记配色/字体/纸面（memo/notebook/kraft/plain）/符号，缓存 data/gl/tplstyle.json；GET /api/tplstyle/:id；出稿时存进每篇 n.pinStyle。前端 pinStyleOk＋pinTheme 搭临时 THEMES.pin（排版一次只排一篇，不会串）。没图的范文/看图失败就用默认配色。
