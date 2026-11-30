@@ -251,3 +251,5 @@
 - 林总要的是：选一篇爆款 → 我们的内容照它**一模一样**排出来，并且这个版式**永久加进版式列表**。之前的 'pin'（只借配色）不是这个，已改名「🎨 先照原帖配色出（近似）」且不默认勾。
 - 出稿页模板栏每篇有「📐 做成新版式」→ POST /api/layreq {id}：往需求箱放一条「【做成新版式】…编号 id」，状态记在 data/gl/layreq.json。
 - 处理这类需求：照原帖做一个新的版式函数（renderListLayout 里加 case，或像 clean/green 那样的整套），在 LAYOUTS 里加一项（name 里写「照《原帖标题》」），把 layreq.json 里这条 status 改成 done、写 key（layreq.json 在服务器 data 目录，不在仓库：需要的话在 glweb.js 启动时按 LAYOUTS 里带 from: '<编号>' 的项自动标 done）。看不到原帖图时，按需求里的版式说明做，并在回复里请林总把原帖截图发给 Claude 对一下。
+- 18:30 再改（林总：模板选好就是版式，不要再让我选版式）：出稿页有模板时整个「选版式」区隐藏，开始出稿直接 layout 'pin'；没有专属版式的模板出稿时自动 layReq 排进需求箱，先用近似样子（pinStyle）出；LAYOUTS 里加 from: '<原帖编号>' 的专属版式后，builtFor() 让新出的稿直接用它，前端 layOf() 让已出的稿也自动换成它。
+- 素材库：选门店处可选「品牌（全部门店）」（brand 字段，brandOf 取店名「(」或「·」前面），assetsFor 会带上同品牌的图；分类可「＋ 加分类」（assets.json 的 cats），空的自定义分类可删，三个基础分类固定。

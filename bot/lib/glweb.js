@@ -184,6 +184,12 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
       if (out.src === 'vision' && !out.cover && !out.bg) out.src = 'fail';
       if (out.src !== 'fail') { const C2 = rj(TSF, {}); C2[id] = out; wj(TSF, C2); } TSB.delete(id); return out; })();
     TSB.set(id, p); return p; }
+  const builtFor = id => (Object.entries(LAYOUTS).find(([, v]) => v.from && v.from === String(id)) || [])[0] || ''; // 照这篇爆款做好的专属版式
+  function layReq(id, me) { const R = rj(path.join(D, 'layreq.json'), {}); if (R[id]) return R[id]; if (builtFor(id)) return { id, status: 'done', key: builtFor(id) };
+    let title = '', lay = '', pages = ''; if (/^r[0-9a-z]+$/.test(id)) { const r = refs().find(x => x.id === id); if (!r) throw new Error('没有这篇范文'); title = r.name; pages = r.imgDesc || ''; } else { const g = /^[0-9a-f]{24}$/.test(id) && glib.get(id); if (!g) throw new Error('爆款库里没有这篇'); title = g.title; lay = (g.ai && g.ai.layout) || ''; pages = (g.ai && g.ai.pagesText) || ''; }
+    const A = rj(AF, { items: [] }); const ask = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), text: `【做成新版式】把爆款库这篇照原帖一模一样做成一个固定版式，加进 AI 出稿的版式列表（LAYOUTS 里写 from: '${id}'，已经照它出的稿会自动换成新版式）：《${String(title).slice(0, 40)}》 编号 ${id}。原帖版式：${String(lay).slice(0, 200)}。内页：${String(pages).replace(/\s+/g, ' ').slice(0, 400)}`, page: 'gen', by: me.name, byId: me.id, role: me.role, at: Date.now(), status: 'todo' }; A.items.push(ask); wj(AF, A);
+    R[id] = { id, title: String(title).slice(0, 60), by: me.name, at: Date.now(), status: 'todo', ask: ask.id }; wj(path.join(D, 'layreq.json'), R);
+    if (bossDm && me.role !== 'boss') bossDm(`📐 ${me.name} 想把爆款《${String(title).slice(0, 30)}》做成新版式，已排进需求箱`).catch(() => { }); return R[id]; }
   function pinTpl(id) { if (/^r[0-9a-z]+$/.test(String(id || ''))) { const r = refs().find(x => x.id === String(id)); if (!r) throw new Error('没有这篇范文'); return { id: r.id, title: String(r.name || '').slice(0, 60), sub: '自家范文', text: String(r.text || ''), pages: r.imgDesc || '', src: '范文', pin: true }; }
     const g = /^[0-9a-f]{24}$/.test(String(id || '')) && glib && glib.get ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
     const text = String(g.desc || '').trim().slice(0, 900), pages = String((g.ai && g.ai.pagesText) || '').trim().slice(0, 900); if ((text + pages).length < 30) throw new Error(`《${String(g.title || '').slice(0, 20)}》没读到正文和内页文字，没法照着写，把它去掉再试`);
@@ -499,7 +505,10 @@ ${shopLines}
   // ---------- 素材库（林总 2026-11-30）：同事上传素材时选分类——门店产品图 / 门店招牌图 / 其他门店·景点图；存 photos/as/N.jpg，清单在 assets.json ----------
   const ASF = path.join(D, 'assets.json'), ASD = path.join(PD, 'as'); fs.mkdirSync(ASD, { recursive: true }); const ACATS = { product: '门店产品图', sign: '门店招牌图', other: '其他门店·景点图' };
   const assets = () => rj(ASF, { items: [] }).items || [];
-  function assetsFor(sid) { const L = assets().filter(a => a.store === sid); const food = L.filter(a => a.cat === 'product'), door = L.filter(a => a.cat === 'sign'); const out = []; let di = 0; food.forEach((a, i) => { if (i % 6 === 5 && door[di]) out.push(door[di++]); out.push(a); }); while (di < door.length) out.push(door[di++]); return out.map(a => `as/${a.n}.jpg`); } // 出稿配图：这家店的产品图，大约每 6 张夹一张招牌图
+  const brandOf = nm => String(nm || '').split(/[（(·]/)[0].trim(); // 「YES也是大排档(南山白石洲店)」→「YES也是大排档」，「粤迹·嶺南家宴(…)」→「粤迹」
+  const brandsList = () => [...new Set(stores().filter(x => x.planted).map(x => brandOf(x.name)).filter(Boolean))];
+  const catsAll = () => Object.assign({}, ACATS, Object.fromEntries((rj(ASF, {}).cats || []).map(c => [c.id, c.name]))); // 林总 11-30：分类可以自己加
+  function assetsFor(sid) { const st = stores().find(x => x.id === sid) || {}; const br = brandOf(st.name); const L = assets().filter(a => a.store === sid || (!a.store && a.brand && a.brand === br)); /* 选了品牌（全部门店）的图，这个品牌每家店都能用 */ const food = L.filter(a => a.cat === 'product'), door = L.filter(a => a.cat === 'sign'); const out = []; let di = 0; food.forEach((a, i) => { if (i % 6 === 5 && door[di]) out.push(door[di++]); out.push(a); }); while (di < door.length) out.push(door[di++]); return out.map(a => `as/${a.n}.jpg`); } // 出稿配图：这家店的产品图，大约每 6 张夹一张招牌图
   const photosOf = sid => { if (!/^[A-Za-z0-9_-]+$/.test(String(sid || ''))) return []; try { return fs.readdirSync(path.join(PD, sid)).filter(f => /^\d+\.jpg$/.test(f)).sort((a, b) => parseInt(a) - parseInt(b)); } catch (e) { return []; } };
   const jobs = new Map();
   async function generate(briefId, layout, n, by, opt) { opt = opt || {};
@@ -508,10 +517,10 @@ ${shopLines}
     const mix = picked.length > 1 ? 'pick' : layout === 'mix_all' ? 'all' : /^mix/.test(String(layout)) ? 'list' : ''; // 一批里每篇换一个版式：自己勾的几个 / 全部清单类 / 全部版式
     const B = briefs().find(b => b.id === briefId); if (!B) throw new Error('没找到任务书'); if (!mix && !LAYOUTS[layout] && layout !== 'pin') throw new Error('没有这个版式');
     const pins = [...new Set([].concat(opt.tpls || [], opt.tpl || []).map(String).filter(Boolean))].slice(0, 30).map(pinTpl); // 爆款库里选了几篇当模板：每篇稿学其中一篇，按顺序轮着来
-    if ((layout === 'pin' || picked.includes('pin')) && !pins.length) throw new Error('「照原帖版式」要先在爆款库选模板'); pins.forEach(t => tplStyle(t.id).catch(() => { })); // 先去看原帖版式，写稿的时候就看完了
+    if ((layout === 'pin' || picked.includes('pin')) && !pins.length) throw new Error('「照原帖版式」要先在爆款库选模板'); pins.forEach(t => tplStyle(t.id).catch(() => { })); if (layout === 'pin' || picked.includes('pin')) pins.forEach(t => { try { layReq(t.id, { name: by, id: '', role: 'ops' }); } catch (e) { } }); // 林总：选了模板就照模板出；还没有专属版式的自动排进去做 // 先去看原帖版式，写稿的时候就看完了
     const all = stores(); const main = all.find(s => s.id === B.store); if (!main) throw new Error('任务书的主店不在门店池');
     const pool = poolOf(B, all, main);
-    const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout: mix ? 'mix' : layout, layoutName: mix ? `每篇换版式（${mix === 'pick' ? '选了 ' + picked.length + ' 个' : mix === 'all' ? '全部版式' : '清单类'}）` : layout === 'pin' ? '照爆款原帖版式' : LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
+    const id = 'g' + Date.now().toString(36); const batch = { id, brief: B.id, briefName: B.name, layout: mix ? 'mix' : layout, layoutName: mix ? `每篇换版式（${mix === 'pick' ? '选了 ' + picked.length + ' 个' : mix === 'all' ? '全部版式' : '清单类'}）` : layout === 'pin' ? '照爆款模板出' : LAYOUTS[layout].name, by, at: Date.now(), n, status: 'running', notes: [], err: '' };
     if (opt.voice === 'brand') { batch.voice = 'brand'; batch.layoutName += ' · 品牌官方攻略'; }
     if (mix) batch.layouts = pickLayouts(n, B, mix, picked); if (pins.length) { batch.tplPins = pins; batch.pin = pins.map(t => ({ id: t.id, title: t.title })); }
     wj(path.join(BD, id + '.json'), batch); runBatch(batch);
@@ -543,7 +552,7 @@ ${shopLines}
         const dir = B.directions[(k - 1) % B.directions.length];
         const pinsL = batch.tplPins || (batch.tpl1 ? [batch.tpl1] : null);
         if (!batch.tpls && !pinsL) { try { batch.tpls = pickTpls(n, B, layout).map(t => t && { id: t.id, sub: t.sub, title: t.title, text: t.text, pages: t.pages || '', src: t.src }); } catch (e) { batch.tpls = []; } }
-        const tpl = pinsL ? pinsL[(k - 1) % pinsL.length] : (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; const layP = lay === 'pin' ? 'clean' : lay; // 这一篇用哪个版式（照原帖版式的稿，文字结构按 8–10 页攻略写）
+        const tpl = pinsL ? pinsL[(k - 1) % pinsL.length] : (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; const built = lay === 'pin' && tpl ? builtFor(tpl.id) : ''; const layP = lay === 'pin' ? (built || 'clean') : lay; // 这一篇用哪个版式（照原帖版式的稿，文字结构按 8–10 页攻略写）
         if (!batch.plans) { try { batch.plans = makePlans(n, B, batch.layouts ? batch.layouts.map(x => x === 'pin' ? 'clean' : x) : layout === 'pin' ? 'clean' : layout, pool); } catch (e) { batch.plans = []; log('[攻略平台] 分配变量出错：' + e.message); } }
         const plan = (batch.plans || [])[k - 1];
         const shuffled = pool.slice().sort(() => Math.random() - 0.5);
@@ -560,7 +569,7 @@ ${shopLines}
         batch.k = k;
         if (!got) { batch.err = `第 ${k} 篇失败：${err}`; log('[攻略平台] 出稿失败：' + err); save(); continue; }
         if (cfg.glReview !== false && B.aiReview !== false) { try { const rv = await aiReview(got, B, pool, main, batch, plan); const keepModel = got.model; got = rv.note; got.model = keepModel; got.aiReview = rv.review; } catch (e) { got.aiReview = { error: e.message.slice(0, 80), at: Date.now() }; } }
-        if (lay === 'pin' && tpl) { try { got.pinStyle = await tplStyle(tpl.id); } catch (e) { } } got.no = k; got.dir = dir.name; if (batch.voice === 'brand') { got.voice = 'brand'; const AIL = '（本篇由 AI 辅助整理，菜品和营业信息以门店为准）'; if (!String(got.body || '').includes('AI 辅助')) got.body = String(got.body || '').replace(/\s+$/, '') + '\n\n' + AIL; } if (plan) got.plan = { angle: plan.angle, angleName: plan.angleName, lead: plan.lead }; if (tpl) got.tpl = { sub: tpl.sub, title: tpl.title, id: tpl.id, src: tpl.src, pin: tpl.pin ? 1 : undefined }; if (batch.layouts) got.layout = lay; got.status = 'todo'; got.notes = []; batch.notes.push(got); got.check = check(got, B, batch);
+        if (lay === 'pin' && tpl) { if (built) got.layout = built; else { got.layout = 'pin'; try { got.pinStyle = await tplStyle(tpl.id); } catch (e) { } } } got.no = k; got.dir = dir.name; if (batch.voice === 'brand') { got.voice = 'brand'; const AIL = '（本篇由 AI 辅助整理，菜品和营业信息以门店为准）'; if (!String(got.body || '').includes('AI 辅助')) got.body = String(got.body || '').replace(/\s+$/, '') + '\n\n' + AIL; } if (plan) got.plan = { angle: plan.angle, angleName: plan.angleName, lead: plan.lead }; if (tpl) got.tpl = { sub: tpl.sub, title: tpl.title, id: tpl.id, src: tpl.src, pin: tpl.pin ? 1 : undefined }; if (batch.layouts) got.layout = lay; got.status = 'todo'; got.notes = []; batch.notes.push(got); got.check = check(got, B, batch);
         batch.notes.forEach(x => { x.check = check(x, B, batch); }); save();
       }
       batch.status = 'done'; batch.doneAt = Date.now(); save(); jobs.delete(id); log(`[攻略平台] 出稿完成：${B.name} ${batch.notes.length}/${n} 篇`);
@@ -999,11 +1008,7 @@ ${SAMPLE}
       // 需求箱（林总 2026-11-27：员工对软件有什么需求直接提，不用都经过我）：谁都能提；自己看自己的，老板看全部；处理完写回复
       // 11-30 林总：爆款库选的模板要「一模一样」做成我们自己的固定版式 → 点「做成新版式」排进需求箱，照原帖做好后加进 LAYOUTS（data/gl/layreq.json 记状态）
       if (p === '/api/layreq' && req.method === 'GET') return J(res, { ok: true, items: rj(path.join(D, 'layreq.json'), {}) });
-      if (p === '/api/layreq' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000)); const id = String(j.id || ''); const R = rj(path.join(D, 'layreq.json'), {}); if (R[id]) return J(res, { ok: true, item: R[id] });
-        let title = '', lay = '', pages = ''; if (/^r[0-9a-z]+$/.test(id)) { const r = refs().find(x => x.id === id); if (!r) throw new Error('没有这篇范文'); title = r.name; pages = r.imgDesc || ''; } else { const g = /^[0-9a-f]{24}$/.test(id) && glib.get(id); if (!g) throw new Error('爆款库里没有这篇'); title = g.title; lay = (g.ai && g.ai.layout) || ''; pages = (g.ai && g.ai.pagesText) || ''; }
-        const A = rj(AF, { items: [] }); const ask = { id: 'a' + Date.now().toString(36), text: `【做成新版式】把爆款库这篇照原帖一模一样做成一个固定版式，做好加进 AI 出稿的版式列表（LAYOUTS），完成后把 data/gl/layreq.json 里这条标成 done 并写上新版式的 key：《${String(title).slice(0, 40)}》 编号 ${id}。原帖版式：${String(lay).slice(0, 200)}。内页：${String(pages).replace(/\s+/g, ' ').slice(0, 400)}`, page: 'gen', by: me.name, byId: me.id, role: me.role, at: Date.now(), status: 'todo' }; A.items.push(ask); wj(AF, A);
-        R[id] = { id, title: String(title).slice(0, 60), by: me.name, at: Date.now(), status: 'todo', ask: ask.id }; wj(path.join(D, 'layreq.json'), R);
-        if (bossDm && !isBoss) bossDm(`📐 ${me.name} 想把爆款《${String(title).slice(0, 30)}》做成新版式，已排进需求箱`).catch(() => { }); return J(res, { ok: true, item: R[id] }); }
+      if (p === '/api/layreq' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000)); return J(res, { ok: true, item: layReq(String(j.id || ''), me) }); }
       if (p === '/api/asks') { const A = rj(AF, { items: [] });
         if (req.method === 'POST') { const j = JSON.parse(await body(req, 6000)); const text = String(j.text || '').trim().slice(0, 1000); if (text.length < 4) throw new Error('写具体一点：哪个页面、想怎么改');
           if (j.id && isBoss) { const it = A.items.find(x => x.id === j.id); if (!it) throw new Error('没有这条'); it.status = ['todo', 'doing', 'done', 'no'].includes(j.status) ? j.status : it.status; it.reply = text; it.replyAt = Date.now(); wj(AF, A); return J(res, { ok: true }); }
@@ -1096,9 +1101,12 @@ ${SAMPLE}
         if (j.del) { if (/^\d+\.jpg$/.test(j.del)) try { fs.unlinkSync(path.join(dir, j.del)); } catch (e) { } return J(res, { ok: true, photos: photosOf(m[1]) }); }
         const b64 = String(j.data || '').replace(/^data:image\/jpeg;base64,/, ''); const buf = Buffer.from(b64, 'base64'); if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error('只收 jpg 图片');
         const n = Math.max(0, ...photosOf(m[1]).map(f => parseInt(f))) + 1; fs.writeFileSync(path.join(dir, n + '.jpg'), buf); return J(res, { ok: true, photos: photosOf(m[1]) }); }
-      if (p === '/api/assets' && req.method === 'GET') return J(res, { ok: true, cats: ACATS, items: assets().slice().reverse() });
+      if (p === '/api/assets' && req.method === 'GET') return J(res, { ok: true, cats: catsAll(), base: Object.keys(ACATS), brands: brandsList(), items: assets().slice().reverse() });
       if (p === '/api/assets' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 12e6)); const A = rj(ASF, { items: [] }); A.items = A.items || []; const all = stores();
-        const clean = o => { const cat = ACATS[o.cat] ? o.cat : ''; if (!cat) throw new Error('先选素材类型'); const st = all.find(x => x.id === o.store); if (cat !== 'other' && !st) throw new Error('门店产品图、招牌图要选是哪家店'); const place = String(o.place || '').trim().slice(0, 40); if (cat === 'other' && !st && !place) throw new Error('其他门店·景点图要选门店池里的店，或者填店名/景点名'); return { cat, store: st ? st.id : '', storeName: st ? st.name : '', place: st ? '' : place, name: String(o.name || '').trim().slice(0, 40) }; };
+        const CA = catsAll(); const clean = o => { const cat = CA[o.cat] ? o.cat : ''; if (!cat) throw new Error('先选素材类型'); const st = all.find(x => x.id === o.store); const brand = !st && brandsList().includes(String(o.brand || '')) ? String(o.brand) : ''; const place = st || brand ? '' : String(o.place || '').trim().slice(0, 40);
+          if ((cat === 'product' || cat === 'sign') && !st && !brand) throw new Error('门店产品图、招牌图要选品牌（全部门店）或者某一家店'); if (!st && !brand && !place) throw new Error('选品牌、门店，或者填店名/景点名'); return { cat, store: st ? st.id : '', storeName: st ? st.name : '', brand, place, name: String(o.name || '').trim().slice(0, 40) }; };
+        if (j.addCat !== undefined) { const nm = String(j.addCat).trim().slice(0, 12); if (!nm) throw new Error('分类名不能空'); if (Object.values(CA).includes(nm)) throw new Error('已经有这个分类'); A.cats = (A.cats || []).concat({ id: 'c' + Date.now().toString(36), name: nm }); wj(ASF, A); return J(res, { ok: true, cats: catsAll() }); }
+        if (j.delCat) { if (ACATS[j.delCat]) throw new Error('这三个分类是固定的，不能删'); if (A.items.some(x => x.cat === j.delCat)) throw new Error('这个分类里还有图，先把图删掉或改到别的分类'); A.cats = (A.cats || []).filter(c => c.id !== j.delCat); wj(ASF, A); return J(res, { ok: true, cats: catsAll() }); }
         if (j.del) { const i = A.items.findIndex(x => x.id === j.del); if (i < 0) throw new Error('没有这张'); try { fs.unlinkSync(path.join(ASD, A.items[i].n + '.jpg')); } catch (e) { } A.items.splice(i, 1); wj(ASF, A); return J(res, { ok: true }); }
         if (j.id) { const a = A.items.find(x => x.id === j.id); if (!a) throw new Error('没有这张'); Object.assign(a, clean(Object.assign({}, a, j))); wj(ASF, A); return J(res, { ok: true, item: a }); }
         const meta = clean(j); const buf = Buffer.from(String(j.data || '').replace(/^data:image\/jpeg;base64,/, ''), 'base64'); if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error('只收 jpg 图片');
