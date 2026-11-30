@@ -40,6 +40,7 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   if (!fs.existsSync(SF) || !fs.existsSync(BF)) { const seed = require('./glseed'); if (!fs.existsSync(SF)) wj(SF, seed.shops); if (!fs.existsSync(BF)) wj(BF, [seed.brief]); log('[攻略平台] 导入初始门店池和白石洲任务书'); }
   { const L = rj(RF, []); const del = (rj(path.join(D, 'meta.json'), {}).refDel || []); const add = (require('./glseed').refs || []).filter(r => !L.some(x => x.id === r.id) && !del.includes(r.id)); if (add.length || !fs.existsSync(RF)) wj(RF, L.concat(add)); } // 新加进初始数据的范文自动补进来
   const stores = () => rj(SF, []), briefs = () => rj(BF, []), refs = () => rj(RF, []);
+  { const f = path.join(D, 'layreq.json'), R = rj(f, {}); let ch = false; Object.entries(LAYOUTS).forEach(([k, v]) => { if (v.from && R[v.from] && R[v.from].status !== 'done') { R[v.from].status = 'done'; R[v.from].key = k; ch = true; } }); if (ch) wj(f, R); } // 照爆款做好的新版式（LAYOUTS 里写 from: 原帖编号），启动时把「做成新版式」的排队标成已做好
   // 爆款库分类（林总 2026-11-30）：大类「品宣爆款」「攻略爆款」两个固定（可改名、不能删），其余同事自己加；一篇可以多选。范文录入时选攻略/品宣，自动进爆款库对应分类
   const LTF = path.join(D, 'libtags.json'); const BASE_TAGS = [{ id: 'px', name: '品宣爆款' }, { id: 'gl', name: '攻略爆款' }];
   const libTags = () => { const T = rj(LTF, {}); T.list = Array.isArray(T.list) ? T.list : []; BASE_TAGS.slice().reverse().forEach(b => { if (!T.list.some(x => x.id === b.id)) T.list.unshift(Object.assign({}, b)); }); T.map = T.map || {}; return T; };
@@ -996,6 +997,13 @@ ${SAMPLE}
     m = p.match(/^\/up\/(g[0-9a-z]+)\/(\d+\.jpg)$/); if (m) { if (me.role === 'writer' && (getBatch(m[1]) || {}).byId !== me.id) return send(res, 403, ''); return serveJpg(res, upFile(m[1], m[2])); }
     try {
       // 需求箱（林总 2026-11-27：员工对软件有什么需求直接提，不用都经过我）：谁都能提；自己看自己的，老板看全部；处理完写回复
+      // 11-30 林总：爆款库选的模板要「一模一样」做成我们自己的固定版式 → 点「做成新版式」排进需求箱，照原帖做好后加进 LAYOUTS（data/gl/layreq.json 记状态）
+      if (p === '/api/layreq' && req.method === 'GET') return J(res, { ok: true, items: rj(path.join(D, 'layreq.json'), {}) });
+      if (p === '/api/layreq' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000)); const id = String(j.id || ''); const R = rj(path.join(D, 'layreq.json'), {}); if (R[id]) return J(res, { ok: true, item: R[id] });
+        let title = '', lay = '', pages = ''; if (/^r[0-9a-z]+$/.test(id)) { const r = refs().find(x => x.id === id); if (!r) throw new Error('没有这篇范文'); title = r.name; pages = r.imgDesc || ''; } else { const g = /^[0-9a-f]{24}$/.test(id) && glib.get(id); if (!g) throw new Error('爆款库里没有这篇'); title = g.title; lay = (g.ai && g.ai.layout) || ''; pages = (g.ai && g.ai.pagesText) || ''; }
+        const A = rj(AF, { items: [] }); const ask = { id: 'a' + Date.now().toString(36), text: `【做成新版式】把爆款库这篇照原帖一模一样做成一个固定版式，做好加进 AI 出稿的版式列表（LAYOUTS），完成后把 data/gl/layreq.json 里这条标成 done 并写上新版式的 key：《${String(title).slice(0, 40)}》 编号 ${id}。原帖版式：${String(lay).slice(0, 200)}。内页：${String(pages).replace(/\s+/g, ' ').slice(0, 400)}`, page: 'gen', by: me.name, byId: me.id, role: me.role, at: Date.now(), status: 'todo' }; A.items.push(ask); wj(AF, A);
+        R[id] = { id, title: String(title).slice(0, 60), by: me.name, at: Date.now(), status: 'todo', ask: ask.id }; wj(path.join(D, 'layreq.json'), R);
+        if (bossDm && !isBoss) bossDm(`📐 ${me.name} 想把爆款《${String(title).slice(0, 30)}》做成新版式，已排进需求箱`).catch(() => { }); return J(res, { ok: true, item: R[id] }); }
       if (p === '/api/asks') { const A = rj(AF, { items: [] });
         if (req.method === 'POST') { const j = JSON.parse(await body(req, 6000)); const text = String(j.text || '').trim().slice(0, 1000); if (text.length < 4) throw new Error('写具体一点：哪个页面、想怎么改');
           if (j.id && isBoss) { const it = A.items.find(x => x.id === j.id); if (!it) throw new Error('没有这条'); it.status = ['todo', 'doing', 'done', 'no'].includes(j.status) ? j.status : it.status; it.reply = text; it.replyAt = Date.now(); wj(AF, A); return J(res, { ok: true }); }
