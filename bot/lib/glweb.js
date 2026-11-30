@@ -568,7 +568,7 @@ ${shopLines}
   setTimeout(() => { for (const b of batches()) { if (b.status !== 'running' || jobs.has(b.id)) continue; const full = rj(path.join(BD, b.id + '.json'), null); if (!full) continue; if (full.k === undefined) full.k = Math.max(0, ...(full.notes || []).map(x => x.no || 0)); log(`[攻略平台] 接着跑被重启打断的批次 ${b.id}（已出 ${full.notes.length}/${full.n}）`); runBatch(full); } }, 15e3);
   const batches = () => fs.readdirSync(BD).filter(x => x.endsWith('.json')).map(x => rj(path.join(BD, x), null)).filter(Boolean).sort((a, b) => b.at - a.at);
   const getBatch = id => /^g[0-9a-z]+$/.test(id) ? rj(path.join(BD, id + '.json'), null) : null;
-  const LAYRE = /排版|版式|字号|字体|字.{0,4}(太大|太小|大一点|小一点|大小)|文字.{0,6}(大|小)|留白|空白|太空|排满|颜色|配色|背景|居中|对齐|间距|图片.{0,6}(位置|大小|出界|压)|封面图|拼图/;
+  const LAYRE = /排版|版式|字号|字体|字.{0,4}(太大|太小|大一点|小一点|大小)|文字.{0,6}(大|小)|留白|空白|太空|排满|颜色|配色|背景|居中|对齐|间距|图片.{0,6}(位置|大小|出界|压)|封面图|拼图|重叠|叠在|压在|压住|挡住|盖住|框框|边框|出界|切掉|被切|显示不全|不齐全|显示不出|挤在一起|错位|歪了/; // 11-30：林总写「框框打到左边的文字里、左边的字显示不齐全」没被认出是排版问题
   function mark(id, i, st, note, who, pg) {
     const f = path.join(BD, id + '.json'); const b = getBatch(id); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +i); if (!n) throw new Error('没有这一篇');
     if (st) { n.status = st; if (/ok/.test(st) && !n.okAt) n.okAt = Date.now(); } const pno = pg && +pg.page > 0 && +pg.page < 30 ? Math.floor(+pg.page) : 0; if (note) n.notes.push({ t: (pno ? `【第 ${pno} 页】` : '') + String(note).slice(0, 500), who, at: Date.now() }); wj(f, b);
