@@ -28,6 +28,7 @@ const LAYOUTS = {
   mint: { name: 'X人的嘴真的很会挑（绿底卡片）', desc: '薄荷绿底两列卡片：01 店名，品类｜人均，推荐菜', list: 1 },
   greyblock: { name: '分类编号灰底块', desc: '手机备忘录：一、二、三…品类，灰底块里 1、店名（短评）', list: 1 },
   thumbs: { name: '朋友一致认为👍', desc: '备忘录宋体：按区域每组几家，后面 👍 个数', list: 1 },
+  bjcat: { name: '照爆款：为什么我去北京之前没人告诉我这些', desc: '灰底猫头像对话气泡清单（吃饭/怎么玩）＋平板笔记括号分组页（必打卡/不值得去/路线/美食街区）＋右边配照片的美食页', like: 'green', fromTitle: '为什么我去北京之前没人告诉我这些' },
   bigarea: { name: '按区 品类＋店名（大字）', desc: '白底大字：区域，下面一行「品类 店名 店名」', list: 1 }
 };
 
@@ -40,6 +41,7 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   if (!fs.existsSync(SF) || !fs.existsSync(BF)) { const seed = require('./glseed'); if (!fs.existsSync(SF)) wj(SF, seed.shops); if (!fs.existsSync(BF)) wj(BF, [seed.brief]); log('[攻略平台] 导入初始门店池和白石洲任务书'); }
   { const L = rj(RF, []); const del = (rj(path.join(D, 'meta.json'), {}).refDel || []); const add = (require('./glseed').refs || []).filter(r => !L.some(x => x.id === r.id) && !del.includes(r.id)); if (add.length || !fs.existsSync(RF)) wj(RF, L.concat(add)); } // 新加进初始数据的范文自动补进来
   const stores = () => rj(SF, []), briefs = () => rj(BF, []), refs = () => rj(RF, []);
+  try { Object.values(LAYOUTS).forEach(v => { if (v.fromTitle && !v.from && glib && glib.query) { const g = (glib.query({ n: 1e6 }).items || []).find(x => String(x.title || '').includes(v.fromTitle)); if (g) v.from = g.id; } }); } catch (e) { } // 专属版式按原帖标题找回原帖编号
   { const f = path.join(D, 'layreq.json'), R = rj(f, {}); let ch = false; Object.entries(LAYOUTS).forEach(([k, v]) => { if (v.from && R[v.from] && R[v.from].status !== 'done') { R[v.from].status = 'done'; R[v.from].key = k; ch = true; } }); if (ch) wj(f, R); } // 照爆款做好的新版式（LAYOUTS 里写 from: 原帖编号），启动时把「做成新版式」的排队标成已做好
   // 爆款库分类（林总 2026-11-30）：大类「品宣爆款」「攻略爆款」两个固定（可改名、不能删），其余同事自己加；一篇可以多选。范文录入时选攻略/品宣，自动进爆款库对应分类
   const LTF = path.join(D, 'libtags.json'); const BASE_TAGS = [{ id: 'px', name: '品宣爆款' }, { id: 'gl', name: '攻略爆款' }];
@@ -552,8 +554,8 @@ ${shopLines}
         const dir = B.directions[(k - 1) % B.directions.length];
         const pinsL = batch.tplPins || (batch.tpl1 ? [batch.tpl1] : null);
         if (!batch.tpls && !pinsL) { try { batch.tpls = pickTpls(n, B, layout).map(t => t && { id: t.id, sub: t.sub, title: t.title, text: t.text, pages: t.pages || '', src: t.src }); } catch (e) { batch.tpls = []; } }
-        const tpl = pinsL ? pinsL[(k - 1) % pinsL.length] : (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; const built = lay === 'pin' && tpl ? builtFor(tpl.id) : ''; const layP = lay === 'pin' ? (built || 'clean') : lay; // 这一篇用哪个版式（照原帖版式的稿，文字结构按 8–10 页攻略写）
-        if (!batch.plans) { try { batch.plans = makePlans(n, B, batch.layouts ? batch.layouts.map(x => x === 'pin' ? 'clean' : x) : layout === 'pin' ? 'clean' : layout, pool); } catch (e) { batch.plans = []; log('[攻略平台] 分配变量出错：' + e.message); } }
+        const tpl = pinsL ? pinsL[(k - 1) % pinsL.length] : (batch.tpls || [])[k - 1]; const lay = (batch.layouts && batch.layouts[k - 1]) || layout; const built = lay === 'pin' && tpl ? builtFor(tpl.id) : ''; const layP = lay === 'pin' ? ((LAYOUTS[built] || {}).like || built || 'clean') : ((LAYOUTS[lay] || {}).like || lay); // like：专属版式按哪个老版式的字段写（如 bjcat 要 good/skip/streets，跟 green 一样） // 这一篇用哪个版式（照原帖版式的稿，文字结构按 8–10 页攻略写）
+        if (!batch.plans) { try { batch.plans = makePlans(n, B, batch.layouts ? batch.layouts.map(x => x === 'pin' ? 'clean' : (LAYOUTS[x] || {}).like || x) : layout === 'pin' ? 'clean' : (LAYOUTS[layout] || {}).like || layout, pool); } catch (e) { batch.plans = []; log('[攻略平台] 分配变量出错：' + e.message); } }
         const plan = (batch.plans || [])[k - 1];
         const shuffled = pool.slice().sort(() => Math.random() - 0.5);
         const spots = [...B.mustSpots, ...B.optSpots.slice().sort(() => Math.random() - 0.5).slice(0, 2)];
