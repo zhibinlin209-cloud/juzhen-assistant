@@ -229,3 +229,11 @@
 - 爆款库加「分类」：品宣爆款、攻略爆款两个大类固定（可改名不能删），同事可自己加/改名/删别的分类；一篇可多选。存 data/gl/libtags.json（list + map: 笔记id→分类id）。接口 POST /api/libtags {op: add|ren|del|set}。
 - 范文分「攻略范文」「品宣范文」（refs.json 里 kind: gl|px，老范文算攻略）。范文自动出现在爆款库（id r…），按 kind 归进攻略爆款/品宣爆款，也能在爆款库改分类、选它当模板出稿（pinTpl 支持 r… id）。
 - 出攻略稿时「我们以前发过的一篇」只从攻略范文里挑，品宣范文不混进去。测试 /tmp/gltest/t5.js。
+
+### 2026-11-30 傍晚 林总 6 条需求（需求箱 amx30lgzi…amx31zdeh）
+- 攻略版式：PAL 调色板（小标题轮换底色、空心圆同色）、正文字距 LS=2px、行距放大；住宿＋交通合一页；注意事项用小标题字号；主店页 yesPage 按内容放大到铺满（1–1.35 倍）。
+- 出稿页顶上「AI 出稿 / 写手投稿」切换（ST.genMode）；爆款库选中的模板显示在「选版式」区（#pinlay）。
+- 审稿状态：.stbig 大号实心标签＋卡片左侧色边。
+- 图上直接改字：cv() 记录每段字的位置 c._bx → pagesOf 的 us.bx；pageModal 叠可点的框；接口 POST /api/batch/:id/retext {no, old, new}（找改动的那一截＋稿里能找到的最长上下文，用 applyEdits 替换，同一句多处出现会一起改）。
+- 派发下拉：data/gl/picks.json（accts/people），GET/POST /api/picks；assignModal 改成下拉单选＋手填。注意：gl.html 里原来有两份 assignModal，已删掉没用的那份。
+- 测试：/tmp/gltest/t4–t6；版式截图用本地起服务＋playwright（/tmp/glrender）。
