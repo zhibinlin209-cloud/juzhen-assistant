@@ -189,7 +189,8 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   const builtFor = id => (Object.entries(LAYOUTS).find(([, v]) => v.from && v.from === String(id)) || [])[0] || ''; // 照这篇爆款做好的专属版式
   // 林总 11-30：爆款库点「加入版式」→ 马上出现在版式列表（key tp_<原帖编号>）；专属版式做好前按原帖配色出相近版，做好后自动换成一模一样的
   const dynLayouts = () => { const R = rj(path.join(D, 'layreq.json'), {}); const o = {}; Object.values(R).forEach(r => { if (!r || builtFor(r.id) || r.status === 'done') return; o['tp_' + r.id] = { name: `照爆款：${String(r.title || '').slice(0, 24)}`, desc: '专属版式正在做，先按原帖配色出相近的样子；做好后用这个版式出的稿自动换成和原帖一模一样', tp: r.id, wip: 1 }; }); return o; };
-  const allLayouts = () => Object.assign({}, LAYOUTS, dynLayouts());
+  const layHidden = () => new Set(META.layHide || []); // 林总 11-30：照爆款加进来的版式可以「移出版式」（专属版式在代码里，移出就是藏起来）
+  const allLayouts = () => { const hid = layHidden(); const o = Object.assign({}, LAYOUTS, dynLayouts()); Object.keys(o).forEach(k => { if (hid.has(k)) o[k] = Object.assign({}, o[k], { hidden: 1 }); }); return o; }; // 移出的只是不在列表里显示，已出的稿照样按它画
   function layReq(id, me) { const R = rj(path.join(D, 'layreq.json'), {}); if (R[id]) return R[id]; if (builtFor(id)) return { id, status: 'done', key: builtFor(id) };
     let title = '', lay = '', pages = ''; if (/^r[0-9a-z]+$/.test(id)) { const r = refs().find(x => x.id === id); if (!r) throw new Error('没有这篇范文'); title = r.name; pages = r.imgDesc || ''; } else { const g = /^[0-9a-f]{24}$/.test(id) && glib.get(id); if (!g) throw new Error('爆款库里没有这篇'); title = g.title; lay = (g.ai && g.ai.layout) || ''; pages = (g.ai && g.ai.pagesText) || ''; }
     const A = rj(AF, { items: [] }); const ask = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), text: `【做成新版式】把爆款库这篇照原帖一模一样做成一个固定版式，加进 AI 出稿的版式列表（LAYOUTS 里写 from: '${id}'，已经照它出的稿会自动换成新版式）：《${String(title).slice(0, 40)}》 编号 ${id}。原帖版式：${String(lay).slice(0, 200)}。内页：${String(pages).replace(/\s+/g, ' ').slice(0, 400)}`, page: 'gen', by: me.name, byId: me.id, role: me.role, at: Date.now(), status: 'todo' }; A.items.push(ask); wj(AF, A);
@@ -1013,7 +1014,10 @@ ${SAMPLE}
       // 需求箱（林总 2026-11-27：员工对软件有什么需求直接提，不用都经过我）：谁都能提；自己看自己的，老板看全部；处理完写回复
       // 11-30 林总：爆款库选的模板要「一模一样」做成我们自己的固定版式 → 点「做成新版式」排进需求箱，照原帖做好后加进 LAYOUTS（data/gl/layreq.json 记状态）
       if (p === '/api/layreq' && req.method === 'GET') return J(res, { ok: true, items: rj(path.join(D, 'layreq.json'), {}) });
-      if (p === '/api/layreq' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000)); return J(res, { ok: true, item: layReq(String(j.id || ''), me) }); }
+      if (p === '/api/layreq' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000)); const id = String(j.id || ''); const bk = builtFor(id);
+        if (j.del) { const f = path.join(D, 'layreq.json'), R = rj(f, {}); delete R[id]; wj(f, R); if (bk) { META.layHide = [...new Set([...(META.layHide || []), bk])]; saveMeta(); } log(`[攻略平台] ${me.name} 把照爆款 ${id} 的版式移出版式列表`); return J(res, { ok: true }); }
+        if (bk && (META.layHide || []).includes(bk)) { META.layHide = META.layHide.filter(k => k !== bk); saveMeta(); return J(res, { ok: true, item: { id, status: 'done', key: bk } }); } // 移出过的专属版式，再点加入就放回来
+        return J(res, { ok: true, item: layReq(id, me) }); }
       if (p === '/api/asks') { const A = rj(AF, { items: [] });
         if (req.method === 'POST') { const j = JSON.parse(await body(req, 6000)); const text = String(j.text || '').trim().slice(0, 1000); if (text.length < 4) throw new Error('写具体一点：哪个页面、想怎么改');
           if (j.id && isBoss) { const it = A.items.find(x => x.id === j.id); if (!it) throw new Error('没有这条'); it.status = ['todo', 'doing', 'done', 'no'].includes(j.status) ? j.status : it.status; it.reply = text; it.replyAt = Date.now(); wj(AF, A); return J(res, { ok: true }); }
