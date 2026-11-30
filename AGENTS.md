@@ -254,3 +254,4 @@
 - 18:30 再改（林总：模板选好就是版式，不要再让我选版式）：出稿页有模板时整个「选版式」区隐藏，开始出稿直接 layout 'pin'；没有专属版式的模板出稿时自动 layReq 排进需求箱，先用近似样子（pinStyle）出；LAYOUTS 里加 from: '<原帖编号>' 的专属版式后，builtFor() 让新出的稿直接用它，前端 layOf() 让已出的稿也自动换成它。
 - 素材库：选门店处可选「品牌（全部门店）」（brand 字段，brandOf 取店名「(」或「·」前面），assetsFor 会带上同品牌的图；分类可「＋ 加分类」（assets.json 的 cats），空的自定义分类可删，三个基础分类固定。
 - 19:00 第一个专属版式 bjcat「照爆款：为什么我去北京之前没人告诉我这些」：灰底猫头像气泡清单×2＋平板笔记括号分组页＋右侧配图美食页＋住宿交通注意页（renderCatNote）。LAYOUTS 新字段：like（写稿按哪个老版式的字段，bjcat=green）、fromTitle（启动时按原帖标题在爆款库找回编号写进 from）。
+- 20:30 爆款库卡片「＋ 加入版式」（POST /api/layreq）：马上在版式列表出现 tp_<编号>（dynLayouts/allLayouts，所有返回 layouts 的接口都用 allLayouts()）；做专属版式前按原帖配色出相近版（tpl 强制用这篇＋pinStyle），LAYOUTS 加了 from 后 tp_ 自动消失、已出的稿 layOf 换成专属版式。爆款库翻页改成「上一页 / 下一页」（每页 60，ST.lib.pg）。
