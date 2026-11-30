@@ -241,3 +241,8 @@
 ### 2026-11-30 晚 照爆款原帖版式（林总）
 - 爆款库「＋ 选用」的模板，在 AI 出稿「选版式」里多一个「📌 照爆款原帖版式」（layout 'pin'，有选模板时默认勾上）。文字照原帖结构改写（prompt/门槛按 clean 的 8–10 页攻略），图按原帖样式排。
 - 样式：服务器 tplStyle(id) 用 vision 看原帖封面＋第 2 张图，记配色/字体/纸面（memo/notebook/kraft/plain）/符号，缓存 data/gl/tplstyle.json；GET /api/tplstyle/:id；出稿时存进每篇 n.pinStyle。前端 pinStyleOk＋pinTheme 搭临时 THEMES.pin（排版一次只排一篇，不会串）。没图的范文/看图失败就用默认配色。
+
+### 2026-11-30 晚 素材库＋绿底第 2 页（林总）
+- 新「素材库」页（tab assets）：上传时选分类 门店产品图 / 门店招牌图 / 其他门店·景点图，选门店（其他类可选门店池的店或填店名/景点名），可填名称；存 photos/as/N.jpg，清单 data/gl/assets.json；接口 GET/POST /api/assets（上传/改分类/删）。
+- 出稿配图：photosOf＋assetsFor(sid)（这家店的产品图，约每 6 张夹 1 张招牌图）＋飞书素材库。「其他门店·景点图」先只归类存着，出图还没用上。
+- 绿底备忘录第 2 页（greenBracket）：左栏加宽、地名按栏宽缩字/超 4 字折行、组高度至少容下左栏，不再和括号、色块压在一起；wrap() 不让标点落在行首。
