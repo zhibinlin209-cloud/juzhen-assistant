@@ -5,7 +5,7 @@
 const http = require('http'); const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
 const DAY = 864e5;
 
-function createWeb({ tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb }) {
+function createWeb({ dyl, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb }) {
   const key = crypto.createHash('sha256').update('xiju-cockpit:' + (cfg.appSecret || '') + ':' + (cfg.cockpitSalt || '')).digest();
   const b64 = b => Buffer.from(b).toString('base64url');
   const sign = (who, exp, kind) => { const body = `${kind}.${who}.${exp}`; return b64(body) + '.' + crypto.createHmac('sha256', key).update(body).digest('base64url'); };
@@ -79,6 +79,18 @@ function createWeb({ tijianReal, feat, cfg, brief, log, activity, bossId, port, 
     if (cache && Date.now() - cache.at < 36 * 3600e3) { refreshState().catch(e => log('[驾驶舱] 取数出错：' + e.message)); return Object.assign({}, cache.v, { at: cache.at, stale: true }); }
     const v = await refreshState(); return Object.assign({}, v, { at: cache ? cache.at : Date.now() });
   }
+  // 抖音来客：昨天 + 近 7 天 vs 前 7 天，各店成交 / 核销 / 退款（只老板的 /api/state 里有）
+  function dylSum() {
+    if (!dyl) return null; try {
+      const st = dyl.status(); if (!st.last) return { none: true, err: st.err };
+      const y = st.last, a = dyl.range(dyl.addDays(y, -6), y), b = dyl.range(dyl.addDays(y, -13), dyl.addDays(y, -7)), d1 = dyl.range(y, y);
+      const tot = (R, f) => Object.values(R.stores).reduce((t, o) => t + (o[f] || 0), 0);
+      const F = ['payAmt', 'payCnt', 'verAmt', 'verCnt', 'refAmt', 'uv', 'verNew'];
+      const pick = (o, R) => Object.fromEntries(F.map(f => [f, R ? tot(R, f) : (o && o[f]) || 0]));
+      const stores = Object.keys(Object.assign({}, a.stores, d1.stores)).map(k => ({ store: k, y: pick(d1.stores[k]), w: pick(a.stores[k]), p: pick(b.stores[k]) })).sort((x, z) => z.w.verAmt - x.w.verAmt);
+      return { last: y, err: st.err, y: pick(null, d1), w: pick(null, a), p: b.n >= 5 ? pick(null, b) : null, stores };
+    } catch (e) { return { none: true, err: e.message }; }
+  }
   async function computeState() {
     const [F, todos, last, adsA, pipe, deepA] = await Promise.all([brief.facts(), brief.listTodos().catch(() => []), brief.latest().catch(() => null), brief.latestAds ? brief.latestAds().catch(() => null) : null, dispatch && dispatch.pipeline ? dispatch.pipeline().catch(() => null) : null, brief.latestKind ? brief.latestKind('内容分析').catch(() => null) : null]);
     const A = activity();
@@ -113,6 +125,7 @@ function createWeb({ tijianReal, feat, cfg, brief, log, activity, bossId, port, 
           sub: [['评分下降', `${F.alerts.filter(a => /评分/.test(a)).length} 家`], ['外卖评分', F.stores.some(r => r.wmScore != null) ? '已接入' : '日报待加'], ['抖音评分', F.stores.some(r => r.dyScore != null) ? '已接入' : '日报待加']],
           kids: F.stores.filter(r => r.dpScore != null || r.mtScore != null).slice(0, 6).map(r => { const b = r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0); return { name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: `点评 ${r.dpScore ?? '—'} · 美团 ${r.mtScore ?? '—'}`, val: b ? `差评 ${b}` : '0', tone: b ? 'bad' : 'ok' }; }) }
       ],
+      dyl: dylSum(),
       todos: shown.slice(0, 40), todoN: shown.filter(t => t.status === '待定').length, todoRaw: todos.filter(t => t.status === '待定').length, chan: { jg: chJg, oe: chOe }, partial: partial ? { got: reported, all: known } : null,
       stores: F.stores.map(r => ({ store: r.store, revenue: r.revenue, wow: r.wow, yoy: r.yoy ?? null, yoy7: r.yoy7 ?? null, bad: r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0), dp: r.dpScore, mt: r.mtScore, wm: r.wmScore ?? null, dy: r.dyScore ?? null, dpBad: r.dpBad, mtBad: r.mtBad, wmBad: r.wmBad || 0, dyBad: r.dyBad || 0, dpPrev: r.dpScorePrev, mtPrev: r.mtScorePrev })),
       rules: { scoreMin: 4.5, minBy: Object.assign({ dp: null, mt: 4.5, wm: 4.5, dy: 4.5 }, cfg.scoreMinBy || {}), engXhs: 5, engDy: 3, minXhs: 1000, minDy: 3000, hotTimes: 2 },
@@ -200,6 +213,8 @@ function createWeb({ tijianReal, feat, cfg, brief, log, activity, bossId, port, 
         if (p === '/lib/gj/ingest' && req.method === 'POST' && gj) { let b = ''; for await (const c of req) { b += c; if (b.length > 8e6) break; } try { const j = JSON.parse(b || '{}'); const r = gj.ingest(j); if (onGj) onGj(r, j).catch(e => log('[美团管家] 后续处理出错：' + e.message)); return sendc(res, 200, JSON.stringify(r)); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
         if (p === '/lib/jyb/need' && gj) return sendc(res, 200, JSON.stringify(gj.jybNeed(u.searchParams.get('force') === '1')));
         if (p === '/lib/jyb/ingest' && req.method === 'POST' && gj) { let b = ''; for await (const c of req) { b += c; if (b.length > 8e6) break; } try { const j = JSON.parse(b || '{}'); const r = gj.jybIngest(j); if (onGj) onGj(Object.assign({ jyb: true }, r), j).catch(e => log('[经营宝] 后续处理出错：' + e.message)); return sendc(res, 200, JSON.stringify(r)); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
+        if (p === '/lib/dyl/need' && dyl) return sendc(res, 200, JSON.stringify(dyl.need(u.searchParams.get('force') === '1'))); // 抖音来客·生意经每日门店数据（插件拉）
+        if (p === '/lib/dyl/ingest' && req.method === 'POST' && dyl) { let b = ''; for await (const c of req) { b += c; if (b.length > 8e6) break; } try { const r = dyl.ingest(JSON.parse(b || '{}')); if (onGj) onGj(Object.assign({ dyl: true }, r), {}).catch(() => { }); cache && (cache.at = Math.min(cache.at, Date.now() - 4 * 60e3)); return sendc(res, 200, JSON.stringify(r)); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
         if (p === '/lib/dailycheck' && req.method === 'GET' && dailyCheck) return sendc(res, 200, JSON.stringify(await dailyCheck()));
         // 数据库核对：每家店在飞书和本地库里的行数、日期范围、营业额合计，逐店对比
         if (p.startsWith('/lib/gl/') && glib) { // 攻略平台 · 夜间爆款采集（插件）

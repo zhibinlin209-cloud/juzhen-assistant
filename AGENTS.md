@@ -295,3 +295,11 @@
 - 真实数据：`bot/lib/tijian.js` 的 compute()，index.js 里 tijianReal 读私密表「推广通数据」（花费/曝光/点击/浏览/团购单）+ opsR.rangeData 的实收营业额，近 28 天 vs 前 28 天。参照店 = 两期推广通花费都 <300 的店（现在是停投店），没有就用其他店。每店：比参照多出的增长 diff；建议规则写在 verdict()：跑赢 ≥5% 且团购在涨 → 加投；跑输 ≥5% 且花费没降 → 减停；花费涨 ≥20% 但跑赢 <2% → 换法子；其余继续验证。证据等级最多「中」（参照店 ≥2 家且营业额天数齐）。接口 GET `/cockpit/api/tijian`，**运营账号 403，只老板**。核销、本地推、聚光、DOU+ 显示「待接入」。回本线按毛利 55% 假设。
 - 客户上传版：客户下载 CSV 模板（日期、营业额、推广通/本地推/聚光/DOU+花费、曝光、访问、团购售出、核销、参照店营业额），上传后**全部在浏览器里算，不上传服务器**；取最后 2×整周，前一半对比期、后一半本期；有参照店证据「中」，没有「低」。现在还是要登录驾驶舱才能打开——要不要做成外部客户免登录能开，等林总定。
 - 测试 /tmp/gltest/t8.js（compute）、t9.js（三种模式 playwright 截图 tj-*.png）。
+
+### 2026-12-01 抖音来客接入（林总：跟其他的一样每天拉一次）
+- 林总同日说体检方向「有点跑偏」，不再往下做（tijian 页面留着不动）；之后专心做 AI 驾驶舱、运营驾驶舱、攻略生成器三块。
+- 数据来源：抖音来客里的「生意经」（www.life-data.cn）→ 报表集市 → 门店 · 按日。接口在页面里同源调：POST `/api/lowcode_api/query`，请求头 `root-life-account-id` / `life-account-id` = 来客总账户 7481248322653521956（广州市粤迹餐饮管理有限公司）。建任务 interface_id `0ac0bacd`（data_query + filters: date between / file_name / ignore_zero_rows / poi_selector_json，group_by day），查任务 `d715cc19`（query_task_name；task_status 4 = 跑着、254 = 好了，带 download_link，是 sf*-sign.douyinstatic.com 的 xlsx，页面里能直接 fetch）。报表集市每天限 10 次；一个任务实测 2–9 分钟。
+- 插件 2.29.0：`extension/dylrun.js`（注入页面，建任务→等→下载→页面里用 DecompressionStream 解 xlsx，按格子坐标放列）+ ownlib.js 的 autoDyl（每 10 分钟问一次 `/lib/dyl/need`，开一个不抢焦点的窗口跑完就关）；manifest 加了 `https://www.life-data.cn/*`。
+- 服务器 `bot/lib/dyl.js`：need = 北京时间 9 点后、昨天还没有才拉；第一次补 60 天（一个任务），之后每次拉最近 3 天；没拿到隔 1 小时、一天最多 3 次。ingest 按中文列名认列，按店名规则对到我们的门店名（已闭店的 33小镇/创意产业园/陈家祠/百信 不存），存 `data/dyl/日期.json`。掉线时私聊林总一次（index.js onGj，r.dyl）。
+- 显示：AI 驾驶舱「经营 Agent」详情里加「抖音团购」块（/api/state 的 dyl：昨天 + 近 7 天 vs 前 7 天，各店成交/核销/退款/门店页访问）；运营驾驶舱多店对比表最后加一列「抖音核销」（opsreport.rangeData 的 r.dyl，带环比）。
+- 测试 /tmp/dyltest/t.js；12-01 在林总 Chrome 里用真实账号跑通过一次（11-28～11-30，36 行，12 个门店号，含已闭店的 4 家）。

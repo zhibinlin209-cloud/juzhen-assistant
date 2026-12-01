@@ -20,7 +20,7 @@ const dec = (n, k) => n == null || !isFinite(n) ? '—' : (+n).toFixed(k == null
 const val = v => { if (v == null) return ''; if (typeof v === 'object') { if (Array.isArray(v)) return v.map(x => x && typeof x === 'object' ? (x.text || x.name || '') : String(x)).join(''); return v.text || v.name || (v.value != null ? val(v.value) : ''); } return v; };
 const num = v => { const x = val(v); if (typeof x === 'number') return x; const m = String(x).replace(/,/g, '').match(/(-?[\d.]+)/); return m ? parseFloat(m[1]) : null; };
 
-function createOpsReport({ gj, store, chat, log }) {
+function createOpsReport({ gj, store, chat, log, dyl }) {
   // 门店经营日报（门店每晚在群里发的）：按 店×日期
   function dailyRows(from, to) {
     const out = {}; if (!store || !store.ok) return out;
@@ -133,6 +133,7 @@ function createOpsReport({ gj, store, chat, log }) {
     const JC = new Map(); const jd = d => { if (!JC.has(d)) JC.set(d, gj.jybDay ? gj.jybDay(d) : null); return JC.get(d); };
     function jAgg(s, f, t) { const o = { n: 0, collect: 0, collectPeer: 0, checkin: 0, checkinPeer: 0, view: 0, viewPeer: 0, pn: 0 }; for (const d of days(f, t)) { const x = (jd(d) || { stores: {} }).stores[s]; if (!x || !x.core) continue; const c = x.core; const g = (k, f2) => (c[k] && c[k][f2] != null ? c[k][f2] : null); if (g('新增收藏', 'v') == null && g('打卡人数', 'v') == null) continue; o.n++; o.collect += g('新增收藏', 'v') || 0; o.checkin += g('打卡人数', 'v') || 0; o.view += g('曝光人数', 'v') || 0; if (g('新增收藏', 'peer') != null || g('打卡人数', 'peer') != null) { o.pn++; o.collectPeer += g('新增收藏', 'peer') || 0; o.checkinPeer += g('打卡人数', 'peer') || 0; o.viewPeer += g('曝光人数', 'peer') || 0; } } return o.n ? o : null; }
     const J = []; for (const d of days(from, to)) { const j = gj.jybDay ? gj.jybDay(d) : null; if (j) J.push(j); } const CW = gj.custWeek ? gj.custWeek() : null;
+    let DY = null; try { if (dyl) { const cur = dyl.range(from, to); if (cur.n) DY = { cur, prev: dyl.range(P.prev[0], P.prev[1]) }; } } catch (e) { }
     const rows = []; for (const s of STORES) {
       const a = agg(s, from, to, true); if (!a) { rows.push({ store: s, missing: true }); continue; }
       const w = agg(s, P.prev[0], P.prev[1], false), y = agg(s, P.ly[0], P.ly[1], false);
@@ -144,6 +145,7 @@ function createOpsReport({ gj, store, chat, log }) {
         a.badText = js.flatMap(x => x.bad || []); }
       { const jc = jAgg(s, from, to), jp = jAgg(s, P.prev[0], P.prev[1]), jy = jAgg(s, P.ly[0], P.ly[1]); const okJ = b => jc && b && b.n >= Math.max(1, Math.round(jc.n * 0.8));
         if (jc) { a.cc = { collect: jc.collect, checkin: jc.checkin, collectPeer: jc.pn ? jc.collectPeer : null, checkinPeer: jc.pn ? jc.checkinPeer : null, days: jc.n, collectWow: okJ(jp) ? pc(jc.collect, jp.collect) : null, collectYoy: okJ(jy) ? pc(jc.collect, jy.collect) : null, checkinWow: okJ(jp) ? pc(jc.checkin, jp.checkin) : null, checkinYoy: okJ(jy) ? pc(jc.checkin, jy.checkin) : null, prevCollect: okJ(jp) ? jp.collect : null, prevCheckin: okJ(jp) ? jp.checkin : null }; } }
+      if (DY) { const x = DY.cur.stores[s], y = DY.prev.stores[s]; if (x) a.dyl = { verAmt: x.verAmt || 0, payAmt: x.payAmt || 0, refAmt: x.refAmt || 0, verCnt: x.verCnt || 0, days: x.days, verWow: y && DY.prev.n >= Math.max(1, Math.round(DY.cur.n * 0.8)) && y.verAmt ? pc(x.verAmt || 0, y.verAmt) : null }; } // 抖音来客核销（插件每天拉）
       const cw = CW && CW.stores[s]; if (cw) a.cust = Object.assign({ from: CW.from, to: CW.to }, cw);
       const segC = (k, f) => ({ wow: ok(w) && a.seg && w.seg && a.seg[k] && w.seg[k] ? pc(a.seg[k][f], w.seg[k][f]) : null, yoy: ok(y) && a.seg && y.seg && a.seg[k] && y.seg[k] ? pc(a.seg[k][f], y.seg[k][f]) : null });
       const cmpN = (k) => ({ wow: ok(w) && w[k] != null ? pc(a[k], w[k]) : null, yoy: ok(y) && y[k] != null ? pc(a[k], y[k]) : null });

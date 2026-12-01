@@ -381,6 +381,27 @@
   }
   setTimeout(() => autoJyb(), 4 * 60e3); setInterval(() => autoJyb(), 5 * 60e3); // 服务器按北京时间早上 7 点起放行
 
+  // ---------- 抖音来客·生意经每日门店数据（林总 12-01：跟其他的一样每天拉一次）：报表集市建「门店·按日」下载任务 → 等它跑完 → 解开 xlsx 交服务器 ----------
+  const DY = { busy: false };
+  async function autoDyl(force) {
+    if (DY.busy || JY.busy || GJ.busy || TG.busy) return; let need; try { need = await srv('/lib/dyl/need' + (force ? '?force=1' : '')); } catch (e) { if (force) gjlog('✗ 抖音来客：' + e.message); return; }
+    if (!need.need) { if (force) gjlog('抖音来客：' + (need.why || '今天的数据已经拿过了')); return; }
+    DY.busy = true; forceRender(); let w = null;
+    try {
+      gjlog(`打开抖音来客·生意经，拉 ${need.from}～${need.to} 各店成交/核销/退款（报表要等 1–2 分钟）…`);
+      w = await chrome.windows.create({ url: 'https://www.life-data.cn/data-bazaar/my/index', focused: false, width: 1200, height: 860, type: 'normal' });
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!/^https:\/\/www\.life-data\.cn\//.test(tb.url || '') || /login/i.test(tb.url || '')) { const er = '没登录抖音来客（页面跳到了登录页）：请在这个浏览器打开 life.douyin.com 登录'; gjlog('✗ ' + er); try { await srv('/lib/dyl/ingest', { err: er }); } catch (e) { } return; }
+      await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['dylrun.js'] });
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to, need.acct], func: async (f, t, a) => { try { return await window.__rmDylRun(f, t, a); } catch (e) { return { error: String(e && e.message || e) }; } } });
+      const d = (r && r.result) || { error: '页面没响应' };
+      if (d.error) { gjlog('✗ 抖音来客：' + d.error); try { await srv('/lib/dyl/ingest', { err: d.error }); } catch (e) { } return; }
+      const j = await srv('/lib/dyl/ingest', d); gjlog(j.ok ? `✓ 抖音来客已交给机器人：${j.text}` : '✗ 抖音来客：' + (j.error || '没存进去'));
+    } catch (e) { gjlog('✗ 抖音来客：' + e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } DY.busy = false; forceRender(); }
+  }
+  setTimeout(() => autoDyl(), 6 * 60e3); setInterval(() => autoDyl(), 10 * 60e3); // 服务器按北京时间 9 点起放行，一天最多建 3 个任务
+
   // ---------- 同类爆款调研：在小红书搜同类关键词，读回近期高赞笔记 ----------
   // 关键词：门店商圈 → 城市攻略 → 品类 → 场景 → 爆款句式（前面带 * 的不限地区，门槛翻倍）
   const KW0 = '水东街美食\n水东街宵夜\n惠州水东街\n惠州老街美食\n惠州西湖附近美食\n华强北美食\n华强北宵夜\n华强北附近吃什么\n福田宵夜\n白石洲美食\n白石洲宵夜\n深圳湾附近美食\n南山宵夜\n前海美食\n前海宵夜\n前海附近吃什么\n宝安中心美食\n蛇口美食\n蛇口花园城美食\n南山粤菜\n深圳粤菜家宴\n江南西美食\n江南西宵夜\n海珠美食\n广州海珠宵夜\n珠海美食\n珠海宵夜\n香洲美食\n珠海本地人推荐\n千灯湖美食\n千灯湖宵夜\n南海美食\n佛山宵夜\n佛山创意产业园美食\n禅城美食\n禅城宵夜\n东城33小镇美食\n东莞东城美食\n东莞宵夜\n惠州美食攻略\n惠州本地人小店\n深圳美食攻略\n深圳本地人推荐\n广州美食攻略\n广州本地人推荐\n珠海美食攻略\n佛山美食攻略\n东莞美食攻略\n海鲜大排档\n粤式大排档\n广式大排档\n潮汕大排档\n生腌\n干炒牛河\n砂锅粥\n粤菜家宴\n粤菜馆推荐\n宵夜大排档\n深圳宵夜\n广州宵夜\n朋友聚餐推荐\n家庭聚餐粤菜\n请客吃饭粤菜\n凌晨还开的店\n一个人宵夜\n*本地人私藏大排档\n*大排档避雷\n*大排档必点\n*人均50宵夜\n*宵夜清单\n*本地人才知道的店';
