@@ -2,7 +2,7 @@
 
 > 这份文件每天晚上 12 点由 Claude 自动更新一次（看当天的代码改动补进来）。
 > 接手的人：先从头读完这份文件，再动代码。有冲突以代码为准，并顺手改正这份文件。
-> 最后更新：2026-12-01
+> 最后更新：2026-12-02
 
 ## 0. 老板和工作方式
 
@@ -74,6 +74,9 @@
     - 换千问 key：认得百炼「业务空间 key」（sk-ws- 开头带点）；通用地址用不了时可贴业务空间 Base URL（或 config 的 glBase），这时新 key 只给攻略平台用、机器人其它功能照旧用原来那把；贴了打星号的 key 会提示。
 - `oe.js` 巨量引擎开放平台（本地推）授权（2026-11-28）：老板在经营日报群发「巨量密钥 应用ID 密钥」→ 存 `data/oe-app.json`；授权回调 `/cockpit/oe/callback?auth_code=…&state=…` 换令牌并私聊老板结果；access_token 24 小时/refresh_token 30 天存 `data/oe-tokens.json`，每小时检查快过期就自动续；群里「巨量授权 / 巨量状态」看授权情况。只管授权，取数和调投放还没写。
 - 网页入口：对外 80/443 是 Docker 容器 yes-a6-review-…-public-web（host 网络）里的 nginx，配置文件是宿主机 `/opt/yes-a6-review/yes-a6-review-24885565b83e0629/public-web/https.conf`（单文件挂载，改的时候要 `cat 新文件 > https.conf` 保留 inode，再 `docker exec 容器 nginx -t && nginx -s reload`）。证书是宿主机 certbot（Let's Encrypt，webroot `/opt/yes-a6-review/…/public-web/acme`），2026-11-26 加了 gl.yesyueji.com（备份 https.conf.bak-gl-时间）。服务器没有 SSH 工具时用阿里云「云助手」执行命令。
+- `dyl.js` 抖音来客·生意经数据：插件每天在报表集市拉门店日报（`/lib/dyl/need|ingest`，存 `data/dyl/`）和团购商品日报（`data/dyl/prod/`），详见文末「2026-12-01 抖音来客接入」「团购 Agent」两节。
+- `tuan.js` 团购 Agent：美团/点评团购商品每天每店数据（插件 mtdealrun.js，`/lib/tuan/need|ingest`，存 `data/tuan/mt/`）+ 抖音团购商品，`summary()` 给 AI 驾驶舱用，详见文末「团购 Agent」一节。没有功能开关（待确认要不要加）。
+- `tijian.js` 门店营销体检报告真实数据版（`/cockpit/api/tijian`，只老板）；林总 12-01 说方向跑偏，先不往下做。
 - `opsreport.js` 运营日报/周报/月报（营业额按实收 = 管家「营业收入」ordIncomeAmt，堂食/外卖也按各渠道实收，应收留在 gross 字段；管家优先、门店日报兜底；环比=上周同日，同比=去年同星期几），每天 8:00 私聊运营副总并抄送老板（开关 26 opsDaily）。
 
 ## 2. 怎么改、怎么上线
@@ -119,10 +122,11 @@
 ## 5. 主要接口（都在 `/cockpit/lib/...`，要 `x-rm-key`）
 
 - 给 Codex 的营销数据：`mkt/tables`、`mkt/rows?name=&days=`（行里带 `_files` 图片链接）、`mkt/file?u=`、`mkt/snap?date=`、`mkt/candidates`（写 AI-投放候选）、`mkt/write`（只能写「AI-投放候选」「投放实验记录」，不能写 决定/审批人/追加金额/人工原因 这类审批字段）、`mkt/export?name=`（导 Excel 私聊老板）。私密表、敏感字段（密码、手机、银行、身份证、营收等）被服务器拦截。老板登录驾驶舱后，同一浏览器里 GET `mkt/tables`、`mkt/rows`、`mkt/file`、`mkt/snap`、`log`、`chatmsgs` 不带钥匙也能只读（其他接口仍要钥匙）。
-- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）。
+- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）。
 - 评论采集：`comments/send-latest`（POST，把「评论总结」表最新一条再私聊老板一次）、`comments/word?post=帖子ID`（POST，导 Word 私聊老板；不带 post 就是最近总结的那条）。插件里暂时没有按钮调这两个，待确认。都有副作用，别并发调。
 - 聚光：`jg/status`（GET，授权状态，不含令牌）。巨量本地推：`oe/status`（GET，授权状态，不含令牌）。
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
+- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`。
 - **有副作用的接口（导出、发消息、写表）不要并发调用**，曾经一次发了 4 份 Excel。
 
@@ -182,6 +186,8 @@
 - 门店目标待老板确认；派稿原稿回填自家内容库（可选）。
 
 ## 10. 更新记录
+
+- 2026-12-02：自动核对 12-01 的代码改动（大多当天已写进文末各节）：第 1 节补 dyl.js / tuan.js / tijian.js，第 5 节补 dyl、tuan 插件接口和 api/tijian、api/tuan/push；记下 /about 介绍页为抖音开放平台审核改名「粤迹账号数据助手」、团购 Agent 前 7 天数据不全时不算环比。
 
 - 2026-12-01：自动核对 11-30 的代码改动：攻略平台当天的改动大多已写进第 1 节末尾各小节；补上开账号 bug 修复（/api/users 看列表只认 GET、加复制键）和排版意见识别词扩充。
 
@@ -269,6 +275,7 @@
 ### 2026-12-01 两个开放平台重新建应用（林总：按没有的重建）
 - 巨量引擎开放平台（账号「也是大排档」8***9@qq.com）：之前没有提交成功的应用。新建「粤迹投放数据助手」：自研投放系统·客户·**仅巨量营销PC版**（「仅Dou+」下本地推权限是灰的；DOU+ 以后要接另建仅Dou+ 应用），回调 `https://work.yesyueji.com/cockpit/oe/callback`；权限：获取客户信息(100)、主体下账户列表(124)、用户信息查询(140)、查询本地推账户(300000035)、本地推 数据报表/单元管理/项目管理/抖音号获取。**没勾「查询资金与流水(130)」**（里面打包了转账、改预算接口）。12-01 提交，审核中。
 - 抖音开放平台：今天登录的账号（User7703…）12-01 企业认证通过（法人刷脸），新建网站应用「粤迹账号数据助手」（ID awirleyah380eo7b，商业服务/企业服务），官网 https://work.yesyueji.com/cockpit，备注写了 ICP 备案（阿里云查到 yesyueji.com 备案主体就是粤迹引力传媒），授权回调已加 `https://work.yesyueji.com/cockpit/dy/callback`。基础信息审核中（1–2 工作日），测试状态每个能力 100 次/天、03-31 降到 0，要尽快上线转正。能力管理里还没有视频数据能力；「抖音授权」(access_token) 申请要场景截图，等审核过了一起弄。11 月那个「禧聚内容数据助手」在另一个抖音开放平台账号下，不再用。
+- 12-01 傍晚：抖音开放平台审核驳回（官网要登录又没给测试账号）→ 公开介绍页 `/cockpit/about`（web.js 里写死的 HTML）改名「粤迹账号数据助手」、写明主体广州粤迹引力传媒有限公司、注明无需登录。重新提交审核的结果待确认。
 
 ### 2026-12-01 拍视频用的演示模式 + 攻略平台下掉「评论维护」（林总）
 - AI 驾驶舱：网址加 `?demo=1`（如 work.yesyueji.com/cockpit/?demo=1）整页用 index.html 里的 SAMPLE 示例数据，不读 /api/state、不显示「示例数据」角标、点按钮不写真数据。SAMPLE 里已闭店的东莞/创意产业园/陈家祠换掉或去掉，合计改成 8 家。
@@ -310,3 +317,4 @@
 - 抖音：dylrun.js 加 kind=prod（生意经报表集市 交易 · 按日 × 门店 × 商品，interface 2605d7e4，指标 核销/意向成交/意向退款），dyl.need 先门店日报再团购商品（第一次补 30 天，之后 3 天）；存 `data/dyl/prod/日期.json`；抖音套餐价格 = 成交金额 ÷ 成交券数（平均成交价）。任务名固定 `驾驶舱{门店|团购商品}日报-起-止`，上次没等到的任务下次接着等，不重复建；等待上限 25 分钟。
 - 老板手动推一次：POST `/cockpit/api/tuan/push`（驾驶舱老板登录 + 请求头 x-rm-push: 1，body {src:'mt'|'dy', data}），12-01 Claude 在林总 Chrome 里拉好后用这个推进来。
 - 测试 /tmp/dyltest/t2.js、/tmp/gltest/t10.js（驾驶舱截图 ck.png / ck2.png）。
+- 12-01 傍晚修：前 7 天的美团或抖音数据还没补满 5 天时（`prevHas.mt/dy`），卡片和每家店都不算「比前 7 天」，免得显示 +300% 这种假涨幅。
