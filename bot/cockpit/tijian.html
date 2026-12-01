@@ -1,0 +1,124 @@
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+/* 门店营销体检报告 · 演示样板（林总 12-01：拍第一条抖音视频用，全部是演示数据，不读任何真实数据） */
+:root {
+  --ink: #e6edf7; --mute: #8b9bb4; --faint: #56657d;
+  --deep: #070d18; --panel: #0d1626; --panel2: #111d31; --line: #1e2c45;
+  --cyan: #4cc9f0; --amber: #ffb547; --good: #3ddc97; --bad: #ff6b6b;
+  --f-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, #12234080, transparent 70%), var(--deep); color: var(--ink); font-family: var(--f-body); font-size: 15px; line-height: 1.6 }
+.wrap { max-width: 880px; margin: 0 auto; padding: 24px 18px 80px }
+.mono { font-family: var(--f-data); font-variant-numeric: tabular-nums }
+.demo { position: fixed; top: 12px; right: 12px; z-index: 9; background: var(--amber); color: #1a1000; font-weight: 700; font-size: 13px; padding: 4px 12px; border-radius: 999px; letter-spacing: .05em }
+.head { display: flex; align-items: center; gap: 12px; margin-bottom: 6px } .head .brand { font-weight: 900; letter-spacing: .08em; font-size: 13px; color: var(--mute) } .head .brand b { color: var(--amber) }
+h1 { font-size: 30px; margin: 4px 0 2px; letter-spacing: .02em } .sub { color: var(--mute); font-size: 14px }
+.pg { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 22px 22px 20px; margin-top: 22px; opacity: 0; transform: translateY(18px); transition: opacity .6s ease, transform .6s ease }
+.pg.in { opacity: 1; transform: none }
+.pg h2 { margin: 0 0 4px; font-size: 21px } .pg h2 small { font-size: 13px; color: var(--faint); font-weight: 500; margin-left: 8px }
+.pg .q { color: var(--cyan); font-size: 14px; margin-bottom: 14px }
+.kpis { display: grid; grid-template-columns: repeat(4, 1fr); gap: 12px } .kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px } .kpi small { color: var(--mute); font-size: 12px; display: block } .kpi b { font-size: 26px; font-family: var(--f-data) } .kpi .bad { color: var(--bad) } .kpi .good { color: var(--good) }
+.chips { display: flex; gap: 10px; flex-wrap: wrap; margin: 14px 0 } .chip { border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; background: var(--panel2); font-size: 14px } .chip b { margin-left: 6px } .chip .t-test { color: var(--amber) } .chip .t-fix { color: var(--cyan) } .chip .t-cut { color: var(--bad) }
+.find { border-left: 4px solid var(--amber); background: #ffb5470f; padding: 12px 14px; border-radius: 0 10px 10px 0; font-size: 16px; font-weight: 500 }
+.ev { display: inline-block; margin-top: 10px; font-size: 12px; color: var(--mute); border: 1px dashed var(--faint); border-radius: 6px; padding: 2px 8px }
+.bars { display: grid; gap: 10px; margin-top: 6px } .bar { display: grid; grid-template-columns: 92px 1fr 70px; align-items: center; gap: 10px } .bar span { color: var(--mute); font-size: 14px } .bar .tr { height: 26px; background: var(--panel2); border-radius: 6px; overflow: hidden } .bar .fill { height: 100%; width: 0; border-radius: 6px; background: linear-gradient(90deg, #4cc9f099, var(--cyan)); transition: width 1.1s cubic-bezier(.2,.7,.2,1) } .bar .fill.low { background: linear-gradient(90deg, #ff6b6b99, var(--bad)) } .bar b { font-family: var(--f-data); text-align: right }
+.gap { margin-top: 12px; display: grid; gap: 8px } .gap div { background: #ff6b6b14; border: 1px solid #ff6b6b40; border-radius: 8px; padding: 8px 12px; font-size: 14px } .gap div::before { content: '⚠ '; color: var(--bad) }
+table { width: 100%; border-collapse: collapse; font-size: 14px; margin-top: 8px } th, td { padding: 8px 6px; border-bottom: 1px solid var(--line); text-align: right } th:first-child, td:first-child { text-align: left } th { color: var(--mute); font-weight: 500; font-size: 13px } td.low { color: var(--bad); font-weight: 700 }
+.two { display: grid; grid-template-columns: 1.4fr 1fr; gap: 16px; align-items: start }
+.cmp { display: grid; gap: 10px } .cmp .kpi b { font-size: 22px } .strike { text-decoration: line-through; color: var(--faint) }
+svg text { font-family: var(--f-data); font-size: 11px; fill: var(--mute) }
+.act td, .act th { text-align: left } .act td:first-child { font-family: var(--f-data); font-weight: 700; color: var(--amber); width: 44px }
+.foot { color: var(--faint); font-size: 12px; margin-top: 26px; text-align: center }
+@media (max-width: 680px) { .kpis { grid-template-columns: repeat(2, 1fr) } .two { grid-template-columns: 1fr } h1 { font-size: 24px } }
+</style>
+<div class="demo">演示数据</div>
+<div class="wrap">
+  <div class="head"><span class="brand"><b>粤迹 AI</b> · 门店营销体检</span></div>
+  <h1>AI 门店营销体检报告</h1>
+  <div class="sub">演示门店 · 粤菜大排档 · 最近 30 天 · 推广通 / 抖音本地推 / 小红书聚光 / DOU+ / 美团点评后台 / 收银营业额</div>
+
+  <section class="pg">
+    <h2>① 老板决策总览<small>第 1 页</small></h2>
+    <div class="q">这个月的营销费，有没有变成生意？</div>
+    <div class="kpis">
+      <div class="kpi"><small>营销费用（4 个渠道）</small><b class="mono">¥12,000</b></div>
+      <div class="kpi"><small>本店营业额变化</small><b class="mono">+5.5%</b></div>
+      <div class="kpi"><small>同品牌没投放的店</small><b class="mono">+5.6%</b></div>
+      <div class="kpi"><small>比参照店多出的增长</small><b class="mono bad">-0.1%</b></div>
+    </div>
+    <div class="chips">
+      <div class="chip">推广通<b class="t-fix">换法子</b></div>
+      <div class="chip">抖音本地推<b class="t-test">继续验证</b></div>
+      <div class="chip">小红书聚光<b class="t-test">继续验证</b></div>
+      <div class="chip">DOU+<b class="t-cut">先停</b></div>
+    </div>
+    <div class="find">平台上的流量涨了不少，但营业额的涨幅和没投放的店差不多。暂时看不到这 12,000 元带来了额外的生意，先别加预算。</div>
+    <span class="ev">证据等级：初步观察（同品牌参照店对比，30 天）</span>
+  </section>
+
+  <section class="pg">
+    <h2>② 钱花在哪，漏在哪一步<small>第 2 页</small></h2>
+    <div class="q">和上个月比，每一步涨了多少？</div>
+    <div class="bars" id="funnel"></div>
+    <div class="gap"><div>曝光涨了 60%，进店铺页的人只多了 12%：内容和人群没对上。</div><div>团购多卖了 38 单，实际核销只多了 3 单：很多是冲动下单，或者本来就会来的老客拿来打折。</div></div>
+    <table>
+      <tr><th>渠道</th><th>花费</th><th>曝光</th><th>访问</th><th>团购售出</th><th>核销</th></tr>
+      <tr><td>推广通</td><td class="mono">¥6,000</td><td class="mono">82,400</td><td class="mono">6,120</td><td class="mono">96</td><td class="mono low">41</td></tr>
+      <tr><td>抖音本地推</td><td class="mono">¥3,000</td><td class="mono">61,300</td><td class="mono">2,480</td><td class="mono">58</td><td class="mono low">19</td></tr>
+      <tr><td>小红书聚光</td><td class="mono">¥2,000</td><td class="mono">35,700</td><td class="mono">1,930</td><td class="mono">—</td><td class="mono">—</td></tr>
+      <tr><td>DOU+</td><td class="mono">¥1,000</td><td class="mono">48,200</td><td class="mono">860</td><td class="mono">—</td><td class="mono">—</td></tr>
+    </table>
+    <span class="ev">各平台数字按平台自己的口径分别统计，不能直接相加当成新增顾客</span>
+  </section>
+
+  <section class="pg">
+    <h2>③ 广告费有没有带来增量<small>第 3 页</small></h2>
+    <div class="q">平台说的成交，和收银台上真的多出来的钱，是两回事</div>
+    <div class="two">
+      <div>
+        <svg viewBox="0 0 420 220" width="100%" id="chart" aria-label="投放店与参照店营业额周指数"></svg>
+        <div class="sub" style="font-size:12px">营业额周指数（第 1 周 = 100）：<span style="color:var(--amber)">━ 投放店</span>　<span style="color:var(--cyan)">━ 没投放的参照店</span></div>
+      </div>
+      <div class="cmp">
+        <div class="kpi"><small>平台说带来的成交</small><b class="mono strike">¥36,000</b></div>
+        <div class="kpi"><small>平台口径回报</small><b class="mono strike">3.0 倍</b></div>
+        <div class="kpi"><small>估算真正多出来的营业额</small><b class="mono bad">≈ ¥0</b></div>
+        <div class="kpi"><small>要多赚多少才回本（毛利 55%）</small><b class="mono">¥21,800</b></div>
+      </div>
+    </div>
+    <span class="ev">证据等级：初步观察。要确认，建议做一次单渠道停投 / 复投实验</span>
+  </section>
+
+  <section class="pg">
+    <h2>④ 下一步怎么做<small>第 4 页</small></h2>
+    <div class="q">先改承接、再做实验，确认有效再加钱</div>
+    <table class="act">
+      <tr><th></th><th>行动</th><th>看什么数</th><th>多久</th></tr>
+      <tr><td>P0</td><td>总预算先不加，DOU+ 先停</td><td>营业额 vs 参照店</td><td>14 天</td></tr>
+      <tr><td>P0</td><td>核对团购售出、退款、核销的时间差</td><td>到期核销率</td><td>按券有效期</td></tr>
+      <tr><td>P1</td><td>换掉访问率低的推广素材和卖点</td><td>曝光 → 访问</td><td>7–14 天</td></tr>
+      <tr><td>P1</td><td>改店铺页头图、菜单和团购组合</td><td>访问 → 下单</td><td>14 天</td></tr>
+      <tr><td>P1</td><td>推广通减半 14 天，做一次停投对照</td><td>增量营业额和利润</td><td>14–28 天</td></tr>
+    </table>
+  </section>
+  <div class="foot">本报告全部为演示数据，不代表任何真实门店 · 粤迹 AI</div>
+</div>
+<script>
+(() => {
+  const F = [['营销花费', 20], ['曝光', 60], ['店铺访问', 12], ['团购售出', 8], ['实际核销', 1], ['营业额', 5.5]];
+  const mx = 60; document.getElementById('funnel').innerHTML = F.map(([n, v]) => `<div class="bar"><span>${n}</span><div class="tr"><div class="fill${v < 10 ? ' low' : ''}" data-w="${Math.max(3, v / mx * 100)}"></div></div><b>+${v}%</b></div>`).join('');
+  // 周指数折线：投放店 / 参照店几乎重合
+  const A = [100, 102, 104, 105.5], B = [100, 101.8, 104.2, 105.6], x = i => 50 + i * 115, y = v => 190 - (v - 98) * 20;
+  const path = s => s.map((v, i) => `${i ? 'L' : 'M'}${x(i)},${y(v)}`).join(' ');
+  let g = ''; for (let v = 100; v <= 106; v += 2) g += `<line x1="40" x2="410" y1="${y(v)}" y2="${y(v)}" stroke="#1e2c45"/><text x="8" y="${y(v) + 4}">${v}</text>`;
+  g += [1, 2, 3, 4].map((w, i) => `<text x="${x(i) - 14}" y="212">第${w}周</text>`).join('');
+  g += `<path d="${path(B)}" fill="none" stroke="#4cc9f0" stroke-width="3" stroke-dasharray="6 5"/><path class="ln" d="${path(A)}" fill="none" stroke="#ffb547" stroke-width="3"/>` + A.map((v, i) => `<circle cx="${x(i)}" cy="${y(v)}" r="4" fill="#ffb547"/>`).join('');
+  document.getElementById('chart').innerHTML = g;
+  // 往下滚到哪一页，哪一页淡入、条形图长出来（录屏时好看）
+  const io = new IntersectionObserver(es => es.forEach(e => { if (!e.isIntersecting) return; e.target.classList.add('in'); e.target.querySelectorAll('.fill').forEach(f => setTimeout(() => f.style.width = f.dataset.w + '%', 200)); io.unobserve(e.target); }), { threshold: .25 });
+  document.querySelectorAll('.pg').forEach(p => io.observe(p));
+})();
+</script>
