@@ -628,7 +628,7 @@ ${shopLines}
     return out;
   }
   const checkOf = (n, B, b) => b.kind === 'manual' ? checkManual(n, B) : check(n, B, b);
-  const cardUrl = (bid, no) => `${base}c/${sign(`C|${bid}~${no}|${Date.now() + 60 * DAY}`)}`;
+  const cardUrl = (bid, no, at) => `${base}c/${sign(`C|${bid}~${no}${at ? '~' + at : ''}|${Date.now() + 60 * DAY}`)}`; // at = 这次派发的时间：撤回后旧卡片链接作废，重新派发是新链接（林总 12-01）
   function saveUp(bid, imgs) { const dir = path.join(UPD, bid); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { } fs.mkdirSync(dir, { recursive: true }); return imgs.slice(0, 18).map((d, i) => { fs.writeFileSync(path.join(dir, (i + 1) + '.jpg'), jpg(d)); return (i + 1) + '.jpg'; }); }
   function submit(j, me) {
     const title = String(j.title || '').trim().slice(0, 40), bodyT = String(j.body || '').trim().slice(0, 3000); const tags = String(j.tags || '').split(/[\s,，]+/).filter(Boolean).map(t => '#' + t.replace(/^#/, '')).slice(0, 10);
@@ -665,9 +665,9 @@ ${shopLines}
     (pages || []).slice(0, 18).forEach((d, i) => fs.writeFileSync(path.join(dir, (i + 1) + '.jpg'), jpg(d))); n.cardPages = Math.min(18, (pages || []).length); n.cardAt = Date.now(); wj(path.join(BD, bid + '.json'), b); return n; }
   const KINDS = ['外部达人', '自己的号', '员工代发'];
   function assign(bid, j, who) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +j.no); if (!n) throw new Error('没有这一篇');
-    if (j.clear) { delete n.assign; wj(path.join(BD, bid + '.json'), b); return { ok: true }; }
+    if (j.clear) { if (n.pub) throw new Error('这篇已经发布了，要撤回先点「撤回回填」'); if (n.assign) { n.notes = n.notes || []; n.notes.push({ t: `↩️ 撤回派发（原来派给 ${n.assign.acct}${n.assign.who ? '·' + n.assign.who : ''}，${n.assign.date}），旧卡片链接已作废`, who, at: Date.now() }); } delete n.assign; wj(path.join(BD, bid + '.json'), b); log(`[攻略平台] ${who} 撤回派发 ${bid} 第 ${n.no} 篇`); return { ok: true }; }
     const acct = String(j.acct || '').trim().slice(0, 30); if (!acct) throw new Error('写上发布账号'); const date = /^\d{4}-\d{2}-\d{2}$/.test(j.date) ? j.date : bjDay();
-    n.assign = { acct, kind: KINDS.includes(j.kind) ? j.kind : '员工代发', who: String(j.who || '').trim().slice(0, 20), fee: Math.max(0, +j.fee || 0), date, by: who, at: Date.now() }; wj(path.join(BD, bid + '.json'), b); return { ok: true, url: cardUrl(bid, n.no) }; }
+    n.assign = { acct, kind: KINDS.includes(j.kind) ? j.kind : '员工代发', who: String(j.who || '').trim().slice(0, 20), fee: Math.max(0, +j.fee || 0), date, by: who, at: Date.now() }; wj(path.join(BD, bid + '.json'), b); return { ok: true, url: cardUrl(bid, n.no, n.assign.at) }; }
   function pub(bid, no, url, who) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +no); if (!n) throw new Error('没有这一篇');
     const m = String(url || '').match(/https?:\/\/[^\s，。]*(xiaohongshu\.com|xhslink\.com)[^\s，。]*/); if (!m) throw new Error('贴小红书笔记链接（App 里点分享→复制链接）');
     n.pub = { url: m[0], at: Date.now(), who }; wj(path.join(BD, bid + '.json'), b); log(`[攻略平台] 第 ${n.no} 篇已发布（${(n.assign || {}).acct || ''}）`); return n.pub; }
@@ -688,7 +688,7 @@ ${shopLines}
   function setTarget(month, key, v) { if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('月份不对'); key = String(key || ''); const ok = /^c:/.test(key) ? briefs().some(b => (b.city || '其他') === key.slice(2)) : /^b:/.test(key) ? briefs().some(b => b.id === key.slice(2)) : false; if (!ok) throw new Error('没有这个城市或门店');
     const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function pubs() { const today = bjDay(); const L = []; for (const b of batches()) for (const n of b.notes) { if (!n.assign) continue; const late = !n.pub && n.assign.date < today ? Math.round((Date.parse(today) - Date.parse(n.assign.date)) / DAY) : 0;
-    L.push({ bid: b.id, no: n.no, title: n.title, briefName: b.briefName, src: b.kind === 'manual' ? '写手·' + b.by : 'AI', ...n.assign, pub: n.pub || null, late, due: !n.pub && n.assign.date === today, url: cardUrl(b.id, n.no) }); }
+    L.push({ bid: b.id, no: n.no, title: n.title, briefName: b.briefName, src: b.kind === 'manual' ? '写手·' + b.by : 'AI', ...n.assign, pub: n.pub || null, late, due: !n.pub && n.assign.date === today, url: cardUrl(b.id, n.no, n.assign.at) }); }
     return L.sort((a, c) => (a.pub ? 1 : 0) - (c.pub ? 1 : 0) || a.date.localeCompare(c.date)); }
   // 自动提醒：每天上午 10 点后，把「排到昨天及以前还没发」的和「今天要发」的私信给老板
   setInterval(() => { try { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); const today = bjDay(); if (h < 10 || META.remindDay === today) return; META.remindDay = today; saveMeta();
@@ -993,7 +993,8 @@ ${SAMPLE}
     // 派发卡片（不用登录，只能看这一篇：存图、复制文案、发完贴链接）
     m = p.match(/^\/c\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)(\/.*)?$/);
     if (m) {
-      const w = verify(m[1], 'C'); const [cbid, cno] = String(w || '').split('~'); const cb = w && getBatch(cbid); const cn = cb && cb.notes.find(x => x.no === +cno);
+      const w = verify(m[1], 'C'); const [cbid, cno, cat] = String(w || '').split('~'); const cb = w && getBatch(cbid); const cn0 = cb && cb.notes.find(x => x.no === +cno); const cn = cn0 && cn0.assign && (!cat || String(cn0.assign.at) === cat) ? cn0 : null; // 撤回派发或改派给别人后，旧链接打不开
+      if (cn0 && !cn) return send(res, 403, shell('已撤回', '<form><h1>这篇稿已经撤回</h1><p>发稿的同事撤回或改派了这篇，不用再发。有疑问找发稿的同事。</p></form>'), 'text/html; charset=utf-8');
       if (!cn) return send(res, 403, shell('链接失效', '<form><h1>卡片链接已失效</h1><p>找发稿的同事重新发一个。</p></form>'), 'text/html; charset=utf-8');
       const sub = m[2] || '/';
       if (sub === '/') { const h = page(); return h ? send(res, 200, h, 'text/html; charset=utf-8') : send(res, 503, '页面更新中'); }
