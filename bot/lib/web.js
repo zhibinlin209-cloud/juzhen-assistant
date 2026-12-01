@@ -250,13 +250,14 @@ function createWeb({ dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bos
         return sendc(res, 404, '{}');
       }
       // 公开页：抖音开放平台「应用官网」介绍页 + 网页授权回调（用户扫码授权后跳回这里）
-      if (p === '/about') return send(res, 200, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>禧聚内容数据助手</title><style>body{font:16px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:720px;margin:0 auto;padding:32px 20px;color:#1f2329;background:#fff}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}.sub{color:#646a73;margin:0 0 20px}ul{padding-left:20px}footer{margin-top:40px;padding-top:16px;border-top:1px solid #eee;color:#8f959e;font-size:13px}a{color:#3370ff}</style></head><body>
-<h1>禧聚内容数据助手</h1><p class="sub">YES也是大排档 · 粤迹·岭南家宴 内部内容运营工具</p>
-<p>禧聚内容数据助手是禧聚餐饮旗下门店（YES也是大排档、粤迹·岭南家宴）的内部运营工具，帮助运营同事统一查看品牌官方抖音账号与门店矩阵账号的作品数据，复盘哪些内容更受顾客欢迎，改进门店的内容创作。</p>
+      if (p === '/about') return send(res, 200, `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>粤迹账号数据助手</title><style>body{font:16px/1.75 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;max-width:720px;margin:0 auto;padding:32px 20px;color:#1f2329;background:#fff}h1{font-size:26px;margin:0 0 4px}h2{font-size:18px;margin:28px 0 6px}.sub{color:#646a73;margin:0 0 20px}ul{padding-left:20px}footer{margin-top:40px;padding-top:16px;border-top:1px solid #eee;color:#8f959e;font-size:13px}a{color:#3370ff}</style></head><body>
+<h1>粤迹账号数据助手</h1><p class="sub">广州粤迹引力传媒有限公司 · 服务 YES也是大排档、粤迹·岭南家宴 的内部内容运营工具</p>
+<p>粤迹账号数据助手（原名禧聚内容数据助手）由广州粤迹引力传媒有限公司开发运营，是禧聚餐饮旗下门店（YES也是大排档、粤迹·岭南家宴）的内部运营工具，帮助运营同事统一查看品牌官方抖音账号与门店矩阵账号的作品数据，复盘哪些内容更受顾客欢迎，改进门店的内容创作。</p>
 <h2>主要功能</h2><ul><li>账号授权后，按日汇总已发布作品的播放、点赞、评论、分享等数据</li><li>把作品数据写入团队的飞书多维表格，生成每周内容复盘</li><li>按门店、内容类型对比表现，给出选题和拍摄建议</li></ul>
 <h2>使用对象</h2><p>仅供禧聚餐饮内部运营人员使用；只读取主动授权账号自己发布的作品数据，不读取粉丝个人信息，不发布、不修改任何内容。</p>
+<h2>访问说明</h2><p>本页是公开的产品介绍页，无需登录即可访问。工具后台只开放给公司内部运营人员，不对外注册。</p>
 <h2>授权与数据</h2><p>账号所有者在抖音授权页确认后才会读取数据，可随时在抖音「设置 → 账号与安全 → 授权管理」中取消授权。数据仅用于内部内容复盘，不对外提供。</p>
-<footer>© 禧聚餐饮 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">粤ICP备2026162066号-1</a></footer></body></html>`, 'text/html; charset=utf-8');
+<footer>© 广州粤迹引力传媒有限公司 · <a href="https://beian.miit.gov.cn/" target="_blank" rel="noopener">粤ICP备2026162066号-1</a></footer></body></html>`, 'text/html; charset=utf-8');
       if (p === '/dy/callback') { // 抖音网页授权回调：先记下授权码，后续换取令牌
         const code = String(u.searchParams.get('code') || ''), state = String(u.searchParams.get('state') || ''), scopes = String(u.searchParams.get('scopes') || '');
         if (code && typeof onDyAuth === 'function') { try { await onDyAuth({ code, state, scopes }); } catch (e) { log('[抖音授权] 处理出错：' + e.message); } }
