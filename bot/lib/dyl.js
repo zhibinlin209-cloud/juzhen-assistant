@@ -24,19 +24,42 @@ function createDyl({ dataDir, log }) {
   const SF = path.join(DIR, 'state.json'); let st = {}; try { st = JSON.parse(fs.readFileSync(SF, 'utf8')); } catch (e) { }
   const save = () => { try { fs.writeFileSync(SF, JSON.stringify(st)); } catch (e) { } };
   const file = d => path.join(DIR, d + '.json'); const has = d => fs.existsSync(file(d));
+  const PDIR = path.join(DIR, 'prod'); try { fs.mkdirSync(PDIR, { recursive: true }); } catch (e) { }
+  const pfile = d => path.join(PDIR, d + '.json'); const phas = d => fs.existsSync(pfile(d));
+  // 要拉什么：门店日报（poi）、团购商品日报（prod，按门店×商品，团购 Agent 用）。返回第一件还缺的；插件做完一件再问下一件
   function need(force) {
     const now = Date.now(), bj = new Date(now + 8 * 3600e3), today = ymd(now), y = addDays(today, -1);
     if (!force && bj.getUTCHours() < 9) return { ok: true, need: false, why: '北京时间 9 点以后再拉' };
-    if (has(y) && !force) return { ok: true, need: false, why: '昨天的已经有了' };
-    if (st.tryDay !== today) { st.tryDay = today; st.tries = 0; }
-    if (!force && st.tries >= 3) return { ok: true, need: false, why: '今天已经试了 3 次' };
-    if (!force && st.failAt && now - st.failAt < 60 * 60e3) return { ok: true, need: false, why: '上次没拿到，1 小时后再试' };
-    const first = !fs.readdirSync(DIR).some(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f));
-    return { ok: true, need: true, from: addDays(y, first ? -59 : -2), to: y, acct: st.acct || '7481248322653521956' };
+    if (st.tryDay !== today) { st.tryDay = today; st.tries = 0; st.failAt = 0; }
+    if (!force && st.tries >= 6) return { ok: true, need: false, why: '今天已经试了 6 次' };
+    if (!force && st.failAt && now - st.failAt < 40 * 60e3) return { ok: true, need: false, why: '上次没拿到，40 分钟后再试' };
+    const acct = st.acct || '7481248322653521956';
+    if (!has(y) || force) { const first = !fs.readdirSync(DIR).some(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)); return { ok: true, need: true, kind: 'poi', from: addDays(y, first ? -59 : -2), to: y, acct }; }
+    if (!phas(y)) { const first = !fs.readdirSync(PDIR).some(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)); return { ok: true, need: true, kind: 'prod', from: addDays(y, first ? -29 : -2), to: y, acct }; }
+    return { ok: true, need: false, why: '昨天的门店和团购商品都有了' };
   }
+  // 抖音团购商品报表：按 天 × 门店 × 商品
+  function ingestProd(j) {
+    const head = (j.head || []).map(h => String(h).trim()); const ix = re => head.findIndex(h => re.test(h));
+    const I = { day: ix(/日期|^天$/), store: ix(/^门店$|门店名称/), prod: ix(/^商品$|商品名称/), pid: ix(/商品ID/), payAmt: ix(/成交金额/), payCnt: ix(/成交券数/), payUser: ix(/成交人数/), verAmt: ix(/核销金额/), verCnt: ix(/核销券数/), verUser: ix(/核销人数/), refAmt: ix(/退款金额/), refCnt: ix(/退款券数/) };
+    if (I.day < 0 || I.store < 0 || I.prod < 0) return { ok: false, error: '团购商品报表表头不认识：' + head.slice(0, 6).join('/') };
+    const by = {}; let skip = 0;
+    for (const r of j.rows || []) {
+      const d = String(r[I.day] || '').slice(0, 10).replace(/\//g, '-'); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
+      const k = storeOf(r[I.store]); if (!k) { skip++; continue; }
+      const o = { name: String(r[I.prod] || '') }; if (I.pid >= 0) o.id = String(r[I.pid] || ''); for (const f of ['payAmt', 'payCnt', 'payUser', 'verAmt', 'verCnt', 'verUser', 'refAmt', 'refCnt']) if (I[f] >= 0) o[f] = NUM(r[I[f]]) || 0;
+      ((by[d] = by[d] || {})[k] = by[d][k] || []).push(o);
+    }
+    const days = Object.keys(by).sort(); for (const d of days) { try { fs.writeFileSync(pfile(d), JSON.stringify({ day: d, at: Date.now(), stores: by[d] })); } catch (e) { } }
+    const y = addDays(ymd(Date.now()), -1); if (!by[y]) { st.failAt = Date.now(); st.err = `团购商品报表里还没有 ${y}`; save(); return { ok: true, text: `团购商品存了 ${days.length} 天，昨天的还没出` }; }
+    st.failAt = 0; st.err = ''; save(); log(`[抖音来客] 团购商品入库 ${days[0]}~${days[days.length - 1]} 共 ${days.length} 天${skip ? `（闭店/不认识 ${skip} 行没存）` : ''}`);
+    return { ok: true, text: `团购商品 ${days.length} 天` };
+  }
+  const prodDay = d => { try { return JSON.parse(fs.readFileSync(pfile(d), 'utf8')); } catch (e) { return null; } };
   function ingest(j) {
     const today = ymd(Date.now()); if (st.tryDay !== today) { st.tryDay = today; st.tries = 0; } st.tries = (st.tries || 0) + 1;
-    if (j.err) { st.failAt = Date.now(); st.err = String(j.err).slice(0, 200); save(); log('[抖音来客] 插件没拉到：' + st.err); return { ok: false, login: /登录/.test(st.err) }; }
+    if (!j.err && j.kind === 'prod') { const r = ingestProd(j); save(); return r; }
+    if (j.err) { st.failAt = /25 分钟还没生成好/.test(String(j.err)) ? 0 : Date.now(); st.err = String(j.err).slice(0, 200); save(); log('[抖音来客] 插件没拉到：' + st.err); return { ok: false, login: /登录/.test(st.err) }; }
     const head = (j.head || []).map(h => COLS[String(h).trim()] || null); if (!head.includes('day') || !head.includes('name')) { st.failAt = Date.now(); st.err = '报表表头不认识'; save(); return { ok: false, error: st.err }; }
     const by = {}; let skip = 0;
     for (const r of j.rows || []) {
@@ -61,6 +84,6 @@ function createDyl({ dataDir, log }) {
     return { from, to, n, stores: S };
   }
   const status = () => ({ okAt: st.okAt || 0, err: st.err || '', last: (fs.readdirSync(DIR).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().pop() || '').slice(0, 10) });
-  return { need, ingest, day, range, status, storeOf, addDays, ymd };
+  return { need, ingest, day, prodDay, range, status, storeOf, addDays, ymd };
 }
 module.exports = { createDyl, storeOf };

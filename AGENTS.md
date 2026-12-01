@@ -303,3 +303,10 @@
 - 服务器 `bot/lib/dyl.js`：need = 北京时间 9 点后、昨天还没有才拉；第一次补 60 天（一个任务），之后每次拉最近 3 天；没拿到隔 1 小时、一天最多 3 次。ingest 按中文列名认列，按店名规则对到我们的门店名（已闭店的 33小镇/创意产业园/陈家祠/百信 不存），存 `data/dyl/日期.json`。掉线时私聊林总一次（index.js onGj，r.dyl）。
 - 显示：AI 驾驶舱「经营 Agent」详情里加「抖音团购」块（/api/state 的 dyl：昨天 + 近 7 天 vs 前 7 天，各店成交/核销/退款/门店页访问）；运营驾驶舱多店对比表最后加一列「抖音核销」（opsreport.rangeData 的 r.dyl，带环比）。
 - 测试 /tmp/dyltest/t.js；12-01 在林总 Chrome 里用真实账号跑通过一次（11-28～11-30，36 行，12 个门店号，含已闭店的 4 家）。
+
+### 2026-12-01 晚 团购 Agent（林总：美团、点评、抖音团购单独一个 Agent）
+- AI 驾驶舱第 5 个 Agent「团购 Agent」（紫色，顶栏「团购」）：卡片 = 昨天三平台团购成交合计 + 美团/点评/抖音昨天 + 近 7 天环比 + 门店；详情 = 三个平台（昨天/近 7 天：卖出张数、金额、核销、退款）、每家店（美团/点评/抖音近 7 天张数和金额、比前 7 天）、每个套餐（价格、卖出、比前 7 天、核销、退款）、美团/点评在售价格表。/api/state 的 `tuan`（tuan.summary()）。
+- 美团/点评：`extension/mtdealrun.js`（插件 2.30.0，autoTuan 每 10 分钟问 `/lib/tuan/need`）在 ecom.meituan.com/emis/product-analysis/product-list 页面里调 `/emis/gw/TProductAnalysisService/getProductList`（页面自己的 mtgsig 签名；body：startTime/endTime 毫秒、poiIds 单店 id 或 "-1"、platform 0=美团 1=点评 2=全部、tOptionType 'DAY'、showProductModeType 1=剔除下架超 3 个月、page、order；**不要带 channelType**，带了报枚举错）。门店列表用经营宝 getTPagePoiCompareDataV3。按 店 × 平台 × 天 查，每次歇 1–1.6 秒；need：8 点后，昨天没有就拉，每次再补最多 6 天直到 30 天，一天最多 4 次。存 `data/tuan/mt/日期.json`（stores[我们的店名].mt/dp = 套餐列表），价格表存 state.catalog。注意：粤迹蛇口不在这个美团账号的门店列表里（另一个品牌/账号），白云嘉禾金铂店对不上门店名不存。
+- 抖音：dylrun.js 加 kind=prod（生意经报表集市 交易 · 按日 × 门店 × 商品，interface 2605d7e4，指标 核销/意向成交/意向退款），dyl.need 先门店日报再团购商品（第一次补 30 天，之后 3 天）；存 `data/dyl/prod/日期.json`；抖音套餐价格 = 成交金额 ÷ 成交券数（平均成交价）。任务名固定 `驾驶舱{门店|团购商品}日报-起-止`，上次没等到的任务下次接着等，不重复建；等待上限 25 分钟。
+- 老板手动推一次：POST `/cockpit/api/tuan/push`（驾驶舱老板登录 + 请求头 x-rm-push: 1，body {src:'mt'|'dy', data}），12-01 Claude 在林总 Chrome 里拉好后用这个推进来。
+- 测试 /tmp/dyltest/t2.js、/tmp/gltest/t10.js（驾驶舱截图 ck.png / ck2.png）。

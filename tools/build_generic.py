@@ -7,7 +7,7 @@
 import json, os, re, shutil, sys
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'extension')
 OUT = sys.argv[1]
-DROP = {'ingest-key.js', 'ownlib.js', 'gjrun.js', 'jybrun.js', 'dylrun.js', 'reviews.js', 'dianping.js', 'feishu.js', 'postsync.js', 'xhsshot.js',
+DROP = {'ingest-key.js', 'ownlib.js', 'gjrun.js', 'jybrun.js', 'dylrun.js', 'mtdealrun.js', 'reviews.js', 'dianping.js', 'feishu.js', 'postsync.js', 'xhsshot.js',
         'update.ps1', '安装自动更新.bat', '使用说明.txt', 'comments.js'}
 if os.path.exists(OUT): shutil.rmtree(OUT)
 os.makedirs(OUT)

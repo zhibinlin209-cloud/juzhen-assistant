@@ -393,13 +393,37 @@
       const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
       if (!/^https:\/\/www\.life-data\.cn\//.test(tb.url || '') || /login/i.test(tb.url || '')) { const er = '没登录抖音来客（页面跳到了登录页）：请在这个浏览器打开 life.douyin.com 登录'; gjlog('✗ ' + er); try { await srv('/lib/dyl/ingest', { err: er }); } catch (e) { } return; }
       await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['dylrun.js'] });
-      const [r] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to, need.acct], func: async (f, t, a) => { try { return await window.__rmDylRun(f, t, a); } catch (e) { return { error: String(e && e.message || e) }; } } });
-      const d = (r && r.result) || { error: '页面没响应' };
-      if (d.error) { gjlog('✗ 抖音来客：' + d.error); try { await srv('/lib/dyl/ingest', { err: d.error }); } catch (e) { } return; }
-      const j = await srv('/lib/dyl/ingest', d); gjlog(j.ok ? `✓ 抖音来客已交给机器人：${j.text}` : '✗ 抖音来客：' + (j.error || '没存进去'));
+      for (let k = 0; k < 3 && need && need.need; k++) { // 门店日报、团购商品日报，一次窗口里做完
+        if (k) gjlog(`抖音来客：接着拉${need.kind === 'prod' ? '团购商品' : '门店'} ${need.from}～${need.to}…`);
+        const [r] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to, need.acct, need.kind || 'poi'], func: async (f, t, a, kd) => { try { return await window.__rmDylRun(f, t, a, kd); } catch (e) { return { error: String(e && e.message || e) }; } } });
+        const d = (r && r.result) || { error: '页面没响应' };
+        if (d.error) { gjlog('✗ 抖音来客：' + d.error); try { await srv('/lib/dyl/ingest', { err: d.error, kind: need.kind }); } catch (e) { } return; }
+        const j = await srv('/lib/dyl/ingest', d); gjlog(j.ok ? `✓ 抖音来客已交给机器人：${j.text}` : '✗ 抖音来客：' + (j.error || '没存进去'));
+        try { need = await srv('/lib/dyl/need'); } catch (e) { need = null; }
+      }
     } catch (e) { gjlog('✗ 抖音来客：' + e.message); }
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } DY.busy = false; forceRender(); }
   }
+  // ---------- 团购 Agent：美团 / 大众点评团购商品日报（经营参谋 → 商品列表，按门店 × 平台 × 天；林总 12-01） ----------
+  const TU = { busy: false };
+  async function autoTuan(force) {
+    if (TU.busy || DY.busy || JY.busy || GJ.busy || TG.busy) return; let need; try { need = await srv('/lib/tuan/need' + (force ? '?force=1' : '')); } catch (e) { if (force) gjlog('✗ 团购：' + e.message); return; }
+    if (!need.need) { if (force) gjlog('团购：' + (need.why || '已经拿过了')); return; }
+    TU.busy = true; forceRender(); let w = null;
+    try {
+      gjlog(`打开美团经营宝·商品列表，拉 ${need.days.length} 天的美团/点评团购（${need.days[0]} 起，慢慢查，约 ${Math.ceil(need.days.length * 0.4)} 分钟）…`);
+      w = await chrome.windows.create({ url: 'https://ecom.meituan.com/emis/product-analysis/product-list', focused: false, width: 1200, height: 860, type: 'normal' });
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!/^https:\/\/ecom\.meituan\.com\//.test(tb.url || '') || /login|epassport/i.test(tb.url || '')) { const er = '没登录美团经营宝（页面跳到了登录页）'; gjlog('✗ ' + er); try { await srv('/lib/tuan/ingest', { err: er }); } catch (e) { } return; }
+      await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['mtdealrun.js'] });
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.days], func: async (ds) => { try { return await window.__rmMtDealRun(ds); } catch (e) { return { error: String(e && e.message || e) }; } } });
+      const d = (r && r.result) || { error: '页面没响应' };
+      if (d.error) { gjlog('✗ 团购：' + d.error); try { await srv('/lib/tuan/ingest', { err: d.error }); } catch (e) { } return; }
+      const j = await srv('/lib/tuan/ingest', d); gjlog(j.ok ? `✓ 团购已交给机器人：${j.text}` : '✗ 团购：' + (j.error || '没存进去'));
+    } catch (e) { gjlog('✗ 团购：' + e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TU.busy = false; forceRender(); }
+  }
+  setTimeout(() => autoTuan(), 2 * 60e3); setInterval(() => autoTuan(), 10 * 60e3); // 服务器按北京时间 8 点起放行
   setTimeout(() => autoDyl(), 6 * 60e3); setInterval(() => autoDyl(), 10 * 60e3); // 服务器按北京时间 9 点起放行，一天最多建 3 个任务
 
   // ---------- 同类爆款调研：在小红书搜同类关键词，读回近期高赞笔记 ----------
