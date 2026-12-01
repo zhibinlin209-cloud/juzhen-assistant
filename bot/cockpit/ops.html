@@ -174,6 +174,7 @@ table.cmp tfoot td { font-weight: 600; border-top: 1px solid var(--faint) }
   const ymd = t => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);
   const add = (d, n) => ymd(Date.parse(d + 'T00:00:00+08:00') + n * 864e5);
   const yday = add(ymd(Date.now()), -1);
+  const DEMO = /[?&]demo=1/.test(location.search), DEMO_K = 0.55 + Math.random() * 0.2; // 演示模式系数每次打开随机
   let D = null, pick = '全部门店', repKey = 'daily', mode = 'day', from = yday, to = yday;
   try { pick = localStorage.getItem('ops-pick') || pick; mode = localStorage.getItem('ops-mode') || 'day'; } catch (e) { }
   const wdOf = d => new Date(d + 'T00:00:00Z').getUTCDay();
@@ -195,11 +196,17 @@ table.cmp tfoot td { font-weight: 600; border-top: 1px solid var(--faint) }
   document.querySelectorAll('#modes button').forEach(b => b.onclick = () => setRange(b.dataset.m, to, mode === 'custom' ? to : undefined));
   $('prev').onclick = () => { if (mode === 'day') setRange('day', add(from, -1)); else if (mode === 'week') setRange('week', add(from, -7)); else if (mode === 'month') setRange('month', add(from, -1)); else { const n = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; setRange('custom', add(from, -n), add(from, -1)); } };
   $('next').onclick = () => { if (to >= yday) return; if (mode === 'day') setRange('day', add(from, 1)); else if (mode === 'week') setRange('week', add(from, 7)); else if (mode === 'month') setRange('month', add(mEnd(from), 1)); else { const n = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; setRange('custom', add(to, 1), add(to, n)); } };
+  // 林总 12-01：拍视频用的演示模式（网址加 ?demo=1）。真实数据读回来后，金额、单数这类 ≥100 的数字统一乘一个随机系数（文字里的数字也一样），
+  // 涨跌百分比、日期、时间不动，页面样子和真的一样但看不出真实营业额。不带 ?demo=1 时完全不受影响。
+  function demoMask(o) { const k = DEMO_K, sc = n => Math.abs(n) >= 100 && Math.abs(n) < 1e9 ? Math.round(n * k) : n;
+    const st = t => String(t).replace(/(^|[^\d.\-\/:])(\d{1,3}(?:,\d{3})+|\d{3,})(?![\d.]*%)(?![\d\-\/:])/g, (m, p, a) => { const n = Number(a.replace(/,/g, '')); if (n >= 1900 && n <= 2100 && !/,/.test(a)) return m; const v = Math.round(n * k); return p + (/,/.test(a) ? v.toLocaleString('en-US') : String(v)); });
+    const w = (x, key) => typeof x === 'number' ? (/(^|_)(at|ts|time|date|day|hour|h|seats?|year)$/i.test(key || '') ? x : sc(x)) : typeof x === 'string' ? (/date|day|from|to|time|at$/i.test(key || '') ? x : st(x)) : Array.isArray(x) ? x.map(v => w(v, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([kk, v]) => [kk, w(v, kk)])) : x;
+    return w(o); }
   async function load() {
     try {
       const nd = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; const r = await fetch(`/cockpit/api/ops?from=${from}&to=${to}&mode=${mode}&days=${Math.max(37, nd + 7)}`, { credentials: 'same-origin' });
       if (r.status === 401) { location.href = '/cockpit/login?next=ops'; return; }
-      D = await r.json(); if (!D.ok) throw new Error(D.error || '读取失败'); render();
+      D = await r.json(); if (!D.ok) throw new Error(D.error || '读取失败'); if (DEMO) D = demoMask(D); render();
     } catch (e) { $('sayP').textContent = '⚠️ ' + e.message; }
   }
   const spark = (vals, w, h, color, mark) => { const v = vals.filter(x => x != null); if (v.length < 2) return `<svg viewBox="0 0 ${w} ${h}"></svg>`; const mx = Math.max(...v), mn = Math.min(...v) * 0.9; const X = i => i * w / (vals.length - 1), Y = x => h - 2 - (h - 4) * (x - mn) / Math.max(1, mx - mn); let d = ''; vals.forEach((x, i) => { if (x == null) return; d += (d ? 'L' : 'M') + X(i).toFixed(1) + ' ' + Y(x).toFixed(1); }); const li = vals.length - 1; return `<svg viewBox="0 0 ${w} ${h}" preserveAspectRatio="none"><path d="${d} L${w} ${h} L0 ${h}Z" fill="${color}14" stroke="none"/><path d="${d}" fill="none" stroke="${color}" stroke-width="1.5" vector-effect="non-scaling-stroke"/>${mark && vals[li] != null ? `<circle cx="${X(li)}" cy="${Y(vals[li])}" r="2.2" fill="${color}"/>` : ''}</svg>`; };

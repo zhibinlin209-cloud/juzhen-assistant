@@ -151,9 +151,9 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
 // 页面数据：正式版从 /cockpit/api/state 读取（机器人提供）；样稿用下面的示例
 const SAMPLE = {
   sample: true, boss: '林智斌', briefTime: '09:00', generatedAt: '2026-11-03T09:00:12+08:00', date: '11/02', weekday: '一',
-  ceo: { patrols: 54, reports: 1, say: '昨天 9 家店营业额合计 61.2 万，比上周同日 +4.1%；华强北 -18%、差评 2 条要看。小红书有 3 条起量但还没投流。' },
+  ceo: { patrols: 54, reports: 1, say: '昨天 8 家店营业额合计 56.0 万，比上周同日 +4.1%；华强北 -18%、差评 2 条要看。小红书有 3 条起量但还没投流。' },
   agents: [
-    { key: 'biz', name: '经营 Agent', hue: 'amber', up: '日报 01:52', down: '补收 每10分钟', kids: [{ name: '宝安HOP天地店', note: '比上周 +8.1%', val: '96,500', tone: 'ok' }, { name: '华强北燕南店', note: '比上周 -22.2%', val: '70,000', tone: 'bad' }, { name: '玖洲道店', note: '比上周 +3.2%', val: '79,100', tone: 'ok' }], status: 'ok', big: '612,380', unit: '元 · 昨天合计', last: '01:52 补收日报', next: '每 10 分钟', sub: [['日报已收', '9 / 11 家'], ['比上周同日', '+4.1%'], ['未收到', '水东街、陈家祠']] },
+    { key: 'biz', name: '经营 Agent', hue: 'amber', up: '日报 01:52', down: '补收 每10分钟', kids: [{ name: '宝安HOP天地店', note: '比上周 +8.1%', val: '96,500', tone: 'ok' }, { name: '华强北燕南店', note: '比上周 -22.2%', val: '70,000', tone: 'bad' }, { name: '玖洲道店', note: '比上周 +3.2%', val: '79,100', tone: 'ok' }], status: 'ok', big: '560,100', unit: '元 · 昨天合计', last: '01:52 补收日报', next: '每 10 分钟', sub: [['日报已收', '8 / 8 家'], ['比上周同日', '+4.1%'], ['未收到', '']] },
     { key: 'content', name: '内容 Agent', hue: 'cyan', up: '登记 今天 6 次', down: '截图/分享 随到随办', kids: [{ name: '小红书', note: '近7天 96 条', val: '14', tone: 'ok' }, { name: '抖音矩阵号', note: '近7天 30 条', val: '6', tone: 'ok' }, { name: '抖音素人号', note: '近7天 22 条', val: '3', tone: 'ok' }], status: 'ok', big: '23', unit: '条 · 昨天发布', last: '11:27 登记抖音', next: '随群消息', sub: [['近 7 天', '148 条'], ['截图更新', '17 条'], ['断更账号', '3 个']] },
     { key: 'ads', name: '投放 Agent', hue: 'green', up: '建议 3 条', down: '按档案标准筛选', kids: [{ name: '欧阳', note: '小红书 · 建议投', val: '3,000', tone: 'ok' }, { name: 'Liu in', note: '小红书 · 互动率 3.6% 低于门槛 5%', val: '24,000', tone: 'warn' }], status: 'wait', big: '3', unit: '条 · 建议投放', last: '09:00 筛选', next: '明天 09:00', sub: [['推广通报表', '等 Debbie 9:00 发'], ['聚光接口', '待申请'], ['本地推接口', '待申请']] },
     { key: 'rep', name: '口碑 Agent', hue: 'rose', up: '差评 2 条', down: '评分随日报更新', kids: [{ name: '华强北燕南店', note: '点评 4.7 · 美团 4.5', val: '差评 2', tone: 'bad' }, { name: '灯湖西街', note: '点评 4.8 · 美团 4.6', val: '差评 1', tone: 'bad' }], status: 'ok', big: '2', unit: '条 · 昨天差评', last: '01:52 读日报', next: '每 10 分钟', sub: [['点评评分下降', '1 家'], ['外卖评分', '日报待加'], ['抖音评分', '日报待加']] }
@@ -166,9 +166,9 @@ const SAMPLE = {
   stores: [
     { store: '深圳宝安HOP天地店', revenue: 96500, wow: .081, bad: 0, dp: 4.3, mt: 4.5 }, { store: '深圳白石洲店', revenue: 88200, wow: .124, bad: 0 }, { store: '珠海玖洲道店', revenue: 79100, wow: .032, bad: 0 },
     { store: '深圳华强北燕南店', revenue: 70000, wow: -.222, bad: 2, dp: 4.6, dpPrev: 4.7, mt: 4.5, dpBad: 2, mtBad: 0 }, { store: '广州江南西店', revenue: 66800, wow: .057, bad: 0 }, { store: '佛山灯湖西街', revenue: 61200, wow: -.041, bad: 1 },
-    { store: '东莞33小镇店', revenue: 58300, wow: .015, bad: 0 }, { store: '佛山创意产业园店', revenue: 52280, wow: .09, bad: 0 }, { store: '蛇口花园城店（粤迹）', revenue: 40000, wow: .2, bad: 0 }
+    { store: '惠州水东街店', revenue: 58300, wow: .015, bad: 0 }, { store: '蛇口花园城店（粤迹）', revenue: 40000, wow: .2, bad: 0 }
   ],
-  missing: ['惠州水东街店', '广州陈家祠店'],
+  missing: [],
   brief: '结论：整体比上周同日涨 4.1%，但华强北掉了 22%，同时有 2 条点评差评，可能和出餐或服务有关，建议今天问一下店长。\n\n📝 内容与投放：小红书·欧阳「去深圳必吃的大排档」3,000 小眼睛、互动 6%，达标且没投流，建议投聚光。\n\n🙋 需要你拍板：是否投上面这条；华强北要不要临时加推广通预算。',
   suggest: [{ plat: '小红书', acc: '欧阳', title: '去深圳必吃的大排档', views: 3000, times: 6, engRate: 6, date: '11/02' }],
   near: [{ plat: '小红书', acc: 'Liu in', title: '11-12月去佛山旅游｜这些地方很适合', views: 24000, times: 9.4, engRate: 3.6, why: '互动率 3.6% 低于门槛 5%' }, { plat: '抖音矩阵号', acc: '还能吃一些香菜', title: '老广爱的镬气小炒', views: 7861, times: 2.6, engRate: .5, why: '互动率 0.5% 低于门槛 3%' }],
@@ -185,13 +185,14 @@ const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('en-US');
 const pct = x => x == null ? '—' : (x > 0 ? '+' : '') + (Math.round(x * 1000) / 10) + '%';
 const money = t => String(t || '').replace(/(^|[^\d.,])(\d{5,})(\.\d+)?(?= ?元)/g, (m, p, a, d) => p + Math.round(Number(a + (d || ''))).toLocaleString('en-US')); // 简报里 AI 写的「315570.57 元」→「315,571 元」，只动后面跟着「元」的长数字
 // 正式网站（不是本地预览）：数据到之前不摆示例数字，免得把假数当真（2026-11-29：原来每次打开先显示 10 秒示例数据）
-const LIVE = location.protocol.startsWith('http') && !/claude|claudeusercontent/.test(location.host);
+const DEMO = /[?&]demo=1/.test(location.search); // 林总 12-01：拍视频用的演示模式（网址加 ?demo=1）：整页用下面的示例数据，不读真实数据、不显示「示例数据」角标
+const LIVE = !DEMO && location.protocol.startsWith('http') && !/claude|claudeusercontent/.test(location.host);
 const EMPTY = { loading: true, sample: false, boss: SAMPLE.boss, briefTime: SAMPLE.briefTime, date: '', weekday: '', ceo: { patrols: 0, reports: 0, say: '正在读取数据…' }, agents: SAMPLE.agents.map(a => ({ key: a.key, name: a.name, hue: a.hue, status: 'ok', big: '—', unit: '', last: '—', next: '—', up: '—', down: a.down, sub: [], kids: [] })), todos: [], stores: [], missing: [], brief: '', suggest: [], near: [], spend: [], rules: SAMPLE.rules, content: {}, hot: [], top7: [] };
 let S = LIVE ? EMPTY : SAMPLE, ERR = '';
 function stat() { const el = $('#stat'); if (!el) return; let t = ''; if (ERR) t = ERR + '，点这里重试'; else if (S.loading) t = '正在读取数据…'; else if (S.stale && S.at) { const m = Math.max(1, Math.round((Date.now() - S.at) / 60e3)); t = `这是 ${m >= 90 ? Math.round(m / 60) + ' 小时' : m + ' 分钟'}前的数据，正在更新…`; } el.textContent = t; el.hidden = !t; }
 
 function render() {
-  $('#sample').hidden = !S.sample; stat();
+  $('#sample').hidden = !S.sample || DEMO; stat();
   const nOpen = S.todoN != null ? S.todoN : S.todos.filter(t => t.status === '待定').length; // 同店同类的提醒已经并成一条
   $('#nTodo').textContent = nOpen; $('#waitBtn').textContent = `等你 ${nOpen} 件`;
   $('#bossName').textContent = S.boss; $('#linkTxt').textContent = `汇报 每天 ${S.briefTime}`;
