@@ -590,6 +590,7 @@ ${shopLines}
     if (st) { n.status = st; if (/ok/.test(st) && !n.okAt) n.okAt = Date.now(); } const pno = pg && +pg.page > 0 && +pg.page < 30 ? Math.floor(+pg.page) : 0; if (note) n.notes.push({ t: (pno ? `【第 ${pno} 页】` : '') + String(note).slice(0, 500), who, at: Date.now() }); wj(f, b);
     const revToday = (n.revs || []).filter(r => Date.now() - r.at < 24 * 3600e3).length; if (/fix/.test(st || '') && note && revToday >= 20) { n.notes.push({ t: '🤖 这篇今天已经让 AI 改了 20 次，先不自动改了，请直接点「改文案」手动改', who: 'AI', at: Date.now() }); wj(f, b); }
     // 排版、字号、留白、图片这类意见，AI 改稿管不了（它只会改字，11-28 有人提「第 2 张图不要留白、字小一点」，它去把文字加长了）→ 自动转进需求箱，每小时那一轮按版式改，改好对所有用这个版式的稿生效
+    if (b.kind === 'manual') { if (/fix/.test(st || '')) { n.notes.push({ t: '↩️ 已退回给写手修改：写手在「写手投稿 → 我交过的稿」里能看到上面的意见，改好点「改了重交」就回到待审。', who: '系统', at: Date.now() }); wj(f, b); } return n; } // 写手稿要改＝退回写手自己改，不让 AI 动写手的稿（12-01 同事问怎么退回给写手）
     const isPic = /fix/.test(st || '') && note && /换.{0,6}(图|照片)|(图|照片).{0,8}(不全|不完整|不好看|模糊|不清|换|裁)/.test(String(note)); // 换图不用找 AI，自己挑
     if (isPic) { n.notes.push({ t: '🤖 想换图不用写给 AI：点这篇下面的「换配图」，从门店图库里自己挑，也可以直接粘贴图片（美食页 2 张、最后一页拼图 1–9 张），保存后马上重新出图。', who: 'AI', at: Date.now() }); wj(f, b); }
     const wantAdd = /增加|添加|补充|多写|再写|写多|加[上几一两三四五六七八九十多点\d]|补[上几一两点]|删掉|去掉/.test(String(note || '')); // 说了要加/删/改内容，就是文字的事，交给 AI 改
