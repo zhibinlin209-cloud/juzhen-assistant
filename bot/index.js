@@ -487,8 +487,10 @@ async function setup() {
       await reply(m.message_id, `✅ 巨量应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：在巨量引擎开放平台 → 开发者后台 → 应用管理 → 这个应用的详情页，复制「授权链接」在浏览器打开，勾选本地推账户点「同意授权」。授权完机器人会私聊你结果。`); return; }
     if (text && /^\s*(巨量授权|巨量状态)\s*$/.test(text) && m.chat_id === dailyChatNow()) {
       const st = oe.status(); await reply(m.message_id, st.length ? st.map(x => `应用 ${x.app_id}：${x.已授权 ? `已授权，账户 ${x.账户.join('、') || '-'}，令牌到期 ${x.令牌到期}，续期截止 ${x.续期截止}` : x.有密钥 ? '密钥已录入，还没授权' : '没有密钥'}`).join('\n') : '还没有录入巨量应用。应用审核通过后，在开发者后台复制 APP_ID 和 Secret，在这个群发「巨量密钥 应用ID 密钥」。'); return; }
-    if (text && /^\s*桌访账号\s+\S+\s+\S+\s+\S+\s*$/.test(text) && m.chat_id === dailyChatNow() && sid === boss) { // 林总录入桌访驾驶舱专用账号（只存服务器）
-      const [, link, user, pass] = text.trim().split(/\s+/);
+    if (text && /^\s*桌访账号\s/.test(text) && m.chat_id === dailyChatNow() && sid === boss) { // 林总录入桌访驾驶舱专用账号（只存服务器）；认得「网址… 用户名… 密码…」这种带字样的写法
+      const tk = text.trim().replace(/^桌访账号\s*/, '').split(/\s+/).map(x => x.replace(/^(网址|链接|地址|用户名|账号|帐号|密码)[:：]?/, '')).filter(Boolean);
+      const link = tk.find(x => /^https?:\/\//.test(x)) || '', rest = tk.filter(x => x !== link); const [user, pass] = rest;
+      if (!link || !user || !pass) { await reply(m.message_id, '⚠️ 没认出来。格式：桌访账号 网址 用户名 密码（三样用空格隔开），发完撤回'); return; }
       try { zf.setApp({ link, username: user, password: pass }); const t = await zf.test(); await reply(m.message_id, `✅ 桌访账号已存好（只存在服务器上），请把这条消息撤回。\n登录成功：${t.name || user}，角色「${t.roleName}」，看得到 ${t.stores} 家店。${t.all ? '' : '\n⚠️ 这个账号不是「运营总监 / 老板」，只能看到部分门店，建议在桌访「员工账号」里改成运营总监 / 老板。'}\n现在开始拉 10 月以来的历史，拉完私聊你；以后每天早上 7:30 后自动拉一次。`);
         zf.tick().then(r => { if (r && boss) dm(boss, r.ok ? `🍽 桌访历史拉完了：${r.from} ~ ${r.to} 共 ${r.n} 条，打开 AI 驾驶舱「桌访」就能看。` : '⚠️ 桌访历史没拉到：' + r.err).catch(() => { }); }).catch(() => { });
       } catch (e) { await reply(m.message_id, '⚠️ 桌访账号没录进去：' + e.message.slice(0, 120) + '\n格式：桌访账号 桌访网址 用户名 密码（网址要整条复制，带 sharecode）'); }
