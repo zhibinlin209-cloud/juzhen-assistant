@@ -176,6 +176,19 @@ function createZf({ dataDir, log }) {
     SUM = { none: false, acct: hasApp(), yDate: y, last, okAt: st.okAt || 0, err: st.err || '', role: st.role || '', y: Y.T, w: W.T, p: P.T, m: M.T, stores, dishes, aspects: top(W.AS, 14).map(([a, n]) => [a, n, asp[a] || '']), cats: top(cats), dims: top(W.DM), ch: { w: top(W.CH), p: top(P.CH), m: top(M.CH) }, rep: top(M.RP, 10), trend, recent, chWeeks: wk, chNames, chStore };
     sumKey = key; return SUM;
   }
+  // 任意时段（驾驶舱右上角选 日/周/月/自定义）：本期 + 紧挨着的上一期（同样天数），林总 12-02
+  function range(from, to) {
+    const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); if (!ok(from) || !ok(to) || from > to) throw new Error('日期不对');
+    const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) throw new Error('最多选 120 天');
+    const pf = addDays(from, -days), pt = addDays(from, -1); const R = rowsBiz(from, to), RP = rowsBiz(pf, pt); const A = agg(R), P = agg(RP);
+    const closed = n => CLOSED.test(n);
+    const stores = Object.entries(A.S).filter(([n]) => !closed(n)).map(([n, x]) => ({ store: n, n: x.n, nw: x.nw, bad: x.bad, mid: x.mid, ch: x.ch, pnw: (P.S[n] || {}).nw || 0, pch: (P.S[n] || {}).ch || {} })).sort((a, b) => b.nw - a.nw);
+    const daily = []; for (let d = from; d <= to; d = addDays(d, 1)) { const T = agg(R.filter(r => r.b === d)).T; daily.push({ d, n: T.n, nw: T.nw, bad: T.bad }); }
+    const dishes = Object.values(A.DS).sort((a, b) => b.n - a.n).slice(0, 10).map(g => ({ dish: g.dish, n: g.n, bad: g.bad, mid: g.mid, a: top(g.a, 4), st: top(g.st, 3) }));
+    const recent = R.filter(r => (r.sat === '差评' || r.sat === '中评') && !closed(r.s)).sort((a, b) => b.b.localeCompare(a.b) || b.t - a.t).slice(0, 80).map(r => ({ b: r.b, s: r.s, tb: r.tb, sat: r.sat, g: r.g, ch: r.ch.slice(0, 3), di: r.di, ua: r.ua, ud: r.ud, cm: r.cm }));
+    let last = ''; for (const r of rowsBiz(addDays(to, -30), to)) if (r.b > last) last = r.b;
+    return { from, to, days, pf, pt, T: A.T, PT: P.T, CH: top(A.CH), PCH: Object.fromEntries(top(P.CH)), RP: top(A.RP, 8), stores, daily, dishes, recent, last, okAt: st.okAt || 0, err: st.err || '' };
+  }
   // 早上简报里带的一段（只老板）
   function briefText() {
     let D; try { D = summary(); } catch (e) { return ''; } if (!D || D.none) return '';
@@ -191,6 +204,6 @@ function createZf({ dataDir, log }) {
     return L.join('\n');
   }
   const status = () => ({ acct: hasApp(), okAt: st.okAt || 0, err: st.err || '', role: st.role || '', roleName: ROLE[st.role] || st.role || '', backfilled: st.backfilled || '', lastPull: st.lastPull || null, stores: (st.stores || []).length, busy });
-  return { ingestRaw, setApp, test, pull, tick, due, summary, briefText, status, hasApp, rowsBiz };
+  return { range, ingestRaw, setApp, test, pull, tick, due, summary, briefText, status, hasApp, rowsBiz };
 }
 module.exports = { createZf, bizOf, slim, agg, ROLE };
