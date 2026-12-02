@@ -644,16 +644,17 @@ ${shopLines}
   function submit(j, me) {
     const title = String(j.title || '').trim().slice(0, 40), bodyT = String(j.body || '').trim().slice(0, 3000); const tags = String(j.tags || '').split(/[\s,，]+/).filter(Boolean).map(t => '#' + t.replace(/^#/, '')).slice(0, 10);
     if (!title || !bodyT) throw new Error('标题和正文都要写');
+    const seq = String(j.seq ?? '').replace(/^[#＃No.\s]+/i, '').trim().slice(0, 20); // 林总 12-02：写手给每篇标的序号（如 1–500），派发按序号派
     const B = briefs().find(x => x.id === j.brief);
     if (me.role !== 'writer' && j.writer) { const w = U.users.find(z => z.id === j.writer && z.role === 'writer'); if (w) me = { id: w.id, name: w.name, role: 'writer', proxy: true }; } // 运营代写手上传，记在写手名下
     if (j.batch) { // 改了重交
       const b = getBatch(j.batch); if (!b || b.kind !== 'manual') throw new Error('没有这篇稿'); if (me.role === 'writer' && b.byId !== me.id) throw new Error('只能改自己的稿');
-      const n = b.notes[0]; Object.assign(n, { title, body: bodyT, tags, status: 'todo' }); if (Array.isArray(j.images) && j.images.length) n.images = saveUp(b.id, j.images);
+      const n = b.notes[0]; Object.assign(n, { title, body: bodyT, tags, status: 'todo' }, seq ? { seq } : {}); if (Array.isArray(j.images) && j.images.length) n.images = saveUp(b.id, j.images);
       n.notes.push({ t: '改好重交了', who: me.name, at: Date.now() }); n.check = checkManual(n, B); b.at = Date.now(); wj(path.join(BD, b.id + '.json'), b); return b;
     }
     if (!Array.isArray(j.images) || !j.images.length) throw new Error('至少传 1 张图');
     const id = 'g' + Date.now().toString(36); const images = saveUp(id, j.images);
-    const n = { no: 1, title, body: bodyT, tags, images, status: 'todo', notes: [], dir: me.name, ending: '' }; n.check = checkManual(n, B);
+    const n = { no: 1, seq, title, body: bodyT, tags, images, status: 'todo', notes: [], dir: me.name, ending: '' }; n.check = checkManual(n, B);
     const b = { id, kind: 'manual', brief: B ? B.id : '', briefName: B ? B.name : '写手投稿', layout: 'manual', layoutName: '写手投稿 · ' + me.name, by: me.name, byId: me.id, at: Date.now(), firstAt: Date.now(), n: 1, status: 'done', notes: [n], err: '' };
     wj(path.join(BD, id + '.json'), b); log(`[攻略平台] ${me.name} 交了一篇稿《${title}》`);
     if (bossDm && me.role === 'writer' && !me.proxy) bossDm(`✍️ 写手 ${me.name} 在攻略平台交了一篇稿《${title}》，去「审稿」看：${base}#review`).catch(() => { });
@@ -712,7 +713,7 @@ ${shopLines}
   function setTarget(month, key, v) { if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('月份不对'); key = String(key || ''); const ok = /^c:/.test(key) ? briefs().some(b => (b.city || '其他') === key.slice(2)) : /^b:/.test(key) ? briefs().some(b => b.id === key.slice(2)) : false; if (!ok) throw new Error('没有这个城市或门店');
     const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function pubs() { const today = bjDay(); const L = []; for (const b of batches()) for (const n of b.notes) { if (!n.assign) continue; const late = !n.pub && n.assign.date < today ? Math.round((Date.parse(today) - Date.parse(n.assign.date)) / DAY) : 0;
-    L.push({ pubs: n.pubs || (n.pub ? { [n.pub.plat || 'xhs']: n.pub } : {}), bid: b.id, no: n.no, title: n.title, briefName: b.briefName, src: b.kind === 'manual' ? '写手·' + b.by : 'AI', ...n.assign, pub: n.pub || null, late, due: !n.pub && n.assign.date === today, url: cardUrl(b.id, n.no, n.assign.at) }); }
+    L.push({ pubs: n.pubs || (n.pub ? { [n.pub.plat || 'xhs']: n.pub } : {}), bid: b.id, no: n.no, seq: n.seq || '', title: (n.seq ? `【${n.seq}号】` : '') + n.title, briefName: b.briefName, src: b.kind === 'manual' ? '写手·' + b.by : 'AI', ...n.assign, pub: n.pub || null, late, due: !n.pub && n.assign.date === today, url: cardUrl(b.id, n.no, n.assign.at) }); }
     return L.sort((a, c) => (a.pub ? 1 : 0) - (c.pub ? 1 : 0) || a.date.localeCompare(c.date)); }
   // 自动提醒：每天上午 10 点后，把「排到昨天及以前还没发」的和「今天要发」的私信给老板
   setInterval(() => { try { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); const today = bjDay(); if (h < 10 || META.remindDay === today) return; META.remindDay = today; saveMeta();
