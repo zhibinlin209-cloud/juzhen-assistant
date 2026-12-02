@@ -212,7 +212,7 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
     return { id: String(id), title: String(g.title || '').slice(0, 60), sub: (g.ai && g.ai.trick) || '指定爆款', text, pages, src: '爆款库', pin: true }; }
   // 一键出一套（林总 2026-11-28：学爆文工厂一次出 30 篇、30 个版式）：每篇换一个版式，这家店用得少的排前面
   function pickLayouts(n, B, scope, picked) { const keys = scope === 'pick' ? picked : Object.keys(LAYOUTS).filter(k => scope === 'all' || LAYOUTS[k].list); const used = new Map(); // scope=pick：出稿页自己勾了哪几个版式就在这几个里轮
-    batches().filter(b => b.brief === B.id && b.kind !== 'manual').forEach(b => b.notes.forEach(x => { const k = x.layout || b.layout; used.set(k, (used.get(k) || 0) + 1); }));
+    batches().filter(b => b.brief === B.id && b.kind !== 'manual' && b.kind !== 'oc').forEach(b => b.notes.forEach(x => { const k = x.layout || b.layout; used.set(k, (used.get(k) || 0) + 1); }));
     const order = keys.map(k => ({ k, u: used.get(k) || 0, r: Math.random() })).sort((a, c) => a.u - c.u || a.r - c.r).map(x => x.k); const out = []; for (let i = 0; i < n; i++) out.push(order[i % order.length]); return out; }
 
   // 林总 2026-11-27 发的 YES 菜单（各店通用；必吃榜是水东街店、宝藏榜是华强北店的，别的店不能说上榜）
@@ -275,7 +275,7 @@ ${JSON.stringify(pick(n0)).slice(0, 9000)}`;
         const changed = hit || nt || tags; if (changed) { ['title', 'cover', 'body', 'sections', 'route', 'stay', 'traffic', 'spots', 'tips', 'yes', 'good', 'skip', 'streets', 'navs', 'intro', 'tagline', 'coverSub', 'ending'].forEach(k => { if (fixed[k] !== undefined) n[k] = fixed[k]; }); if (tags) { if (!tags.includes('#YES也是大排档')) tags.unshift('#YES也是大排档'); n.tags = tags.slice(0, 10); } n.edited = { who: 'AI（按' + who + '的意见）', at: Date.now() }; }
         n.revs = (n.revs || []).concat([{ ask, who, at: Date.now(), ok: !!changed, n: hit + (nt ? 1 : 0) + (tags ? 1 : 0), reply: String(J0.reply || '').slice(0, 80), before }]).slice(-10);
         n.status = changed ? 'todo' : n.status; n.notes.push({ t: changed ? `🤖 AI 已按意见改好（${String(J0.reply || '改了 ' + hit + ' 处').slice(0, 60)}），请再看一眼` : LAYRE.test(ask) ? '🤖 文字不用改（排版方面的意见已转到「提需求」）' : `🤖 AI 这次没改动：${String(J0.reply || '').trim().slice(0, 70) || '没找到意见说的地方'}。可以点上面那一页的图，在图旁边直接写这一页要改什么`, who: 'AI', at: Date.now() });
-        if (b.kind !== 'manual' && B.storeTitle) { try { n.check = check(n, B, b); } catch (e) { } } delete n.revising; });
+        if (b.kind !== 'manual' && b.kind !== 'oc' && B.storeTitle) { try { n.check = check(n, B, b); } catch (e) { } } delete n.revising; });
     } catch (e) { setN(n => { delete n.revising; n.notes.push({ t: '🤖 AI 改稿出错：' + e.message.slice(0, 60) + '，请稍后再点一次「要改」', who: 'AI', at: Date.now() }); }); log('[攻略平台] AI 按意见改稿出错：' + e.message); }
     finally { revising.delete(key); }
   }
@@ -602,6 +602,7 @@ ${shopLines}
     if (st) { n.status = st; if (/ok/.test(st) && !n.okAt) n.okAt = Date.now(); } const pno = pg && +pg.page > 0 && +pg.page < 30 ? Math.floor(+pg.page) : 0; if (note) n.notes.push({ t: (pno ? `【第 ${pno} 页】` : '') + String(note).slice(0, 500), who, at: Date.now() }); wj(f, b);
     const revToday = (n.revs || []).filter(r => Date.now() - r.at < 24 * 3600e3).length; if (/fix/.test(st || '') && note && revToday >= 20) { n.notes.push({ t: '🤖 这篇今天已经让 AI 改了 20 次，先不自动改了，请直接点「改文案」手动改', who: 'AI', at: Date.now() }); wj(f, b); }
     // 排版、字号、留白、图片这类意见，AI 改稿管不了（它只会改字，11-28 有人提「第 2 张图不要留白、字小一点」，它去把文字加长了）→ 自动转进需求箱，每小时那一轮按版式改，改好对所有用这个版式的稿生效
+    if (b.kind === 'oc') { if (/fix/.test(st || '')) { n.notes.push({ t: '这篇是「爆款改写」出的：到「爆款改写」页点「写过的」打开它，「改对话」或「换一版」，再点「放进审稿」。', who: '系统', at: Date.now() }); wj(f, b); } return n; }
     if (b.kind === 'manual') { if (/fix/.test(st || '')) { n.notes.push({ t: '↩️ 已退回给写手修改：写手在「写手投稿 → 我交过的稿」里能看到上面的意见，改好点「改了重交」就回到待审。', who: '系统', at: Date.now() }); wj(f, b); } return n; } // 写手稿要改＝退回写手自己改，不让 AI 动写手的稿（12-01 同事问怎么退回给写手）
     const isPic = /fix/.test(st || '') && note && /换.{0,6}(图|照片)|(图|照片).{0,8}(不全|不完整|不好看|模糊|不清|换|裁)/.test(String(note)); // 换图不用找 AI，自己挑
     if (isPic) { n.notes.push({ t: '🤖 想换图不用写给 AI：点这篇下面的「换配图」，从门店图库里自己挑，也可以直接粘贴图片（美食页 2 张、最后一页拼图 1–9 张），保存后马上重新出图。', who: 'AI', at: Date.now() }); wj(f, b); }
@@ -639,7 +640,7 @@ ${shopLines}
     if (String(n.body || '').length < 80) out.push(['warn', '正文偏短']); if (/无广|自费|不是广告/.test(t)) out.push(['err', '不要写「无广/自费/不是广告」']);
     return out;
   }
-  const checkOf = (n, B, b) => b.kind === 'manual' ? checkManual(n, B) : check(n, B, b);
+  const checkOf = (n, B, b) => b.kind === 'manual' || b.kind === 'oc' ? checkManual(n, B) : check(n, B, b);
   const cardUrl = (bid, no, at) => `${base}c/${sign(`C|${bid}~${no}${at ? '~' + at : ''}|${Date.now() + 60 * DAY}`)}`; // at = 这次派发的时间：撤回后旧卡片链接作废，重新派发是新链接（林总 12-01）
   function saveUp(bid, imgs) { const dir = path.join(UPD, bid); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { } fs.mkdirSync(dir, { recursive: true }); return imgs.slice(0, 18).map((d, i) => { fs.writeFileSync(path.join(dir, (i + 1) + '.jpg'), jpg(d)); return (i + 1) + '.jpg'; }); }
   function submit(j, me) {
@@ -663,7 +664,7 @@ ${shopLines}
   }
   function edit(bid, j, who) { const f = path.join(BD, bid + '.json'); const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +j.no); if (!n) throw new Error('没有这一篇');
     if (j.title !== undefined) n.title = String(j.title).trim().slice(0, 40); if (j.body !== undefined) n.body = String(j.body).trim().slice(0, 3000); if (j.tags !== undefined) n.tags = String(j.tags).split(/[\s,，]+/).filter(Boolean).map(t => '#' + t.replace(/^#/, '')).slice(0, 10);
-    n.edited = { who, at: Date.now() }; n.notes.push({ t: '改了文案', who, at: Date.now() }); if (b.kind !== 'manual') { const B = briefs().find(x => x.id === b.brief); if (B) { try { n.check = check(n, B, b); } catch (e) { } } } wj(f, b); return n; } // 手动改完重新核对一遍，提示跟着更新
+    n.edited = { who, at: Date.now() }; n.notes.push({ t: '改了文案', who, at: Date.now() }); if (b.kind !== 'manual' && b.kind !== 'oc') { const B = briefs().find(x => x.id === b.brief); if (B) { try { n.check = check(n, B, b); } catch (e) { } } } wj(f, b); return n; } // 手动改完重新核对一遍，提示跟着更新
   // 11-30 林总：审稿时在图上点一段字直接改。图上的字有的是几段拼的（店名＋人均等），找出真正改了的那一截，带上能在稿里找到的最长上下文去替换
   function retext(bid, j, who) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +j.no); if (!n) throw new Error('没有这一篇');
     const oldT = String(j.old || ''), newT = String(j.new || '').slice(0, 600); if (!oldT) throw new Error('没选中字'); if (oldT === newT) return n;
@@ -1101,6 +1102,12 @@ ${SAMPLE}
       if (p === '/api/oc' && req.method === 'GET' && canWork) { const tpls = await ocTpls(); return J(res, { ok: true, tpls, briefs: briefs().map(b => ({ id: b.id, name: b.name, shop: ocShop(b) })), posts: rj(OCP, []).slice(0, 60) }); }
       m = p.match(/^\/api\/ocimg\/([a-z0-9]+)$/i); if (m && canWork) { try { const f = await ocImg(m[1]); res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=2592000' }); return fs.createReadStream(f).pipe(res); } catch (e) { return send(res, 404, 'no'); } }
       if (p === '/api/oc/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000) || '{}'); try { return J(res, Object.assign({ ok: true }, await ocGen(String(j.tpl || ''), String(j.brief || ''), me, j.prev || null))); } catch (e) { return J(res, { ok: false, error: e.message.slice(0, 200) }); } }
+      if (p === '/api/oc/review' && req.method === 'POST' && canWork) { // 爆款改写的一篇 → 放进 AI 审稿（一篇一个批次，图是前端画好传上来的），之后审稿、派发都跟 AI 稿一样
+        const j = JSON.parse(await body(req, 2e7) || '{}'); const L = rj(OCP, []); const x = L.find(y => y.id === j.id); if (!x) return J(res, { ok: false, error: '没有这篇' }); if (!Array.isArray(j.images) || !j.images.length) return J(res, { ok: false, error: '图没传上来' });
+        const B = briefs().find(y => y.id === x.brief); const id = 'g' + Date.now().toString(36); const images = saveUp(id, j.images.slice(0, 3));
+        const n = { no: 1, title: x.title, body: x.body, tags: x.tags || [], images, status: 'todo', notes: [{ t: `爆款改写：照《${x.tplName}》写的`, who: me.name, at: Date.now() }], dir: '爆款改写', ending: '', oc: x.id };
+        const b = { id, kind: 'oc', brief: B ? B.id : '', briefName: B ? B.name : x.shop, layout: 'manual', layoutName: '爆款改写 · ' + x.tplName, by: me.name, byId: me.id, at: Date.now(), firstAt: Date.now(), n: 1, status: 'done', notes: [n], err: '' };
+        n.check = checkManual(n, B); wj(path.join(BD, id + '.json'), b); x.review = id; wj(OCP, L); log(`[爆款改写] ${me.name} 把《${x.title}》放进审稿 ${id}`); return J(res, { ok: true, batch: id }); }
       if (p === '/api/oc/edit' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 20000) || '{}'); const L = rj(OCP, []); const x = L.find(y => y.id === j.id); if (!x) return J(res, { ok: false, error: '没有这篇' }); if (Array.isArray(j.lines)) x.lines = j.lines.map(l => [/^[ymt]$/.test(l[0]) ? l[0] : 'y', String(l[1] || '').slice(0, 120)]).filter(l => l[1]).slice(0, 40); ['title', 'body'].forEach(k => { if (typeof j[k] === 'string') x[k] = j[k].slice(0, k === 'title' ? 30 : 600); }); if (Array.isArray(j.tags)) x.tags = j.tags.slice(0, 8); wj(OCP, L); return J(res, { ok: true }); }
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/seq$/); if (m && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 2000) || '{}'); const b = getBatch(m[1]); if (!b || b.kind !== 'manual') return J(res, { ok: false, error: '只能给写手稿填序号' }); const n = b.notes[0]; n.seq = String(j.seq ?? '').replace(/^[#＃No.\s]+/i, '').trim().slice(0, 20); wj(path.join(BD, b.id + '.json'), b); return J(res, { ok: true, seq: n.seq }); } // 林总 12-02：运营在写手稿上补填/改序号
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/del$/); if (m && req.method === 'POST' && canWork) { // 林总 12-02：删掉写手传错的稿（挪进 batches-del，可找回），写手那边显示「已被删除，请重新上传」
@@ -1230,7 +1237,7 @@ ${SAMPLE}
       if (p === '/api/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const many = /^mix/.test(String(j.layout)) || (Array.isArray(j.tpls) && j.tpls.length > 1); const n = Math.max(1, Math.min(many ? 30 : 10, +j.n || 3)); return J(res, { ok: true, batch: await generate(j.brief, j.layout, n, me.name, { tpl: j.tpl, tpls: Array.isArray(j.tpls) ? j.tpls : [], layouts: j.layouts, voice: j.voice }) }); } // 多个版式或多篇模板时一次最多 30 篇
       if (p === '/api/batches') return J(res, { ok: true, batches: batches().filter(b => u.searchParams.get('kind') === 'manual' ? b.kind === 'manual' : u.searchParams.get('kind') === 'ai' ? b.kind !== 'manual' : true).map(b => ({ id: b.id, briefName: b.briefName, layoutName: b.layoutName, at: b.at, n: b.n, got: b.notes.length, status: b.status, err: b.err, ok: b.notes.filter(x => /ok/.test(x.status)).length, fix: b.notes.filter(x => /fix/.test(x.status)).length, errs: b.notes.filter(x => x.check.some(c => c[0] === 'err')).length })) });
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)$/); if (m) { const b = getBatch(m[1]); if (b) { const B = briefs().find(x => x.id === b.brief); if (B && b.kind !== 'manual' && B.tagsTotal && b.notes.some(n => (n.tags || []).length < 8)) { b.notes.forEach(n => { for (const t of [...B.tagsMust, ...B.tagsOpt]) { if (n.tags.length >= B.tagsTotal) break; if (!n.tags.includes(t)) n.tags.push(t); } }); wj(path.join(BD, b.id + '.json'), b); } // 改规则前出的稿：话题补到 8–10 个
-        if (B || b.kind === 'manual') b.notes.forEach(n => { n.check = checkOf(n, B, b); }); } return J(res, b ? { ok: true, batch: b, layouts: allLayouts(), sid: (briefs().find(x => x.id === b.brief) || {}).store || '', photos: (sid => photosOf(sid).map(f => `${sid}/${f}`).concat(assetsFor(sid), sucaiFor(sid)))((briefs().find(x => x.id === b.brief) || {}).store) } : { ok: false, error: '没有这个批次' }); } // 按最新任务书重新核对
+        if (B || b.kind === 'manual' || b.kind === 'oc') b.notes.forEach(n => { n.check = checkOf(n, B, b); }); } return J(res, b ? { ok: true, batch: b, layouts: allLayouts(), sid: (briefs().find(x => x.id === b.brief) || {}).store || '', photos: (sid => photosOf(sid).map(f => `${sid}/${f}`).concat(assetsFor(sid), sucaiFor(sid)))((briefs().find(x => x.id === b.brief) || {}).store) } : { ok: false, error: '没有这个批次' }); } // 按最新任务书重新核对
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/mark$/); if (m && req.method === 'POST') { const j = JSON.parse(await body(req, 90000)); return J(res, { ok: true, note: mark(m[1], j.no, ['ok', 'fix', 'todo'].includes(j.status) ? j.status : '', j.note, me.name, { page: j.page, pages: j.pages }) }); }
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/share$/); if (m && req.method === 'POST' && canWork) { if (!getBatch(m[1])) throw new Error('没有这个批次'); return J(res, { ok: true, url: `${base}r/${sign(`R|${m[1]}|${Date.now() + 14 * DAY}`)}` }); }
       if (p === '/api/users' && req.method === 'GET' && isBoss) return J(res, { ok: true, users: U.users.map(x => ({ id: x.id, name: x.name, role: x.role, roleName: ROLE[x.role], login: x.login || '', set: !!x.hash, off: !!x.off, last: x.last || null })) });

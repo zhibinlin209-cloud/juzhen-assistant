@@ -371,3 +371,4 @@
 ### 2026-12-02 傍晚 爆款改写（林总：照爆款自动版式改出来不像，不用了；照爆文工厂「爆款模板改写」做）
 - 「照爆款·自动版式」从出稿版式列表撤掉（glweb dynLayouts 返回空，旧代码留在 dynLayouts0）。
 - 攻略平台新页「爆款改写」（#oc，老板/运营）：模板 = 爆文工厂 `own_chat.json`（120 个抖音聊天截图爆款：每句谁说、★ 放店/菜的句子、梗 idea、skin），服务器每天拉一次存 data/gl/oc.json，原帖图 /api/ocimg/<id> 缓存 data/gl/oc/。选门店（任务书，菜从 menu/mustDish 挑）→ POST /api/oc/gen 一次 LLM（cfg.ocModels，默认 deepseek-v4.1-flash/qwen-plus）照原帖写 lines/title/body/tags → 前端 ocDraw 用 canvas 画微信聊天截图（light/dark/pink/night，表情 [表情]、转账 [转账]、时间行 t）；可下载、复制文案、改对话（/api/oc/edit）、换一版。记录存 data/gl/oc-posts.json。朋友圈/锁屏/备忘录类模板先按聊天画。
+- 12-02 晚：爆款改写一篇可「放进 AI 审稿」→ POST /api/oc/review（前端画好的截图 dataURL）→ 新建批次 kind 'oc'、layout 'manual'（图存 up/<批次>/），走 checkManual；审稿通过后在「派发·发布」照常派发。审稿点「要改」不跑 AI 改稿，只提示回爆款改写页改。
