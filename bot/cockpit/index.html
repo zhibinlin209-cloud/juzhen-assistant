@@ -236,7 +236,7 @@ function dqRange0(q) {
   return [q.from, q.to];
 }
 const DSHELL = '<div class="full" id="dBar"></div><div class="full" id="dView" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><div class="empty">正在读取…</div></div>';
-const DV = { zf: { api: 'api/zf', view: D => zfView(D) }, tuan: { api: 'api/tuan', view: D => tuanView(D) }, rep: { api: 'api/rep', view: D => repView(D) } };
+const DV = { biz: { api: 'api/biz', view: D => bizView(D) }, content: { api: 'api/content', view: D => contentView(D) }, ads: { api: 'api/ads', view: D => adsView(D) }, zf: { api: 'api/zf', view: D => zfView(D) }, tuan: { api: 'api/tuan', view: D => tuanView(D) }, rep: { api: 'api/rep', view: D => repView(D) } };
 function dqOpen(k, anchor) { const q = DQ[k] = DQ[k] || { mode: 'week', anchor }; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); }
 function dqBar(k) {
   const q = DQ[k], b = $('#dBar'); if (!b) return; const M = [['day', '日'], ['week', '周'], ['month', '月'], ['custom', '自定义']];
@@ -277,6 +277,47 @@ function tuanView(D) {
   <div class="blk"><h3>每天卖出 <span>${PL.map(k2 => `<i class="dlg" style="background:${PLC[k2]}"></i>${PLN[k2]}`).join(' ')}</span></h3>${D_days(D.daily, PL, PL.map(k2 => PLC[k2]), x => `${x.d}：美团 ${D_f(x.mt)}、点评 ${D_f(x.dp)}、抖音 ${D_f(x.dy)} 元`)}</div>
   <div class="blk full"><h3>每家店 <span>卖出金额，色块是三个平台各占多少 · 箭头和上一段比</span></h3>${sc.sort((a, b) => b.a - a.a).map(x => { const r = D.stores.find(y => y.store === x.s); return `<div class="dbr"><b>${esc(D_sh(x.s))}</b><div class="dbt" style="display:flex">${PL.map(k2 => `<div title="${PLN[k2]} ${D_f(r.c[k2].payAmt)} 元" style="width:${r.c[k2].payAmt / mxS * 100}%;background:${PLC[k2]}"></div>`).join('')}</div><span class="mono">${D_f(x.a)} 元</span>${prevOk ? D_chg(D_pc(x.a, x.p)) : ''}</div>`; }).join('')}</div>
   <div class="blk full"><h3>卖得最多的套餐 <span>前 15 个 · 价格：美团/点评是售价，抖音是平均成交价</span></h3>${D.prods.slice(0, 15).map(g => D_bar(`<span style="color:${PLC[g.plat]}">${PLN[g.plat]}</span>`, g.payAmt, mxG, PLC[g.plat], `${D_f(g.payAmt)} 元 <small>${D_f(g.payCnt)} 张 · ${g.price ? '¥' + g.price : g.avg ? '均 ¥' + g.avg : ''}</small>`, `<span class="dnm">${esc(g.name)}</span>`)).join('')}</div>`;
+}
+// 经营（林总 12-02 改版）
+function bizView(D) {
+  const per = D_per(D.from, D.to), T = D.T, R = D.rows.slice().sort((a, b) => (b.total || 0) - (a.total || 0)); const pp = x => x == null ? null : Math.round(x * 100);
+  if (!R.length) return D_say(`${per} 还没有营业数据。`);
+  const wr = R.filter(r => r.wow != null).sort((a, b) => b.wow - a.wow); const tk = T.total ? Math.round(T.takeout / T.total * 100) : 0;
+  const say = `${per}，${R.length} 家店营业额 <b>${D_f(T.total)}</b> 元，${T.wow != null ? `比${esc(D.prevName || '上一段')} ${D_chg(pp(T.wow))}` : ''}${T.yoy != null ? `，比${esc(D.lyName || '去年同期')} ${D_chg(pp(T.yoy))}` : ''}。堂食 ${D_f(T.dine)}、外卖 ${D_f(T.takeout)}（外卖占 ${tk}%）。${wr.length > 1 ? `${wr[0].wow > 0 ? '涨得最多' : '跌得最少'}的是 <b>${esc(D_sh(wr[0].store))}</b>（${D_chg(pp(wr[0].wow))}），${wr[wr.length - 1].wow < 0 ? '跌得最多' : '涨得最少'}的是 <b>${esc(D_sh(wr[wr.length - 1].store))}</b>（${D_chg(pp(wr[wr.length - 1].wow))}）。` : ''}${D.missing.length ? `<br><small style="color:var(--faint)">没有数据的店：${esc(D.missing.map(D_sh).join('、'))}</small>` : ''}`;
+  const mx = Math.max(1, ...R.map(r => r.total || 0)); const C1 = '#ff9f43', C2 = '#4cc9f0';
+  return `${D_say(say)}
+  <div class="full kpis">${D_kp('营业额', D_f(T.total) + ' 元', T.wow != null ? `比${esc(D.prevName || '上一段')} ${D_chg(pp(T.wow))}` : '')}${D_kp('堂食', D_f(T.dine) + ' 元', '')}${D_kp('外卖', D_f(T.takeout) + ' 元', `占 ${tk}%`)}${D_kp('开台', D_f(T.tables) + ' 桌', T.guests ? D_f(T.guests) + ' 人' : '')}</div>
+  <div class="blk full"><h3>每家店营业额 <span><i class="dlg" style="background:${C1}"></i>堂食<i class="dlg" style="background:${C2}"></i>外卖 · 箭头和${esc(D.prevName || '上一段')}比</span></h3>${R.map(r => `<div class="dbr"><b>${esc(D_sh(r.store))}</b><div class="dbt" style="display:flex"><div title="堂食 ${D_f(r.dine)}" style="width:${(r.dine || 0) / mx * 100}%;background:${C1}"></div><div title="外卖 ${D_f(r.takeout)}" style="width:${(r.takeout || 0) / mx * 100}%;background:${C2}"></div></div><span class="mono">${D_f(r.total)} 元 <small>${r.flip != null ? '翻台 ' + r.flip : ''}${r.perCap ? ' · 人均 ' + D_f(r.perCap) : ''}</small></span>${D_chg(pp(r.wow))}</div>`).join('')}</div>
+  ${D.daily.length > 1 ? `<div class="blk full"><h3>每天营业额 <span>全部门店合计</span></h3>${D_days(D.daily, ['t'], [C1], x => `${x.d}：${D_f(x.t)} 元`)}</div>` : ''}
+  ${D.top.length ? `<div class="blk"><h3>卖得最多的菜 <span>全部门店</span></h3>${D.top.map(z => D_bar(esc(z.name.slice(0, 8)), z.qty, D.top[0].qty, C1, D_f(z.qty) + ' 份')).join('')}</div>` : ''}
+  <div class="blk"><h3>更细的数 <span>时段、翻台、退菜、新老客</span></h3><div class="why">在 <a href="/cockpit/ops" style="color:var(--h,#4cc9f0)">粤迹运营驾驶舱 ↗</a> 里看（同一份数据）。</div></div>`;
+}
+// 内容（林总 12-02 改版）
+const PCOL = { '小红书': '#ff2442', '抖音矩阵号': '#4cc9f0', '抖音素人号': '#b28dff', '视频号': '#3ddc97' };
+function contentView(D) {
+  const per = D_per(D.from, D.to), PL = Object.keys(D.P); const tot = PL.reduce((t, k2) => t + D.P[k2], 0), ptot = PL.reduce((t, k2) => t + (D.PP[k2] || 0), 0); const col = (k2, i) => PCOL[k2] || ['#ffc300', '#8ecae6'][i % 2];
+  const t1 = D.top[0];
+  const say = `${per}，一共发布 <b>${tot}</b> 条${ptot ? `（上一段 ${ptot} 条，${D_chg(D_pc(tot, ptot))}）` : ''}：${PL.map(k2 => `${esc(k2)} ${D.P[k2]} 条`).join('、')}。${D.persons[0] ? `发得最多的是 <b>${esc(D.persons[0].person)}</b>（${D.persons[0].n} 条）。` : ''}${t1 ? `数据最好的是 ${esc(t1.plat)}·${esc(t1.acc)}「${esc((t1.title || '').slice(0, 18) || '没写标题')}」（${D_f(t1.views)}）。` : ''}<br><small style="color:var(--faint)">播放/小眼睛是现在的累计数，不是只算这段时间的。</small>`;
+  const mx = Math.max(1, ...PL.map(k2 => D.P[k2])), mxP = Math.max(1, ...D.persons.map(x => x.n));
+  return `${D_say(say)}
+  <div class="full kpis">${PL.map(k2 => D_kp(esc(k2), D.P[k2] + ' 条', `上一段 ${D.PP[k2] || 0} 条`)).join('')}</div>
+  <div class="blk"><h3>各平台发布 <span>箭头和上一段比</span></h3>${PL.map((k2, i) => D_bar(esc(k2), D.P[k2], mx, col(k2, i), D.P[k2] + ' 条', D_chg(D_pc(D.P[k2], D.PP[k2] || 0)))).join('')}</div>
+  <div class="blk"><h3>每天发布 <span>${PL.map((k2, i) => `<i class="dlg" style="background:${col(k2, i)}"></i>${esc(k2)}`).join('')}</span></h3>${D_days(D.daily, PL, PL.map(col), x => `${x.d}：` + PL.map(k2 => `${k2} ${x[k2] || 0}`).join('，'))}</div>
+  <div class="blk"><h3>谁发得多 <span>这段时间发布条数</span></h3>${D.persons.slice(0, 15).map(x => D_bar(esc(x.person.slice(0, 6)), x.n, mxP, '#4cc9f0', x.n + ' 条')).join('') || '<div class="empty">—</div>'}</div>
+  <div class="blk"><h3>数据最好的 <span>这段时间发的，按播放/小眼睛</span></h3>${D.top.slice(0, 12).map(h2 => `<div class="kid" style="margin-bottom:6px"><i style="background:${col(h2.plat, 0)}"></i><span><b>${esc((h2.title || '').slice(0, 20) || '没写标题')}</b><br><small>${esc(h2.plat)} · ${esc(h2.acc)} · ${esc(h2.ds.slice(5))} · 互动率 ${h2.er}%${h2.boosted ? ' · 已投流' : ''}</small></span><span class="mono">${D_f(h2.views)}</span></div>`).join('') || '<div class="empty">这段时间发的还没有数据</div>'}</div>`;
+}
+// 投放（林总 12-02 改版）：推广通
+function adsView(D) {
+  const per = D_per(D.from, D.to), C = D.C, P = D.P; const cpo = x => x.orders ? x.spend / x.orders : null;
+  if (!C.spend && !C.orders) return D_say(`${per} 没有推广通数据${D.last ? `（推广通报表最新到 ${D_md(D.last)}）` : ''}。`);
+  const st = D.stores.filter(x => x.c.spend > 0); const cheap = st.filter(x => x.c.orders >= 3).sort((a, b) => cpo(a.c) - cpo(b.c));
+  const say = `${per}，推广通花了 <b>${D_f(C.spend)}</b> 元，带来团购单 <b>${D_f(C.orders)}</b> 单，每单成本 <b>${cpo(C) ? D_f(cpo(C)) : '—'}</b> 元${P.spend ? `（上一段花 ${D_f(P.spend)}、${D_f(P.orders)} 单、每单 ${cpo(P) ? D_f(cpo(P)) : '—'} 元）` : ''}。${st[0] ? `花得最多的是 <b>${esc(D_sh(st[0].store))}</b>（${D_f(st[0].c.spend)} 元）。` : ''}${cheap.length > 1 ? `每单成本最低 <b>${esc(D_sh(cheap[0].store))}</b>（${D_f(cpo(cheap[0].c))} 元），最高 <b>${esc(D_sh(cheap[cheap.length - 1].store))}</b>（${D_f(cpo(cheap[cheap.length - 1].c))} 元）。` : ''}${D.last && D.last < D.to ? `<br><small style="color:var(--faint)">推广通报表最新到 ${D_md(D.last)}，之后几天还没进来。团购单按「30 日归因」算，最近几天还会涨。</small>` : ''}`;
+  const mx = Math.max(1, ...st.map(x => x.c.spend));
+  return `${D_say(say)}
+  <div class="full kpis">${D_kp('推广通花费', D_f(C.spend) + ' 元', P.spend ? '上一段 ' + D_f(P.spend) : '')}${D_kp('团购单', D_f(C.orders) + ' 单', P.spend ? '上一段 ' + D_f(P.orders) : '')}${D_kp('每单成本', cpo(C) ? D_f(cpo(C)) + ' 元' : '—', cpo(P) ? '上一段 ' + D_f(cpo(P)) : '')}${D_kp('商户浏览', D_f(C.views), P.views ? '上一段 ' + D_f(P.views) : '')}</div>
+  <div class="blk full"><h3>每家店 <span>条形是花费 · 后面是团购单、每单成本、和上一段比的花费涨跌</span></h3>${st.map(x => D_bar(esc(D_sh(x.store)), x.c.spend, mx, '#3ddc97', `${D_f(x.c.spend)} 元 <small>${x.c.orders} 单 · 每单 ${cpo(x.c) ? D_f(cpo(x.c)) : '—'}</small>`, x.p ? D_chg(D_pc(x.c.spend, x.p.spend)) : '')).join('') || '<div class="empty">—</div>'}</div>
+  ${D.daily.length > 1 ? `<div class="blk full"><h3>每天花费 <span>全部门店</span></h3>${D_days(D.daily, ['spend'], ['#3ddc97'], x => `${x.d}：${D_f(x.spend)} 元，${x.orders} 单`)}</div>` : ''}
+  ${D.verdicts.length ? `<div class="blk full"><h3>系统建议 <span>按近 7 天 vs 前 7 天算</span></h3>${D.verdicts.filter(v => v.verdict !== '维持').map(v => `<div class="kid" style="margin-bottom:6px"><i></i><span><b>${esc(D_sh(v.store))} · ${esc(v.verdict)}</b><br><small>${esc(v.why || '')}${v.todo ? '；' + esc(v.todo) : ''}</small></span><span></span></div>`).join('') || '<div class="why">各店都维持现状。</div>'}</div>` : ''}`;
 }
 // 口碑（林总 12-02 改版）
 const SCN = { dp: '点评', mt: '美团', dy: '抖音', wm: '外卖' };
@@ -408,22 +449,19 @@ function openAgent(k) {
   if (k === 'biz') {
     title = '经营 Agent'; sub = `${S.date}（周${S.weekday}）`;
     const max = Math.max(...S.stores.map(r => r.revenue || 0), 1);
-    body = `<div class="blk"><h3>今天你要做的事 <span>${T('营业异常').filter(t => t.status === '待定').length} 件待定</span></h3>${todoHtml(T('营业异常'))}</div>
-      <div class="blk"><h3>昨天经营 <span>${esc(S.date)}</span></h3><div class="tbl"><table><thead><tr><th>门店</th><th>营业额</th><th>比上周同日</th><th>近7天同比去年</th><th>差评</th></tr></thead><tbody>${S.stores.map(r => `<tr><td>${esc(r.store)}<div class="bar"><i style="width:${(r.revenue || 0) / max * 100}%"></i></div></td><td class="mono">${fmt(r.revenue)}</td><td class="mono ${r.wow > 0 ? 'up' : r.wow < 0 ? 'down' : ''}">${pct(r.wow)}</td><td class="mono ${r.yoy7 > 0 ? 'up' : r.yoy7 < 0 ? 'down' : ''}">${r.yoy7 == null ? '—' : pct(r.yoy7)}</td><td class="mono ${r.bad ? 'down' : ''}">${r.bad || ''}</td></tr>`).join('')}${S.missing.length ? `<tr><td colspan="5" style="color:var(--amber)">未收到日报：${esc(S.missing.join('、'))}</td></tr>` : ''}</tbody></table></div></div>
-      ${dylHtml(S.dyl)}
+    body = (S.sample ? '' : DSHELL) + `<div class="blk"><h3>今天你要做的事 <span>${T('营业异常').filter(t => t.status === '待定').length} 件待定</span></h3>${todoHtml(T('营业异常'))}</div>
       <div class="blk full"><h3>CEO Agent 的结论 <span>${S.briefAt ? new Date(S.briefAt + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') + ' 生成' : ''}</span></h3><div class="brief" style="max-height:none">${esc(money(S.brief) || '今天的简报还没生成。在飞书「经营日报」群发「简报」可以马上生成。')}</div></div>`;
   } else if (k === 'content') {
-    title = '内容 Agent'; sub = '最近 7 天的内容表现';
+    title = '内容 Agent'; sub = '各平台发布、谁发的、哪条数据好';
     const C = S.content || {};
     const PP = S.pipe;
-    body = `<div class="full kpis">${Object.entries(C).map(([p, v]) => `<div class="kpi"><small>${esc(p)} · 昨天 / 近 7 天</small><b>${v.yesterday} / ${v.last7}</b></div>`).join('') || '<div class="empty">还没有内容数据</div>'}</div>
+    body = (S.sample ? '' : DSHELL) + `
       ${PP ? `<div class="blk full"><h3>今日派稿进度 <span>稿件库共 ${PP.total} 篇，还没派 ${PP.unassigned} 篇</span></h3><div class="kpis"><div class="kpi"><small>今天派出</small><b>${PP.today}</b></div><div class="kpi"><small>已发布</small><b>${PP.done}</b></div><div class="kpi"><small>还没发</small><b>${PP.today - PP.done}</b></div></div>${PP.todo.length ? `<div class="why" style="margin-top:8px">还没发：${PP.todo.map(t => esc(`${t.acc || t.who || '?'}（${t.code}）`)).join('、')}</div>` : (PP.today ? '<div class="why" style="margin-top:8px">🎉 今天派出的都发完了</div>' : '<div class="why" style="margin-top:8px">今天还没有派稿。在发布群发「派稿」会把派稿日期是今天的稿件发出去。</div>')}</div>` : ''}
       ${S.deep ? `<div class="blk full"><h3>🔬 爆款公式 · AI 内容分析 <span>${esc(new Date(S.deep.at + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}${S.deep.by !== 'AI' ? ' · ' + esc(S.deep.by) : ''} · 每周一更新</span></h3><details><summary style="cursor:pointer">${esc((S.deep.text.replace(/^🔬[^\n]*\n+/, '').split('\n').find(l => l.trim()) || '').slice(0, 60))}… 点开看全文</summary><div style="white-space:pre-wrap;line-height:1.75;font-size:14px;margin-top:8px">${esc(S.deep.text.replace(/^🔬[^\n]*\n+/, ''))}</div></details></div>` : ''}
-      <div class="blk"><h3>今天数据好的 <span>近 14 天起量（账号常态 ${R.hotTimes} 倍以上）</span></h3>${(S.hot || []).length ? S.hot.map(h => adHtml(h, S.suggest.some(x => x.title === h.title && x.acc === h.acc) ? '✅ 值得投放' : h.why)).join('') : '<div class="empty">近 14 天没有起量的内容。</div>'}</div>
-      <div class="blk"><h3>近 7 天表现最好 <span>按播放 / 小眼睛</span></h3>${(S.top7 || []).length ? S.top7.map(h => adHtml(h)).join('') : '<div class="empty">近 7 天的作品还没有播放数据。</div>'}</div>`;
+      <div class="blk"><h3>今天数据好的 <span>近 14 天起量（账号常态 ${R.hotTimes} 倍以上）</span></h3>${(S.hot || []).length ? S.hot.map(h => adHtml(h, S.suggest.some(x => x.title === h.title && x.acc === h.acc) ? '✅ 值得投放' : h.why)).join('') : '<div class="empty">近 14 天没有起量的内容。</div>'}</div>`;
   } else if (k === 'ads') {
-    title = '投放 Agent'; sub = `标准：起量（常态 ${R.hotTimes} 倍、小红书 ≥${R.minXhs} / 抖音 ≥${R.minDy}）＋ 互动率（小红书 ≥${R.engXhs}% / 抖音 ≥${R.engDy}%）＋ 还没投流`;
-    body = `<div class="blk"><h3>✅ 符合标准，适合推 <span>${S.suggest.length} 条</span></h3>${S.suggest.length ? S.suggest.map(h => adHtml(h)).join('') : '<div class="empty">今天没有完全达标的内容。</div>'}${T('投放建议').length ? '<div class="sec">待你拍板</div>' + todoHtml(T('投放建议')) : ''}</div>
+    title = '投放 Agent'; sub = '推广通花费和带来的团购单 · 值得投流的内容';
+    body = (S.sample ? '' : DSHELL) + `<div class="blk"><h3>✅ 符合标准，适合推 <span>${S.suggest.length} 条</span></h3>${S.suggest.length ? S.suggest.map(h => adHtml(h)).join('') : '<div class="empty">今天没有完全达标的内容。</div>'}${T('投放建议').length ? '<div class="sec">待你拍板</div>' + todoHtml(T('投放建议')) : ''}</div>
       <div class="blk"><h3>差一点 <span>数据好但没达标的原因</span></h3>${S.near.length ? S.near.map(h => adHtml(h, h.why)).join('') : '<div class="empty">无</div>'}</div>
       <div class="blk full"><h3>投放渠道</h3>${S.ads ? `<div class="ad" style="border-left:3px solid var(--ok,#4ade80);padding-left:12px"><div class="k"><b>🤖 AI 投放分析</b><span class="mono">${esc(new Date(S.ads.at + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}${S.ads.by !== 'AI' ? ' · ' + esc(S.ads.by) : ''}</span></div><div style="white-space:pre-wrap;line-height:1.75;font-size:14px;margin-top:6px">${esc(S.ads.text.replace(/^📈[^\n]*\n+/, ''))}</div></div>` : ''}${S.tgt ? `<div class="ad"><div class="k"><b>推广通（大众点评）近 7 天</b><span class="mono">${fmt(S.tgt.spend7)} 元 · ${S.tgt.orders7} 单 · 单笔 ${S.tgt.cpo ?? '—'} 元</span></div><div class="why">环比再前 7 天：花费 ${esc(S.tgt.dSpend || '—')}，订单 ${esc(S.tgt.dOrders || '—')}，单笔成本 ${esc(S.tgt.dCpo || '—')}（${S.tgt.cpoPrev ?? '—'} → ${S.tgt.cpo ?? '—'}），点击率 ${S.tgt.ctr ?? '—'}%（${esc(S.tgt.dCtr || '—')}）· 数据到 ${esc(S.tgt.last)}${S.tgt.stale > 0 ? `（已经 ${S.tgt.stale} 天没更新）` : ''}</div></div>${(S.ads ? [] : (S.tgt.stores || [])).filter(o => o.verdict && o.verdict !== '维持').map(o => `<div class="ad"><div class="k"><b>${esc(o.verdict === '可加投' ? '✅ 可加投' : o.verdict === '要调整' ? '🔧 要调整' : '⚠️ 检查')} · ${esc(o.store)}</b><span class="mono">${o.cpo ?? '—'} 元/单</span></div><div class="why">${esc(o.why)}<br>👉 ${esc(o.todo)}</div></div>`).join('')}<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mute,#8b95a7)">📋 推广通明细数据（点开看每家店的环比）</summary><div class="tbl"><table><thead><tr><th>门店</th><th>结论</th><th>花费</th><th>环比</th><th>订单</th><th>环比</th><th>单笔成本</th><th>环比</th><th>点击率</th><th>转化</th></tr></thead><tbody>${(S.tgt.stores || []).map(o => `<tr><td>${esc(o.store)}</td><td>${esc(o.verdict || '')}</td><td class="mono">${fmt(o.spend7)}</td><td class="mono">${esc(o.dSpend || '')}</td><td class="mono">${o.orders7}</td><td class="mono">${esc(o.dOrders || '')}</td><td class="mono">${o.cpo ?? '—'}</td><td class="mono">${esc(o.dCpo || '')}</td><td class="mono">${o.ctr ?? '—'}%</td><td class="mono">${o.cvr ?? '—'}%</td></tr>`).join('')}</tbody></table></div><div class="why" style="margin-top:6px;font-size:12px;color:var(--mute,#8b95a7)">判断标准：${esc(S.tgt.rule || '')}（全店单笔成本中位 ${S.tgt.medCpo ?? '—'} 元）</div></details>` : '<div class="ad"><div class="k"><b>推广通（大众点评）</b><span>等报表接入</span></div><div class="why">Debbie 每天把门店报表发到群里后，自动算每家店的花费、团购订单和单笔成本。</div></div>'}<div class="ad"><div class="k"><b>聚光（小红书）</b><span>${esc((S.chan || {}).jg || '接口待申请')}</span></div></div><div class="ad"><div class="k"><b>本地推（抖音）</b><span>${esc((S.chan || {}).oe || '接口待申请')}</span></div></div><div class="ad"><div class="k"><b>抖加</b><span>人工投</span></div><div class="why">没有开放接口，按上面的建议人工投放。</div></div></div>`;
   } else if (k === 'zf') {
@@ -447,6 +485,7 @@ function openAgent(k) {
     body = `<div class="blk full">${old.length ? `<div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:12px"><button class="btn" data-bulk>把 7 天前的旧提醒（${old.length} 件）都标成「不用管」</button><span style="color:var(--faint);font-size:12px">这些提醒最近 7 天没再出现过</span></div>` : ''}${todoHtml(S.todos)}</div>`;
   }
   $('#mTitle').textContent = title; $('#mSub').textContent = sub; $('#mBody').innerHTML = body;
+  const YD = zD(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), -1); if (!S.sample && ['biz', 'content', 'ads'].includes(k)) dqOpen(k, YD);
   if (!S.sample && k === 'zf' && S.zf && !S.zf.none) dqOpen('zf', S.zf.last || S.zf.yDate);
   if (!S.sample && k === 'tuan' && S.tuan && !S.tuan.none) dqOpen('tuan', S.tuan.last);
   if (!S.sample && k === 'rep') dqOpen('rep', S.date && /^\d{4}-\d{2}-\d{2}$/.test(S.date) ? S.date : zD(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), -1));

@@ -75,6 +75,7 @@ function createWeb({ zf, dyl, tuan, tijianReal, feat, cfg, brief, log, activity,
   // 老板驾驶舱的数据：算一次要读好几张飞书表（约 10 秒）。原来缓存 3 分钟就作废，林总每次打开都要等 10 秒，等的时候页面上还摆着示例数字（2026-11-29 夜里巡检发现）。
   // 现在：有旧的先给旧的（标 stale，页面显示「N 分钟前的数据，更新中」并自己再取一次），后台同一时间只算一份；算好存盘，服务重启后也能马上给上一次的。不额外定时去读飞书，没人看就不算。
   const STATE_F = path.join(process.env.BOT_DATA_DIR || path.join(__dirname, '..'), 'cockpit-state.json');
+  let lastFacts = null; // 最近一次读到的飞书数据（内容发布明细、推广通明细），给按时段看的接口用
   let cache = null, flight = null; try { const c = JSON.parse(fs.readFileSync(STATE_F, 'utf8')); if (c && c.v && c.at) cache = c; } catch (e) { }
   function refreshState() { if (!flight) flight = computeState().then(v => { cache = { at: Date.now(), v }; try { const t = STATE_F + '.tmp'; fs.writeFileSync(t, JSON.stringify(cache), { mode: 0o600 }); fs.renameSync(t, STATE_F); } catch (e) { } return v; }).finally(() => { flight = null; }); return flight; }
   async function state() {
@@ -95,7 +96,7 @@ function createWeb({ zf, dyl, tuan, tijianReal, feat, cfg, brief, log, activity,
     } catch (e) { return { none: true, err: e.message }; }
   }
   async function computeState() {
-    const [F, todos, last, adsA, pipe, deepA] = await Promise.all([brief.facts(), brief.listTodos().catch(() => []), brief.latest().catch(() => null), brief.latestAds ? brief.latestAds().catch(() => null) : null, dispatch && dispatch.pipeline ? dispatch.pipeline().catch(() => null) : null, brief.latestKind ? brief.latestKind('内容分析').catch(() => null) : null]);
+    const [F, todos, last, adsA, pipe, deepA] = await Promise.all([brief.facts().then(f => { lastFacts = f; return f; }), brief.listTodos().catch(() => []), brief.latest().catch(() => null), brief.latestAds ? brief.latestAds().catch(() => null) : null, dispatch && dispatch.pipeline ? dispatch.pipeline().catch(() => null) : null, brief.latestKind ? brief.latestKind('内容分析').catch(() => null) : null]);
     const A = activity();
     const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('en-US');
     const pct = x => x == null ? '—' : (x > 0 ? '+' : '') + Math.round(x * 1000) / 10 + '%';
@@ -323,6 +324,27 @@ function createWeb({ zf, dyl, tuan, tijianReal, feat, cfg, brief, log, activity,
       if (p === '/api/ops' && req.method === 'GET' && ops) { const q = k => String(u.searchParams.get(k) || ''), ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); const from = ok(q('from')) ? q('from') : (ok(q('date')) ? q('date') : ''), to = ok(q('to')) ? q('to') : from, mode = ['day', 'week', 'month', 'custom'].includes(q('mode')) ? q('mode') : ''; try { const day = from ? ops.rangeData(from, to, mode || (from === to ? 'day' : 'custom')) : ops.dailyData(); const n = Math.round((Date.parse(day.to) - Date.parse(day.from)) / 864e5) + 1; return send(res, 200, JSON.stringify({ ok: true, role: who === 'ops' ? 'ops' : 'boss', day, trend: ops.trend(Math.min(Math.max(n, +u.searchParams.get('days') || 35), 120), day.to), gj: gj ? gj.status() : null, last: onGj && onGj.lastTexts ? onGj.lastTexts() : {} })); } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
       // 老板在自己浏览器里手动推一次团购数据（Claude 帮拉时用）：只老板、必须带 x-rm-push 头（别的网站跨站发不了这个头）
       if (p === '/api/tuan/push' && req.method === 'POST') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '只老板' })); if (req.headers['x-rm-push'] !== '1') return send(res, 400, JSON.stringify({ error: 'bad' })); let b = ''; for await (const c of req) { b += c; if (b.length > 2e7) break; } try { const j = JSON.parse(b || '{}'); const r = j.src === 'dy' ? dyl.ingest(j.data || {}) : tuan.ingest(j.data || {}); cache && (cache.at = Math.min(cache.at, Date.now() - 4 * 60e3)); return send(res, 200, JSON.stringify(r)); } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
+      if ((p === '/api/biz' || p === '/api/content' || p === '/api/ads') && req.method === 'GET') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '只老板' })); const from = String(u.searchParams.get('from') || ''), to = String(u.searchParams.get('to') || '');
+        try { if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('日期不对'); const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) throw new Error('最多选 120 天');
+          const ad = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10); const pf = ad(from, -days), pt = ad(from, -1); const base = { ok: true, from, to, days, pf, pt };
+          if (p === '/api/biz') { // 经营：营业额、堂食外卖、开台、各店，和上一段（同样天数）、去年同期比
+            const C = ops.rangeData(from, to, from === to ? 'day' : 'custom'); const rows = (C.rows || []).filter(r => !r.missing).map(r => ({ store: r.store, total: r.total, dine: r.dine, takeout: r.takeout, tables: r.tables, guests: r.guests, flip: r.flip, perCap: r.perCap, tableAvg: r.tableAvg, wow: r.c && r.c.total ? r.c.total.wow : null, yoy: r.c && r.c.total ? r.c.total.yoy : null, n: r.n, refundAmt: r.refundAmt, giftAmt: r.giftAmt, loss: r.loss }));
+            const tr = ops.trend(Math.min(days, 92), to).map(o => ({ d: o.date, t: Object.entries(o).filter(([k]) => k !== 'date').reduce((t, [, v]) => t + (v || 0), 0) }));
+            return send(res, 200, JSON.stringify(Object.assign(base, { prevName: C.prevName, lyName: C.lyName, T: { total: C.T.total, dine: C.T.dine, takeout: C.T.takeout, tables: C.T.tables, guests: C.T.guests, wow: C.T.wow, yoy: C.T.yoy }, rows, top: (C.T.top || []).slice(0, 12), daily: tr, missing: (C.rows || []).filter(r => r.missing).map(r => r.store) }))); }
+          const F = lastFacts || await brief.facts().then(f => (lastFacts = f));
+          if (p === '/api/content') { // 内容：各平台发了多少、谁发的、哪条数据好
+            const P = {}, PP = {}, per = {}, daily = {}, top = [];
+            for (const [plat, L] of Object.entries(F._items || {})) { P[plat] = 0; PP[plat] = 0;
+              for (const x of L) { if (x.ds >= from && x.ds <= to) { P[plat]++; daily[x.ds] = daily[x.ds] || {}; daily[x.ds][plat] = (daily[x.ds][plat] || 0) + 1; const pk = x.person || '（没写人员）'; per[pk] = per[pk] || { n: 0, views: 0 }; per[pk].n++; per[pk].views += x.views || 0; if (x.views != null) top.push({ plat, acc: x.acc, person: x.person, store: x.store, title: x.title, ds: x.ds, views: x.views, eng: x.eng, er: x.views ? Math.round(x.eng / x.views * 1000) / 10 : 0, boosted: !!x.boosted }); } else if (x.ds >= pf && x.ds <= pt) PP[plat]++; } }
+            const D = []; for (let d = from; d <= to; d = ad(d, 1)) D.push(Object.assign({ d }, daily[d] || {}));
+            return send(res, 200, JSON.stringify(Object.assign(base, { P, PP, daily: D, persons: Object.entries(per).map(([k, v]) => ({ person: k, n: v.n, views: v.views })).sort((a, b) => b.n - a.n).slice(0, 30), top: top.sort((a, b) => b.views - a.views).slice(0, 20), at: F.date }))); }
+          // 投放：推广通花费、带来的团购单、浏览、每单成本，按店，和上一段比
+          const R = F._tgtRows || []; const z = () => ({ spend: 0, orders: 0, views: 0, imp: 0, clk: 0 }); const add = (a, r) => { a.spend += r.spend; a.orders += r.orders; a.views += r.views; a.imp += r.imp; a.clk += r.clk; };
+          const C = z(), Pv = z(), S = {}, SP = {}, dd = {}; for (const r of R) { if (r.ds >= from && r.ds <= to) { add(C, r); add(S[r.store] = S[r.store] || z(), r); add(dd[r.ds] = dd[r.ds] || z(), r); } else if (r.ds >= pf && r.ds <= pt) { add(Pv, r); add(SP[r.store] = SP[r.store] || z(), r); } }
+          let last = ''; R.forEach(r => { if (r.ds > last) last = r.ds; }); const D = []; for (let d = from; d <= to; d = ad(d, 1)) D.push(Object.assign({ d }, dd[d] || z()));
+          const stores = Object.keys(Object.assign({}, S, SP)).map(k => ({ store: k, c: S[k] || z(), p: SP[k] || null })).sort((a, b) => b.c.spend - a.c.spend);
+          return send(res, 200, JSON.stringify(Object.assign(base, { C, P: Pv, stores, daily: D, last, verdicts: F.tgt ? (F.tgt.stores || []).map(o => ({ store: o.store, verdict: o.verdict, why: o.why, todo: o.todo })) : [], suggest: (F.suggest || []).slice(0, 8), chan: null })));
+        } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
       if ((p === '/api/tuan' || p === '/api/rep') && req.method === 'GET') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '只老板' })); const from = String(u.searchParams.get('from') || ''), to = String(u.searchParams.get('to') || '');
         try { if (p === '/api/tuan') return send(res, 200, JSON.stringify(Object.assign({ ok: true }, tuan.range(from, to))));
           // 口碑：评分（每店取这段里最后一天）、各平台差评数、差评原文；和上一段比（林总 12-02）

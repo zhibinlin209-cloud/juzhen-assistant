@@ -122,6 +122,7 @@ function createBrief({ cfg, api, log, llm, store }) {
         const T = (await table(priv, '推广通数据')) || [];
         if (T.length) {
           const rows = T.map(f => ({ d: typeof f['日期'] === 'number' ? bjDay(f['日期']) : null, store: canon(val(f['门店'])), spend: num(f['花费']) || 0, orders: (f['30日团购订单数'] !== undefined && f['30日团购订单数'] !== null) ? (num(f['30日团购订单数']) || 0) : (num(f['团购订单量']) || 0), orders0: num(f['团购订单量']) || 0, a30: f['30日团购订单数'] !== undefined && f['30日团购订单数'] !== null, views: num(f['商户浏览量']) || 0, imp: num(f['曝光']) || 0, clk: num(f['点击']) || 0 })).filter(r => r.d !== null);
+          F._tgtRows = rows.map(r => Object.assign({ ds: new Date(r.d * DAY).toISOString().slice(0, 10) }, r)); // 驾驶舱「投放」按时段看用（林总 12-02），不发给页面
           F.tgt = tgtAnalyze(rows, today, dayStr); { const rec = rows.filter(r => r.d > today - 29 && r.spend > 0); F.tgt.a30share = rec.length ? rec.filter(r => r.a30).length / rec.length : 0; }
           const flags = F.tgt.flags;
           flags.forEach(x => F.alerts.push(x));
@@ -142,6 +143,7 @@ function createBrief({ cfg, api, log, llm, store }) {
         const items = R.map(f => ({ d: typeof f['发布日期'] === 'number' ? bjDay(f['发布日期']) : null, acc: String(val(f[D.acc]) || '').trim(), person: String(val(f[D.person]) || '').trim(), store: String(val(f[D.store]) || '').trim(), title: titleOf(f['标题(供AI读取)'] || f['标题']), views: D.views(f), eng: D.eng(f), boosted: String(val(f['投流状态']) || '') === '已投流' })).filter(x => x.d !== null);
         const yItems = items.filter(x => x.d === y);
         const persons = {}; yItems.forEach(x => { const k = x.person || '未填人员'; persons[k] = (persons[k] || 0) + 1; });
+        (F._items = F._items || {})[D.plat] = items.filter(x => x.d !== null).map(x => Object.assign({ ds: new Date(x.d * DAY).toISOString().slice(0, 10) }, x)); // 驾驶舱「内容」按时段看用
         F.content[D.plat] = { yesterday: yItems.length, last7: items.filter(x => x.d > y - 7 && x.d <= y).length, byPerson: persons };
         const med = {}; items.filter(x => x.d > today - 31 && x.views !== null).forEach(x => (med[x.acc] = med[x.acc] || []).push(x.views));
         items.filter(x => x.d > y - 7 && x.d <= y && x.views !== null).forEach(x => { const m = median(med[x.acc] || []); F.top7.push({ plat: D.plat, acc: x.acc, title: x.title, date: dayStr(x.d), views: x.views, times: m ? Math.round(x.views / m * 10) / 10 : null, engRate: x.views ? Math.round(x.eng / x.views * 1000) / 10 : 0, boosted: x.boosted }); });
