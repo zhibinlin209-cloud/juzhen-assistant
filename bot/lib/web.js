@@ -5,7 +5,7 @@
 const http = require('http'); const fs = require('fs'); const path = require('path'); const crypto = require('crypto');
 const DAY = 864e5;
 
-function createWeb({ dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb }) {
+function createWeb({ zf, dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb }) {
   const key = crypto.createHash('sha256').update('xiju-cockpit:' + (cfg.appSecret || '') + ':' + (cfg.cockpitSalt || '')).digest();
   const b64 = b => Buffer.from(b).toString('base64url');
   const sign = (who, exp, kind) => { const body = `${kind}.${who}.${exp}`; return b64(body) + '.' + crypto.createHmac('sha256', key).update(body).digest('base64url'); };
@@ -111,6 +111,8 @@ function createWeb({ dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bos
     const gkey = t => t.type === '投放建议' ? 'ad|' + t.id : t.type + '|' + String(t.title).replace(/[\d.,，%+\-→←\s]+/g, '#');
     const groups = new Map(), shown = []; const dayOf = t => (String(t.detail).match(/\d{1,2}\/\d{1,2}/) || [''])[0];
     todos.forEach(t => { const pend = t.status === '待定'; if (!pend && Date.now() - t.last >= 3 * DAY) return; /* 处理过的只留近 3 天的，也按同店同类并成一条 */ const k = (pend ? '' : t.status + '|') + gkey(t), g = groups.get(k); if (g) { g.ids.push(t.id); g.n++; g.since = dayOf(t) || g.since; } else { const o = Object.assign({ ids: [t.id], n: 1, since: '' }, t); groups.set(k, o); shown.push(o); } });
+    let ZF = null; try { ZF = zf ? zf.summary() : null; } catch (e) { ZF = { none: true, err: e.message }; }
+    const zpc = (a, b) => b ? Math.round(a / b * 1000) / 10 + '%' : '—';
     let TU = null; try { TU = tuan ? tuan.summary() : null; } catch (e) { TU = { none: true, err: e.message }; }
     const tuSum = P => P ? ['mt', 'dp', 'dy'].reduce((t, k) => t + (P[k] ? P[k].payAmt : 0), 0) : 0;
     const tuPl = (k, nm) => [nm + ' 昨天', TU && !TU.none && (k === 'dy' ? TU.has.dy : TU.has.mt) ? `${fmt(TU.y[k].payAmt)} 元 / ${TU.y[k].payCnt} 张` : '等插件拉'];
@@ -132,10 +134,14 @@ function createWeb({ dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bos
           kids: F.stores.filter(r => r.dpScore != null || r.mtScore != null).slice(0, 6).map(r => { const b = r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0); return { name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: `点评 ${r.dpScore ?? '—'} · 美团 ${r.mtScore ?? '—'}`, val: b ? `差评 ${b}` : '0', tone: b ? 'bad' : 'ok' }; }) },
         { key: 'tuan', name: '团购 Agent', hue: 'violet', status: TU && !TU.none ? 'ok' : 'wait', big: TU && !TU.none ? fmt(tuSum(TU.y)) : '—', unit: TU && !TU.none ? `元 · ${TU.last.slice(5).replace('-', '/')} 团购成交` : '元 · 等插件拉数据', last: TU && !TU.none ? `数据到 ${TU.last.slice(5).replace('-', '/')}` : '—', next: '每天 8–9 点后', up: '美团 · 点评 · 抖音', down: '插件每天拉一次',
           sub: [tuPl('mt', '美团'), tuPl('dp', '点评'), tuPl('dy', '抖音'), ['近 7 天', TU && !TU.none ? `${fmt(tuSum(TU.w))} 元` + (TU.p && tuSum(TU.p) && TU.prevHas.mt >= 5 && TU.prevHas.dy >= 5 ? `（${pct((tuSum(TU.w) - tuSum(TU.p)) / tuSum(TU.p))}）` : '') : '—']],
-          kids: TU && !TU.none ? TU.stores.slice(0, 6).map(r => { const w = r.w ? tuSum(r.w) : 0, pv = r.p && TU.prevHas.mt >= 5 && TU.prevHas.dy >= 5 ? tuSum(r.p) : 0; return { name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: pv ? '比前 7 天 ' + pct((w - pv) / pv) : '近 7 天', val: fmt(w), tone: pv && (w - pv) / pv < -0.15 ? 'bad' : 'ok' }; }) : [] }
+          kids: TU && !TU.none ? TU.stores.slice(0, 6).map(r => { const w = r.w ? tuSum(r.w) : 0, pv = r.p && TU.prevHas.mt >= 5 && TU.prevHas.dy >= 5 ? tuSum(r.p) : 0; return { name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: pv ? '比前 7 天 ' + pct((w - pv) / pv) : '近 7 天', val: fmt(w), tone: pv && (w - pv) / pv < -0.15 ? 'bad' : 'ok' }; }) : [] },
+        { key: 'zf', name: '桌访 Agent', hue: 'cyan', status: ZF && !ZF.none ? 'ok' : 'wait', big: ZF && !ZF.none ? String(ZF.y.n) : '—', unit: ZF && !ZF.none ? `桌 · 昨晚桌访（${ZF.yDate.slice(5).replace('-', '/')}）` : (ZF && ZF.acct ? '桌 · 等第一次拉数据' : '桌 · 等录入桌访账号'), last: ZF && ZF.okAt ? `拉到 ${new Date(ZF.okAt + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ')}` : '—', next: '每天 7:30 后', up: '桌访 CEM 系统', down: '每天早上拉一次',
+          sub: ZF && !ZF.none ? [['昨晚差评 / 中评', `${ZF.y.bad} / ${ZF.y.mid}`], ['近 7 天差评率', zpc(ZF.w.bad, ZF.w.n) + (ZF.p.n ? `（前 7 天 ${zpc(ZF.p.bad, ZF.p.n)}）` : '')], ['近 7 天新客占比', zpc(ZF.w.nw, ZF.w.n)], ['新客最多来自', ZF.ch.w.slice(0, 2).map(x => x[0]).join('、') || '—']] : [['状态', ZF && ZF.err ? '⚠️ ' + ZF.err.slice(0, 30) : '等数据']],
+          kids: ZF && !ZF.none ? ZF.stores.filter(r => r.w).slice(0, 6).map(r => ({ name: r.store.replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, ''), note: `近7天 ${r.w.n} 桌 · 差评 ${r.w.bad}`, val: r.y ? `${r.y.n} 桌` : '昨晚没录', tone: !r.y ? 'warn' : r.w.n && r.w.bad / r.w.n > 0.08 ? 'bad' : 'ok' })) : [] }
       ],
       dyl: dylSum(),
       tuan: TU,
+      zf: ZF,
       todos: shown.slice(0, 40), todoN: shown.filter(t => t.status === '待定').length, todoRaw: todos.filter(t => t.status === '待定').length, chan: { jg: chJg, oe: chOe }, partial: partial ? { got: reported, all: known } : null,
       stores: F.stores.map(r => ({ store: r.store, revenue: r.revenue, wow: r.wow, yoy: r.yoy ?? null, yoy7: r.yoy7 ?? null, bad: r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0), dp: r.dpScore, mt: r.mtScore, wm: r.wmScore ?? null, dy: r.dyScore ?? null, dpBad: r.dpBad, mtBad: r.mtBad, wmBad: r.wmBad || 0, dyBad: r.dyBad || 0, dpPrev: r.dpScorePrev, mtPrev: r.mtScorePrev })),
       rules: { scoreMin: 4.5, minBy: Object.assign({ dp: null, mt: 4.5, wm: 4.5, dy: 4.5 }, cfg.scoreMinBy || {}), engXhs: 5, engDy: 3, minXhs: 1000, minDy: 3000, hotTimes: 2 },
