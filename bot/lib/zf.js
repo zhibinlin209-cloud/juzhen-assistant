@@ -169,7 +169,11 @@ function createZf({ dataDir, log }) {
     const dishes = Object.values(W.DS).sort((a, b) => b.n - a.n).slice(0, 15).map(g => ({ dish: g.dish, n: g.n, bad: g.bad, mid: g.mid, prev: (P.DS[g.dish] || {}).n || 0, a: top(g.a, 6), st: top(g.st, 4) }));
     const trend = []; for (let k = 13; k >= 0; k--) { const d = addDays(y, -k); const T = agg(pick(d, d)).T; trend.push({ d, n: T.n, bad: T.bad, mid: T.mid }); }
     const recent = pick(addDays(y, -6), y).filter(r => r.sat === '差评' || r.sat === '中评').sort((a, b) => (b.b.localeCompare(a.b)) || (b.t - a.t)).slice(0, 60).map(r => ({ b: r.b, s: r.s, tb: r.tb, sat: r.sat, g: r.g, ch: r.ch.slice(0, 3), di: r.di, ua: r.di.length ? r.ua.filter(a => !r.di.some(x => x.a.includes(a))) : r.ua, ud: r.ud, cm: r.cm, dim: r.dim }));
-    SUM = { none: false, acct: hasApp(), yDate: y, last, okAt: st.okAt || 0, err: st.err || '', role: st.role || '', y: Y.T, w: W.T, p: P.T, m: M.T, stores, dishes, aspects: top(W.AS, 14).map(([a, n]) => [a, n, asp[a] || '']), cats: top(cats), dims: top(W.DM), ch: { w: top(W.CH), p: top(P.CH), m: top(M.CH) }, rep: top(M.RP, 10), trend, recent };
+    // 林总 12-02：做营销最想看「新客从哪知道我们」→ 近 8 周每周各渠道新客桌数（全部门店）＋ 每家店近 30 天渠道占比
+    const R56 = rowsBiz(addDays(y, -55), y); const wk = []; for (let k = 7; k >= 0; k--) { const a = addDays(y, -k * 7 - 6), b2 = addDays(y, -k * 7); const A = agg(R56.filter(r => r.b >= a && r.b <= b2)); wk.push({ a, b: b2, nw: A.T.nw, n: A.T.n, ch: A.CH }); }
+    const chNames = top(wk.reduce((o, w) => { Object.entries(w.ch).forEach(([c, n]) => { o[c] = (o[c] || 0) + n; }); return o; }, {})).map(x => x[0]);
+    const chStore = stores.filter(r => r.m && r.m.nw).map(r => ({ store: r.store, nw: r.m.nw, ch: Object.fromEntries(Object.entries((M.S[r.store] || {}).ch || {})) }));
+    SUM = { none: false, acct: hasApp(), yDate: y, last, okAt: st.okAt || 0, err: st.err || '', role: st.role || '', y: Y.T, w: W.T, p: P.T, m: M.T, stores, dishes, aspects: top(W.AS, 14).map(([a, n]) => [a, n, asp[a] || '']), cats: top(cats), dims: top(W.DM), ch: { w: top(W.CH), p: top(P.CH), m: top(M.CH) }, rep: top(M.RP, 10), trend, recent, chWeeks: wk, chNames, chStore };
     sumKey = key; return SUM;
   }
   // 早上简报里带的一段（只老板）
