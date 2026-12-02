@@ -32,7 +32,7 @@ const LAYOUTS = {
   bigarea: { name: '按区 品类＋店名（大字）', desc: '白底大字：区域，下面一行「品类 店名 店名」', list: 1 }
 };
 
-function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, roster: rosterSrc, register }) {
+function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, roster: rosterSrc, register, onSrList }) {
   const D = path.join(dataDir, 'gl'); const BD = path.join(D, 'batches'), PD = path.join(D, 'photos'); [D, BD, PD].forEach(d => fs.mkdirSync(d, { recursive: true }));
   const rj = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
   const wj = (f, v) => { const t = f + '.tmp'; fs.writeFileSync(t, JSON.stringify(v)); fs.renameSync(t, f); };
@@ -1094,9 +1094,19 @@ ${SAMPLE}
       // 派发用的下拉名单（林总 2026-11-30）：账号名单、人员名单，在「派发·发布」页粘贴，一行一个
       if (p === '/api/picks' && req.method === 'GET') { const P = rj(path.join(D, 'picks.json'), {}); return J(res, { ok: true, accts: P.accts || [], people: P.people || [] }); }
       if (p === '/api/picks' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 200000)); const clean = a => [...new Set(String(a || '').split(/\r?\n/).map(x => x.replace(/\t+/g, ' ').trim()).filter(Boolean))].slice(0, 500).map(x => x.slice(0, 40)); const P = rj(path.join(D, 'picks.json'), {}); if (j.accts !== undefined) P.accts = clean(j.accts); if (j.people !== undefined) P.people = clean(j.people); wj(path.join(D, 'picks.json'), P); return J(res, { ok: true, accts: P.accts || [], people: P.people || [] }); }
+      // 素人号名单（林总 12-02：以同事发来的最新 Excel 为准）：人员 / 账号 / 主页链接；派发选人时按它带账号
+      if (p === '/api/srlist') { const SRF = path.join(D, 'srlist.json');
+        if (req.method !== 'POST') return J(res, { ok: true, list: rj(SRF, { rows: [] }) });
+        if (!isBoss) return send(res, 403, '{"ok":false,"error":"只有林总能换名单"}');
+        const j = JSON.parse(await body(req, 4e6) || '{}'); let rows = Array.isArray(j.rows) ? j.rows : [];
+        if (j.xlsx) { const R = require('./xlsx').readXlsx(Buffer.from(String(j.xlsx), 'base64')); const hi = R.findIndex(r => r.some(c => /人员/.test(c || '')) && r.some(c => /账号/.test(c || ''))); if (hi < 0) throw new Error('表里要有「人员」「账号」两列'); const H = R[hi].map(c => String(c || '').trim()); const iP = H.findIndex(c => /人员/.test(c)), iA = H.findIndex(c => /账号/.test(c)), iU = H.findIndex(c => /链接|主页/.test(c)); rows = R.slice(hi + 1).map(r => ({ person: r[iP], acct: r[iA], url: iU >= 0 ? r[iU] : '' })); }
+        rows = rows.map(r => ({ person: String(r.person || '').trim(), acct: String(r.acct ?? '').trim(), url: String(r.url || '').trim() })).filter(r => r.person && r.acct).map(r => Object.assign(r, { plat: /douyin\.com/.test(r.url) ? 'dy' : 'xhs' }));
+        if (!rows.length) throw new Error('名单是空的'); wj(SRF, { at: Date.now(), by: me.name, rows }); let fs2 = null; if (onSrList) { try { fs2 = await onSrList(rows); } catch (e) { fs2 = { error: e.message.slice(0, 120) }; } }
+        log(`[攻略平台] ${me.name} 更新素人号名单 ${rows.length} 个账号`); return J(res, { ok: true, n: rows.length, people: new Set(rows.map(r => r.person)).size, feishu: fs2 }); }
       if (p === '/api/people') { const L = await roster(); const P = rj(path.join(D, 'picks.json'), {}); const M = new Map(); const get = nm => { if (!M.has(nm)) M.set(nm, { name: nm, accts: {} }); return M.get(nm); }; const PK = { 小红书: 'xhs', 抖音: 'dy' };
         L.forEach(r => { if (!r.name) return; const o = get(r.name); const k = PK[r.plat]; if (k && r.acct) { o.accts[k] = o.accts[k] || []; if (!o.accts[k].includes(r.acct)) o.accts[k].push(r.acct); } }); (P.people || []).forEach(nm => get(nm));
-        return J(res, { ok: true, people: [...M.values()].sort((a, c) => a.name.localeCompare(c.name, 'zh')), plats: PLATS.map(x => ({ k: x.k, n: x.n })) }); }
+        const SR = rj(path.join(D, 'srlist.json'), { rows: [] }).rows || []; const srSeen = new Set(); SR.forEach(r => { const o = get(r.person); o.sr = 1; const k = r.plat || 'xhs'; if (!srSeen.has(r.person + k)) { srSeen.add(r.person + k); o.accts[k] = []; } if (!o.accts[k].includes(r.acct)) o.accts[k].push(r.acct); }); // 素人号名单以最新的为准：名单里有的人，这个平台的账号只用名单上的
+        return J(res, { ok: true, srAt: SR.length ? rj(path.join(D, 'srlist.json'), {}).at : 0, people: [...M.values()].sort((a, c) => a.name.localeCompare(c.name, 'zh')), plats: PLATS.map(x => ({ k: x.k, n: x.n })) }); }
       if (p === '/api/roster') { const L = await roster(); return J(res, { ok: true, roster: L, diag: isBoss ? RO.diag : undefined }); }
       if (p === '/api/settle' && req.method === 'GET') { if (me.role === 'review') return send(res, 403, '{"ok":false,"error":"审稿账号看不了结算"}'); /* 审稿账号的导航里本来就没有结算，接口也拦上 */ const mon = /^\d{4}-\d{2}$/.test(u.searchParams.get('month') || '') ? u.searchParams.get('month') : bjDay().slice(0, 7); return J(res, { ok: true, month: mon, rates: rates(), rows: settle(mon) }); }
       if (p === '/api/settle' && req.method === 'POST' && isBoss) { const j = JSON.parse(await body(req, 20000));

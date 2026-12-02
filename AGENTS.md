@@ -332,3 +332,9 @@
 - 改了：glweb.js / web.js 的 send() 浏览器支持就 gzip（>1.4KB 的 json/html/js/text）；爆款库卡片和已选模板缩略图走 `/img/<id>/<f>?w=360`（thumbOf 用 canvas 第一次现做、存 data/gl/thumb/），图片缓存从 1 天改 30 天；glib 列表索引（slim）不再带 topComments 和 ai.pagesText（详情页 /api/lib/:id 还是全的）。
 - **12-02 早上的事故**：导入爆文工厂时在 gl.html 一个 const 声明中间写了 `//` 注释，把后面的 noTxt 声明注释掉了，整段脚本语法错（09:20 左右上线，约 25 分钟后修好）。以后改完一定看 `node scripts/check-gl.js` 的**全部**输出，不要只看最后两行。
 - 还没做：nginx 开 HTTP/2（要在服务器 https.conf 的 listen 443 加 http2，走阿里云云助手），能让一个页面里几十个请求并行，等林总点头再动。
+
+### 2026-12-02 素人号名单（同事发的最新「素人号人员账号信息」，林总：以这个为准）
+- 攻略平台「派发·发布」页底部（只林总看得到）可上传名单 Excel（人员 / 账号 / 主页链接）→ POST /api/srlist（xlsx base64 或 rows），存 `data/gl/srlist.json`；主页链接是 douyin 的算抖音号，其余算小红书号。
+- /api/people（派发弹窗选人）：名单里有的人，这个平台的账号只用名单上的（覆盖营销部分发名单里的旧账号）。
+- 同时调 index.js 传进来的 onSrList → people.importSr()：把 人员+账号 补进私密表「人员账号对照」（姓名+账号对上就更新，没有就新增，备注写「素人号名单」，不删任何行），群里登记时按账号认人更准。
+- 12-02 第一次导入：54 个账号（红米01–10、苹果xx 这类是手机编号当人员名；红米07 没账号跳过）。

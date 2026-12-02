@@ -82,6 +82,16 @@ function createPeople({ cfg, api, log }) {
     r = hit(p => p.微信名 && (n.includes(norm(p.微信名)) || norm(p.微信名).includes(n)) && n.length >= 3); if (r.length === 1) return r[0];
     return null;
   }
-  return { importSettle, list, linkAliases, resolve, resolveAll, parseSettle };
+  // 素人号名单（林总 12-02：同事发来的最新「素人号人员账号信息」以这个为准）：人员 + 账号 → 补进对照表（按 姓名+账号 对上就更新，没有就新增；不删任何行）
+  async function importSr(rows) {
+    const A = app(), T = await table(); const ex = await list(true); const now = Date.now(); const add = [], upd = [];
+    for (const r of rows) { const k = r.plat === 'dy' ? '抖音账号' : '小红书账号'; const e = ex.find(x => norm(x.真实姓名) === norm(r.person) && norm(x[k]) === norm(r.acct)) || ex.find(x => norm(x.真实姓名) === norm(r.person) && !x[k]);
+      const fields = { 真实姓名: r.person, [k]: r.acct, 备注: '素人号名单' + (r.url ? '：' + r.url.split('?')[0] : ''), 更新时间: now };
+      if (e) { if (norm(e[k]) !== norm(r.acct) || !/素人号名单/.test(e.备注 || '')) upd.push({ record_id: e.id, fields }); } else add.push({ fields }); }
+    for (let i = 0; i < add.length; i += 100) await api.call('POST', `/bitable/v1/apps/${A}/tables/${T}/records/batch_create`, { records: add.slice(i, i + 100) });
+    for (let i = 0; i < upd.length; i += 100) await api.call('POST', `/bitable/v1/apps/${A}/tables/${T}/records/batch_update`, { records: upd.slice(i, i + 100) });
+    cache = null; log(`[人员] 素人号名单：新增 ${add.length}，更新 ${upd.length}`); return { added: add.length, updated: upd.length };
+  }
+  return { importSettle, importSr, list, linkAliases, resolve, resolveAll, parseSettle };
 }
 module.exports = { createPeople, parseSettle, norm };

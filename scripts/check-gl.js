@@ -14,7 +14,7 @@ function undef(src, extra) {
   const ok = new Set(('document window location fetch setTimeout clearTimeout setInterval clearInterval Promise JSON Math Date String Number Array Object Set Map RegExp Error URL URLSearchParams Blob FileReader Image navigator console parseInt parseFloat isNaN encodeURIComponent decodeURIComponent confirm alert prompt requestAnimationFrame localStorage Boolean AbortSignal FormData File atob btoa history Intl Symbol crypto require Buffer process if for while switch return typeof function catch await new async of rgba var min max calc gradient url ' + extra).split(/\s+/));
   const out = new Map(); const reCall = /(?<![.\w$])([A-Za-z_$][\w$]*)\s*\(/g; while ((m = reCall.exec(src))) { const n = m[1]; if (!defs.has(n) && !ok.has(n)) out.set(n, (out.get(n) || 0) + 1); } return [...out.keys()];
 }
-const u1 = undef(js, 'sec fn'), u2 = undef(fs.readFileSync(path.join(root, 'bot/lib/glweb.js'), 'utf8'), 'log bossDm vision rosterSrc');
+const u1 = undef(js, 'sec fn'), u2 = undef(fs.readFileSync(path.join(root, 'bot/lib/glweb.js'), 'utf8'), 'log bossDm vision rosterSrc onSrList');
 if (u1.length) { bad++; console.log('gl.html 里调用了但没定义：' + u1.join('、')); } else console.log('函数都在 OK  bot/cockpit/gl.html');
 if (u2.length) { bad++; console.log('glweb.js 里调用了但没定义：' + u2.join('、')); } else console.log('函数都在 OK  bot/lib/glweb.js');
 try { fs.unlinkSync(tmp); } catch (e) { }
