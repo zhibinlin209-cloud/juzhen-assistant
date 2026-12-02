@@ -44,13 +44,13 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   try { Object.values(LAYOUTS).forEach(v => { if (v.fromTitle && !v.from && glib && glib.query) { const g = (glib.query({ n: 1e6 }).items || []).find(x => String(x.title || '').includes(v.fromTitle)); if (g) v.from = g.id; } }); } catch (e) { } // 专属版式按原帖标题找回原帖编号
   { const f = path.join(D, 'layreq.json'), R = rj(f, {}); let ch = false; Object.entries(LAYOUTS).forEach(([k, v]) => { if (v.from && R[v.from] && R[v.from].status !== 'done') { R[v.from].status = 'done'; R[v.from].key = k; ch = true; } }); if (ch) wj(f, R); } // 照爆款做好的新版式（LAYOUTS 里写 from: 原帖编号），启动时把「做成新版式」的排队标成已做好
   // 爆款库分类（林总 2026-11-30）：大类「品宣爆款」「攻略爆款」两个固定（可改名、不能删），其余同事自己加；一篇可以多选。范文录入时选攻略/品宣，自动进爆款库对应分类
-  const LTF = path.join(D, 'libtags.json'); const BASE_TAGS = [{ id: 'px', name: '品宣爆款' }, { id: 'gl', name: '攻略爆款' }];
+  const LTF = path.join(D, 'libtags.json'); const BASE_TAGS = [{ id: 'px', name: '品宣爆款' }, { id: 'gl', name: '攻略爆款' }, { id: 'dy', name: '抖音模板' }]; // 抖音模板：林总 12-02，爆文工厂导入的抖音图文默认归这一类
   const libTags = () => { const T = rj(LTF, {}); T.list = Array.isArray(T.list) ? T.list : []; BASE_TAGS.slice().reverse().forEach(b => { if (!T.list.some(x => x.id === b.id)) T.list.unshift(Object.assign({}, b)); }); T.map = T.map || {}; return T; };
   const refKind = r => (r.kind === 'px' ? 'px' : 'gl'); // 老范文都是攻略
   const refTags = (r, T) => T.map[r.id] || [refKind(r)];
   const refItem = (r, T) => ({ id: r.id, ref: 1, title: r.name, author: r.by || '我们', files: r.imgs || [], img: (r.imgs || [])[0] ? `/refimg/${r.id}/${r.imgs[0]}` : '', pages: (r.imgs || []).length, heat: 0, collects: 0, daily: 0, firstAt: r.at || 0, ut: refTags(r, T), kind: refKind(r) });
   function libQuery(f) { const T = libTags(); const ut = String(f.ut || ''); const off = +f.off || 0, n = +f.n || 60;
-    const r0 = glib.query(Object.assign({}, f, { off: 0, n: 1e6 })); let items = r0.items.map(x => Object.assign({}, x, { ut: T.map[x.id] || [] }));
+    const r0 = glib.query(Object.assign({}, f, { off: 0, n: 1e6 })); let items = r0.items.map(x => Object.assign({}, x, { ut: T.map[x.id] || (x.platform === 'dy' ? ['dy'] : []) }));
     const aiF = ['cat', 'type', 'trick', 'text', 'hot', 'days'].some(k => f[k]); // 筛了 AI 拆解的条件，就不混范文进来
     let own = aiF ? [] : refs().map(r => refItem(r, T)).filter(x => !f.q || (x.title + x.author).includes(f.q));
     if (ut === 'none') { items = items.filter(x => !x.ut.length); own = []; } else if (ut) { items = items.filter(x => x.ut.includes(ut)); own = own.filter(x => x.ut.includes(ut)); }
@@ -192,12 +192,12 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   const layHidden = () => new Set(META.layHide || []); // 林总 11-30：照爆款加进来的版式可以「移出版式」（专属版式在代码里，移出就是藏起来）
   const allLayouts = () => { const hid = layHidden(); const o = Object.assign({}, LAYOUTS, dynLayouts()); Object.keys(o).forEach(k => { if (hid.has(k)) o[k] = Object.assign({}, o[k], { hidden: 1 }); }); return o; }; // 移出的只是不在列表里显示，已出的稿照样按它画
   function layReq(id, me) { const R = rj(path.join(D, 'layreq.json'), {}); if (R[id]) return R[id]; if (builtFor(id)) return { id, status: 'done', key: builtFor(id) };
-    let title = '', lay = '', pages = ''; if (/^r[0-9a-z]+$/.test(id)) { const r = refs().find(x => x.id === id); if (!r) throw new Error('没有这篇范文'); title = r.name; pages = r.imgDesc || ''; } else { const g = /^[0-9a-f]{24}$/.test(id) && glib.get(id); if (!g) throw new Error('爆款库里没有这篇'); title = g.title; lay = (g.ai && g.ai.layout) || ''; pages = (g.ai && g.ai.pagesText) || ''; }
+    let title = '', lay = '', pages = ''; if (/^r[0-9a-z]+$/.test(id)) { const r = refs().find(x => x.id === id); if (!r) throw new Error('没有这篇范文'); title = r.name; pages = r.imgDesc || ''; } else { const g = (glib && glib.NID || /^[0-9a-f]{24}$/).test(id) && glib.get(id); if (!g) throw new Error('爆款库里没有这篇'); title = g.title; lay = (g.ai && g.ai.layout) || ''; pages = (g.ai && g.ai.pagesText) || ''; }
     const A = rj(AF, { items: [] }); const ask = { id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 4), text: `【做成新版式】把爆款库这篇照原帖一模一样做成一个固定版式，加进 AI 出稿的版式列表（LAYOUTS 里写 from: '${id}'，已经照它出的稿会自动换成新版式）：《${String(title).slice(0, 40)}》 编号 ${id}。原帖版式：${String(lay).slice(0, 200)}。内页：${String(pages).replace(/\s+/g, ' ').slice(0, 400)}`, page: 'gen', by: me.name, byId: me.id, role: me.role, at: Date.now(), status: 'todo' }; A.items.push(ask); wj(AF, A);
     R[id] = { id, title: String(title).slice(0, 60), by: me.name, at: Date.now(), status: 'todo', ask: ask.id }; wj(path.join(D, 'layreq.json'), R);
     if (bossDm && me.role !== 'boss') bossDm(`📐 ${me.name} 想把爆款《${String(title).slice(0, 30)}》做成新版式，已排进需求箱`).catch(() => { }); return R[id]; }
   function pinTpl(id) { if (/^r[0-9a-z]+$/.test(String(id || ''))) { const r = refs().find(x => x.id === String(id)); if (!r) throw new Error('没有这篇范文'); return { id: r.id, title: String(r.name || '').slice(0, 60), sub: '自家范文', text: String(r.text || ''), pages: r.imgDesc || '', src: '范文', pin: true }; }
-    const g = /^[0-9a-f]{24}$/.test(String(id || '')) && glib && glib.get ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
+    const g = glib && glib.get && (glib && glib.NID || /^[0-9a-f]{24}$/).test(String(id || '')) ? glib.get(String(id)) : null; if (!g) throw new Error('爆款库里没有这一篇');
     const text = String(g.desc || '').trim().slice(0, 900), pages = String((g.ai && g.ai.pagesText) || '').trim().slice(0, 900); if ((text + pages).length < 30) throw new Error(`《${String(g.title || '').slice(0, 20)}》没读到正文和内页文字，没法照着写，把它去掉再试`);
     return { id: String(id), title: String(g.title || '').slice(0, 60), sub: (g.ai && g.ai.trick) || '指定爆款', text, pages, src: '爆款库', pin: true }; }
   // 一键出一套（林总 2026-11-28：学爆文工厂一次出 30 篇、30 个版式）：每篇换一个版式，这家店用得少的排前面
@@ -522,7 +522,8 @@ ${shopLines}
     if (picked.length === 1) layout = picked[0]; else if (layout === 'mix_pick' && !picked.length) throw new Error('先选版式');
     const mix = picked.length > 1 ? 'pick' : layout === 'mix_all' ? 'all' : /^mix/.test(String(layout)) ? 'list' : ''; // 一批里每篇换一个版式：自己勾的几个 / 全部清单类 / 全部版式
     const B = briefs().find(b => b.id === briefId); if (!B) throw new Error('没找到任务书'); if (!mix && !LAYOUTS[layout] && layout !== 'pin' && !/^tp_/.test(String(layout))) throw new Error('没有这个版式');
-    const pins = [...new Set([].concat(opt.tpls || [], opt.tpl || []).map(String).filter(Boolean))].slice(0, 30).map(pinTpl); // 爆款库里选了几篇当模板：每篇稿学其中一篇，按顺序轮着来
+    const pinIds = [...new Set([].concat(opt.tpls || [], opt.tpl || []).map(String).filter(Boolean))].slice(0, 30); for (const id of pinIds) { try { if (glib && glib.readPages) await glib.readPages(id); } catch (e) { } } // 爆文工厂导入的纯文字图先读一次内页文字
+    const pins = pinIds.map(pinTpl); // 爆款库里选了几篇当模板：每篇稿学其中一篇，按顺序轮着来
     if ((layout === 'pin' || picked.includes('pin')) && !pins.length) throw new Error('「照原帖版式」要先在爆款库选模板'); pins.forEach(t => tplStyle(t.id).catch(() => { })); if (layout === 'pin' || picked.includes('pin')) pins.forEach(t => { try { layReq(t.id, { name: by, id: '', role: 'ops' }); } catch (e) { } }); // 林总：选了模板就照模板出；还没有专属版式的自动排进去做 // 先去看原帖版式，写稿的时候就看完了
     const all = stores(); const main = all.find(s => s.id === B.store); if (!main) throw new Error('任务书的主店不在门店池');
     const pool = poolOf(B, all, main);
@@ -1020,7 +1021,7 @@ ${SAMPLE}
     const me = userOf(req);
     if (!me) { if (p.startsWith('/api/') || p.startsWith('/img/')) return send(res, 401, '{"ok":false,"error":"请先登录"}'); return send(res, 200, loginPage(''), 'text/html; charset=utf-8'); }
     if (p === '/' || p === '/index.html') { const h = page(); return h ? send(res, 200, h, 'text/html; charset=utf-8') : send(res, 503, '页面更新中'); }
-    m = p.match(/^\/img\/([0-9a-f]{24})\/(\d+\.(?:jpg|png|webp))$/);
+    m = p.match(/^\/img\/([0-9a-f]{24}|dy[0-9A-Za-z]{2,30})\/(\d+\.(?:jpg|png|webp))$/);
     if (m) { const f = glib.imgPath(m[1], m[2]); if (!f) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); }
     const isBoss = me.role === 'boss', canWork = me.role === 'boss' || me.role === 'ops';
     if (me.role === 'writer' && !/^\/(api\/(me|mine|submit|briefs|asks)|up\/)/.test(p)) return send(res, 403, '{"ok":false,"error":"写手账号只能投稿"}');
@@ -1109,14 +1110,14 @@ ${SAMPLE}
       if (p === '/api/cmt/peek') return J(res, { ok: true, known: noteTextOf(u.searchParams.get('url') || '') });
       if (p === '/api/pubs') return J(res, { ok: true, pubs: pubs(), today: bjDay() });
       if (p === '/api/lib') return J(res, libQuery(Object.fromEntries(u.searchParams)));
-      m = p.match(/^\/api\/lib\/([0-9a-f]{24})$/); if (m) { const n = glib.get(m[1]); if (n) n.ut = libTags().map[n.id] || []; return J(res, n ? { ok: true, note: n } : { ok: false, error: '没有这篇' }); }
-      m = p.match(/^\/api\/tplstyle\/([0-9a-f]{24}|r[0-9a-z]+)$/); if (m) return J(res, { ok: true, style: await tplStyle(m[1]) });
+      m = p.match(/^\/api\/lib\/([0-9a-f]{24}|dy[0-9A-Za-z]{2,30})$/); if (m) { const n = glib.get(m[1]); if (n) n.ut = libTags().map[n.id] || (n.platform === 'dy' ? ['dy'] : []); return J(res, n ? { ok: true, note: n } : { ok: false, error: '没有这篇' }); }
+      m = p.match(/^\/api\/tplstyle\/([0-9a-f]{24}|dy[0-9A-Za-z]{2,30}|r[0-9a-z]+)$/); if (m) return J(res, { ok: true, style: await tplStyle(m[1]) });
       m = p.match(/^\/api\/lib\/(r[0-9a-z]+)$/); if (m) { const r = refs().find(x => x.id === m[1]); if (!r) return J(res, { ok: false, error: '没有这篇范文' }); return J(res, { ok: true, note: Object.assign(refItem(r, libTags()), { desc: r.text, imgDesc: r.imgDesc || '' }) }); }
       if (p === '/api/libtags' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req)); const T = libTags(); const nm = String(j.name || '').trim().slice(0, 12);
         if (j.op === 'add') { if (!nm) throw new Error('分类名不能空'); if (T.list.some(x => x.name === nm)) throw new Error('已经有这个分类'); T.list.push({ id: 't' + Date.now().toString(36), name: nm }); }
         else if (j.op === 'ren') { const t = T.list.find(x => x.id === j.id); if (!t) throw new Error('没有这个分类'); if (!nm) throw new Error('分类名不能空'); if (T.list.some(x => x.name === nm && x.id !== t.id)) throw new Error('已经有这个分类'); t.name = nm; }
-        else if (j.op === 'del') { if (BASE_TAGS.some(b => b.id === j.id)) throw new Error('品宣爆款、攻略爆款是两个大类，可以改名，不能删'); T.list = T.list.filter(x => x.id !== j.id); Object.keys(T.map).forEach(k => { T.map[k] = T.map[k].filter(x => x !== j.id); if (!T.map[k].length) delete T.map[k]; }); }
-        else if (j.op === 'set') { const id = String(j.note || ''); const isRef = /^r[0-9a-z]+$/.test(id) && refs().some(x => x.id === id); if (!isRef && !(/^[0-9a-f]{24}$/.test(id) && glib.get(id))) throw new Error('没有这篇'); const ids = [...new Set([].concat(j.ids || []).map(String))].filter(x => T.list.some(t => t.id === x)); if (ids.length || isRef) T.map[id] = ids; else delete T.map[id]; }
+        else if (j.op === 'del') { if (BASE_TAGS.some(b => b.id === j.id)) throw new Error('品宣爆款、攻略爆款、抖音模板是固定大类，可以改名，不能删'); T.list = T.list.filter(x => x.id !== j.id); Object.keys(T.map).forEach(k => { T.map[k] = T.map[k].filter(x => x !== j.id); if (!T.map[k].length) delete T.map[k]; }); }
+        else if (j.op === 'set') { const id = String(j.note || ''); const isRef = /^r[0-9a-z]+$/.test(id) && refs().some(x => x.id === id); if (!isRef && !((glib && glib.NID || /^[0-9a-f]{24}$/).test(id) && glib.get(id))) throw new Error('没有这篇'); const ids = [...new Set([].concat(j.ids || []).map(String))].filter(x => T.list.some(t => t.id === x)); if (ids.length || isRef) T.map[id] = ids; else delete T.map[id]; }
         else throw new Error('不认识的操作');
         wj(LTF, T); return J(res, { ok: true, tags: T.list, ut: j.op === 'set' ? T.map[String(j.note)] || [] : undefined }); }
       if (p === '/api/night') return J(res, glib.status());

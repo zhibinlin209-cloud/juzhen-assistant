@@ -26,6 +26,7 @@ function heatOf(n, now) {
   return { daily: Math.round(daily * 10) / 10, heat: Math.round(daily * fresh * 10) / 10, days: Math.round(days), hot: days <= 90 && daily >= 20 };
 }
 
+const NID = /^(?:[0-9a-f]{24}|dy[0-9A-Za-z]{2,30})$/; // 小红书笔记 ID，或 dy 开头的抖音模板（爆文工厂导入）
 function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
   const D = path.join(dataDir, 'gl'); const ND = path.join(D, 'notes'); const ID = path.join(D, 'img');
   [D, ND, ID].forEach(d => { try { fs.mkdirSync(d, { recursive: true }); } catch (e) { } });
@@ -76,6 +77,58 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
   function seedPick(k) { const L = SD.items.filter(x => x.st === 0 && x.tries < 2 && !IDX.has(x.id)).slice(0, k); L.forEach(x => { x.tries++; x.at = Date.now(); }); if (L.length) saveS(); return L.map(x => ({ id: x.id, url: `https://www.xiaohongshu.com/explore/${x.id}?xsec_token=${encodeURIComponent(x.tok)}&xsec_source=pc_share`, type: x.type, sub: x.sub })); }
   function seedFail(b) { const x = SD.items.find(i => i.id === String(b.id || '')); if (x) { if (x.tries >= 2) x.st = 2; x.why = String(b.why || '').slice(0, 40); saveS(); } return { ok: true }; }
   const seedStat = () => { const c = { q: 0, ok: 0, bad: 0 }; SD.items.forEach(x => { if (x.st === 1 || IDX.has(x.id)) c.ok++; else if (x.st === 2) c.bad++; else c.q++; }); return c; };
+
+  // ---------- 爆文工厂模板直接导入（林总 2026-12-02：抖音模板单独一类；小红书新扒的一批也要）----------
+  // 爆文工厂每篇存了一张横拼长图（高 600，每页宽 w[i]），这里下载后按 w 切成一页一页存；类型/标题套路直接用爆文工厂标好的，不跑 AI 看图（不花钱）
+  // 「照这篇出稿」时才用 AI 读一次内页文字（readPages，每篇只读一次）
+  const KFF = path.join(D, 'kf.json'); let KQ = rj(KFF, { q: [], done: 0, fail: 0, at: 0 }); const saveKQ = () => wj(KFF, KQ); let kfBusy = false;
+  async function kfFetch() {
+    const base = String(cfg.glSeedUrl || 'https://pai.kyrinflow.com/data.json').replace(/data\.json.*$/, '');
+    const arr = await (await fetch(base + 'data.json', { signal: AbortSignal.timeout(30000) })).json(); let add = 0; const inQ = new Set(KQ.q.map(x => x.nid));
+    for (const x of Array.isArray(arr) ? arr : []) {
+      if (!x || x.hide === 1 || !Array.isArray(x.w) || !x.w.length) continue;
+      const plat = x.platform === '抖音' ? 'dy' : x.platform === '小红书' ? 'xhs' : ''; if (!plat) continue;
+      let nid = ''; if (plat === 'xhs') nid = (String(x.url || '').match(/(?:explore|discovery\/item)\/([0-9a-f]{24})/) || [])[1] || '';
+      else { const m = String(x.url || '').match(/douyin\.com\/(?:video|note)\/(\d{8,25})/); nid = 'dy' + (m ? m[1] : String(x.id || '').replace(/[^0-9A-Za-z]/g, '')); }
+      if (!NID.test(nid) || IDX.has(nid) || inQ.has(nid)) continue;
+      KQ.q.push({ nid, plat, base, x: { id: x.id, title: x.title, url: x.url, date: x.date, fav: x.fav, share: x.share, daily: x.daily, text: x.text, type: x.type, form: x.form, sub: x.sub, tag: x.tag, cat: x.cat, kind: x.kind, w: x.w, sb: x.sb || null } }); inQ.add(nid); add++;
+    }
+    KQ.at = Date.now(); saveKQ(); if (add) log(`[爆款库] 爆文工厂新模板排队 ${add} 篇（抖音 ${KQ.q.filter(i => i.plat === 'dy').length}，小红书 ${KQ.q.filter(i => i.plat === 'xhs').length}）`); kfRun(); return { ok: true, add, q: KQ.q.length };
+  }
+  async function kfRun() {
+    if (kfBusy || !KQ.q.length) return; kfBusy = true; let C = null; try { C = require('@napi-rs/canvas'); } catch (e) { log('[爆款库] 没有 canvas，爆文工厂模板没法切图'); kfBusy = false; return; }
+    try {
+      while (KQ.q.length) {
+        const it = KQ.q[0], x = it.x;
+        try {
+          if (!IDX.has(it.nid)) {
+            const src = x.sb ? `${it.base}imgp/s${x.sb[0]}.jpg` : `${it.base}img/${x.id}.jpg`;
+            const r = await fetch(src, { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('图 HTTP ' + r.status);
+            const im = await C.loadImage(Buffer.from(await r.arrayBuffer())); const H = 600, y0 = x.sb ? H * (x.sb[1] || 0) : 0;
+            const dir = path.join(ID, it.nid); fs.mkdirSync(dir, { recursive: true }); const files = []; let off = 0;
+            for (let i = 0; i < x.w.length && i < 30; i++) { const w = Math.max(1, Math.round(x.w[i])); const cv = C.createCanvas(w, H); cv.getContext('2d').drawImage(im, off, y0, w, H, 0, 0, w, H); off += w; fs.writeFileSync(path.join(dir, `${i + 1}.jpg`), await cv.encode('jpeg', 88)); files.push(`${i + 1}.jpg`); }
+            const t = Date.parse(String(x.date || '') + 'T12:00:00+08:00') || 0; const fav = num(x.fav), share = num(x.share);
+            const note = { id: it.nid, platform: it.plat, url: String(x.url || ''), title: String(x.title || '').slice(0, 200), desc: String(x.text || '').slice(0, 6000), tags: [], author: '', authorId: '', time: t, ip: '', type: 'note',
+              likes: 0, collects: fav, comments: 0, shares: share, pages: files.length, files, src: 'kf', firstAt: Date.now(), at: Date.now(), kws: [], topComments: [],
+              kf: { id: x.id, type: x.type || '', form: x.form || '', sub: x.sub || '', tag: x.tag || '', cat: x.cat || '' },
+              ai: { cat: x.cat || '', type: x.type || '', trick: x.sub || x.tag || '通用合集', layout: [x.form, x.type].filter(Boolean).join(' · '), skel: '', text: /文字/.test(String(x.form || '')) || SEED_TYPES.has(x.type), city: '', at: Date.now(), from: '爆文工厂' } };
+            Object.assign(note, heatOf(note, Date.now())); if (!t && num(x.daily)) { note.daily = num(x.daily); note.heat = Math.round(num(x.daily) * 8) / 10; } wj(path.join(ND, it.nid + '.json'), note); IDX.set(it.nid, slim(note)); KQ.done++;
+          }
+        } catch (e) { KQ.fail++; log(`[爆款库] 爆文工厂模板 ${it.nid} 没导进来：${e.message}`); }
+        KQ.q.shift(); if ((KQ.done + KQ.fail) % 20 === 0) saveKQ();
+        await new Promise(r => setTimeout(r, 700 + Math.random() * 600)); // 慢慢下，别给朋友的服务器添压力
+      }
+    } finally { saveKQ(); kfBusy = false; log(`[爆款库] 爆文工厂模板导入跑完：累计成功 ${KQ.done}、失败 ${KQ.fail}`); }
+  }
+  setTimeout(() => kfFetch().catch(e => log('[爆款库] 爆文工厂模板拉取出错：' + e.message)), 60e3);
+  setInterval(() => { if (Date.now() - (KQ.at || 0) > 20 * 3600e3) kfFetch().catch(e => log('[爆款库] 爆文工厂模板拉取出错：' + e.message)); }, 3600e3); // 每天看一次有没有新模板
+  // 「照这篇出稿」前：爆文工厂导入的纯文字图没有正文，用 AI 把前 3 页的字读出来存进 ai.pagesText（每篇只读一次）
+  async function readPages(id) {
+    const f = path.join(ND, id + '.json'); const n = rj(f, null); if (!n || !vision || !n.ai || n.ai.pagesText || String(n.desc || '').trim().length >= 30) return;
+    const outs = []; for (const pf of (n.files || []).slice(0, 3)) { try { const b = fs.readFileSync(path.join(ID, id, pf)); const t = await vision('这是一篇美食/旅游攻略图文的其中一页。把这一页上的文字按原来的分组和顺序完整抄下来（标题、分组名、每一项的店名/菜名/价格/评价），不要加自己的话。', `data:image/jpeg;base64,${b.toString('base64')}`); outs.push(String(t || '').trim().slice(0, 900)); } catch (e) { } }
+    if (outs.length) { n.ai.pagesText = outs.map((t, i) => `第${i + 1}页：${t}`).join('\n'); wj(f, n); IDX.set(id, slim(n)); }
+  }
+  const kfStat = () => ({ q: KQ.q.length, done: KQ.done, fail: KQ.fail, at: KQ.at });
 
   // ---------- 插件接口 ----------
   function need() {
@@ -197,8 +250,8 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
     const off = +f.off || 0; return { ok: true, total: L.length, all: IDX.size, items: L.slice(off, off + (+f.n || 60)), facets: { cat: facet('cat'), type: facet('type'), trick: facet('trick') } };
   }
   function get(id) { const n = rj(path.join(ND, id + '.json'), null); if (!n) return null; const a = AU[n.authorId]; return Object.assign(n, { tplAuthor: !!(a && a.tpl), authorNotes: a ? a.notes.length : 0 }); }
-  function imgPath(id, f) { if (!/^[0-9a-f]{24}$/.test(id) || !/^\d+\.(jpg|png|webp)$/.test(f)) return null; const p = path.join(ID, id, f); return fs.existsSync(p) ? p : null; }
+  function imgPath(id, f) { if (!NID.test(id) || !/^\d+\.(jpg|png|webp)$/.test(f)) return null; const p = path.join(ID, id, f); return fs.existsSync(p) ? p : null; }
   function status() { const n = night(), d = dayS(); return { ok: true, night: Object.assign({}, n, { log: n.log.slice(0, 30) }), day: Object.assign({}, d, { log: d.log.slice(0, 20) }), pause: PA.until > Date.now() ? PA : null, window: inWindow(Date.now()), total: IDX.size, seed: seedStat(), authors: Object.values(AU).filter(a => a.tpl).map(a => ({ name: a.name, n: a.notes.length, why: a.why })), caps: CAP }; }
-  return { need, list, ingest, blocked, roundDone, seedFetch, seedFail, setFocus, focus, query, get, imgPath, status, summary, reload: load, count: () => IDX.size };
+  return { need, list, ingest, blocked, roundDone, seedFetch, seedFail, setFocus, focus, query, get, imgPath, status, summary, reload: load, count: () => IDX.size, kfFetch, kfStat, readPages, NID };
 }
 module.exports = { createGlib, heatOf };

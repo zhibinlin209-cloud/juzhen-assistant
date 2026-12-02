@@ -318,3 +318,11 @@
 - 老板手动推一次：POST `/cockpit/api/tuan/push`（驾驶舱老板登录 + 请求头 x-rm-push: 1，body {src:'mt'|'dy', data}），12-01 Claude 在林总 Chrome 里拉好后用这个推进来。
 - 测试 /tmp/dyltest/t2.js、/tmp/gltest/t10.js（驾驶舱截图 ck.png / ck2.png）。
 - 12-01 傍晚修：前 7 天的美团或抖音数据还没补满 5 天时（`prevHas.mt/dy`），卡片和每家店都不算「比前 7 天」，免得显示 +300% 这种假涨幅。
+
+### 2026-12-02 爆文工厂模板直接导入：抖音模板单独一类 + 小红书新模板（林总）
+- 爆文工厂（pai.kyrinflow.com，朋友的模板库）data.json 现在 2070 篇：小红书 946、抖音 1094（12-01 更新）。每篇有一张横拼长图 `img/<id>.jpg`（高 600，每页宽 `w[i]`；个别在合图 `imgp/s<sb0>.jpg` 第 sb1 行）。
+- `glib.js` 的 kfFetch/kfRun：每天看一次 data.json，没在库里的（hide=1、没存图的跳过）排队，慢慢下载长图（每篇间隔 0.7–1.3 秒），用 @napi-rs/canvas 按 w 切成一页一页存 `data/gl/img/<id>/N.jpg`，入爆款库（note.src='kf'，note.kf 存爆文工厂原始分类）。小红书用真实笔记 ID（以后插件读到同一篇会合并）；抖音用 `dy` + 抖音作品号（短链没作品号的用 `dy` + 爆文工厂编号）。队列存 `data/gl/kf.json`。
+- **不跑 AI 看图**（不花钱）：note.ai 直接用爆文工厂标好的 大类/类型/标题套路，ai.from='爆文工厂'，纯文字的算「文字版式」。「照这篇出稿」时 generate() 先调 glib.readPages(id)：用 vision 读前 3 页文字存进 ai.pagesText（每篇只读一次）。
+- 笔记 ID 规则放宽为 glib.NID（24 位十六进制 或 dy 开头），/img/、/api/lib/:id、/api/tplstyle/:id、libtags set、layReq、pinTpl 都认。
+- 爆款库分类加第三个固定大类「抖音模板」（BASE_TAGS id 'dy'，能改名不能删）；platform=dy 的笔记没手动分类时默认就在「抖音模板」。卡片上抖音的显示「抖音」角标，爆文工厂导入的小红书显示「爆文工厂」角标。
+- 测试 /tmp/kft/t.js（假 canvas + 本地假 data.json）。
