@@ -228,7 +228,8 @@ const zcol = (c, i) => ZCOL[c] || ['#a3a3a3', '#7aa2f7', '#c3e88d', '#f78c6c', '
 // 详情页统一的时段选择（林总 12-02：团购、口碑、桌访都要能选 日/周/月/自定义）
 const DQ = {};
 const zD = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
-function dqRange(q) {
+function dqRange(q) { const r = dqRange0(q), yd = zD(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), -1); if (r[1] > yd) r[1] = yd < r[0] ? r[0] : yd; return r; } // 今天还没过完、以后的日子都没数据：截到昨天，和上一段比同样天数
+function dqRange0(q) {
   const a0 = q.anchor; if (q.mode === 'day') return [a0, a0];
   if (q.mode === 'week') { const w = (new Date(a0 + 'T00:00:00Z').getUTCDay() + 6) % 7; const a = zD(a0, -w); return [a, zD(a, 6)]; }
   if (q.mode === 'month') { const a = a0.slice(0, 8) + '01'; return [a, zD(zD(a, 32).slice(0, 8) + '01', -1)]; }
@@ -268,7 +269,7 @@ function tuanView(D) {
   const sc = D.stores.map(r => ({ s: r.store, a: tot(r.c, 'payAmt'), p: r.p ? tot(r.p, 'payAmt') : 0 })).filter(x => x.a || x.p);
   const ups = prevOk ? sc.filter(x => x.p > 500).map(x => Object.assign(x, { c: D_pc(x.a, x.p) })).sort((a, b) => b.c - a.c) : [];
   const top1 = D.prods[0];
-  const say = `${per}，三个平台团购一共卖出 <b>${D_f(cnt)}</b> 张、<b>${D_f(amt)}</b> 元，核销 <b>${D_f(ver)}</b> 元${ref ? `，退款 ${D_f(ref)} 元` : ''}。${prevOk && pAmt ? `比上一段（${pper}）${D_chg(D_pc(amt, pAmt))}。` : ''}${PL.map(k2 => `${PLN[k2]} ${D_f(D.P[k2].payAmt)} 元`).join('、')}。${top1 ? `卖得最多的套餐是${PLN[top1.plat]}的「${esc(top1.name)}」（${D_f(top1.payCnt)} 张）。` : ''}${ups.length > 1 ? `涨得最多的店是 <b>${esc(D_sh(ups[0].s))}</b>（${D_chg(ups[0].c)}），掉得最多的是 <b>${esc(D_sh(ups[ups.length - 1].s))}</b>（${D_chg(ups[ups.length - 1].c)}）。` : ''}${miss.length ? `<br><small style="color:var(--faint)">注意：${miss.join('，')}，数字偏少。</small>` : ''}`;
+  const say = `${per}，三个平台团购一共卖出 <b>${D_f(cnt)}</b> 张、<b>${D_f(amt)}</b> 元，核销 <b>${D_f(ver)}</b> 元${ref ? `，退款 ${D_f(ref)} 元` : ''}。${prevOk && pAmt ? `比上一段（${pper}）${D_chg(D_pc(amt, pAmt))}。` : ''}${PL.map(k2 => `${PLN[k2]} ${D_f(D.P[k2].payAmt)} 元`).join('、')}。${top1 ? `卖得最多的套餐是${PLN[top1.plat]}的「${esc(top1.name)}」（${D_f(top1.payCnt)} 张）。` : ''}${ups.length > 1 ? `${ups[0].c > 0 ? '涨得最多' : '跌得最少'}的店是 <b>${esc(D_sh(ups[0].s))}</b>（${D_chg(ups[0].c)}），${ups[ups.length - 1].c < 0 ? '跌得最多' : '涨得最少'}的是 <b>${esc(D_sh(ups[ups.length - 1].s))}</b>（${D_chg(ups[ups.length - 1].c)}）。` : ''}${miss.length ? `<br><small style="color:var(--faint)">注意：${miss.join('，')}，数字偏少。</small>` : ''}`;
   const mxP = Math.max(...PL.map(k2 => D.P[k2].payAmt), 1), mxS = Math.max(...sc.map(x => x.a), 1), mxG = Math.max(...D.prods.map(g => g.payAmt), 1);
   return `${D_say(say)}
   <div class="full kpis">${D_kp('卖出金额', D_f(amt) + ' 元', prevOk ? '上一段 ' + D_f(pAmt) : '')}${D_kp('卖出', D_f(cnt) + ' 张', prevOk ? '上一段 ' + D_f(tot(D.PP, 'payCnt')) : '')}${D_kp('核销金额', D_f(ver) + ' 元', prevOk ? '上一段 ' + D_f(tot(D.PP, 'verAmt')) : '')}${D_kp('退款', D_f(ref) + ' 元', '')}</div>
