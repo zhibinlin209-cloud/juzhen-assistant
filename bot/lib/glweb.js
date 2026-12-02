@@ -198,7 +198,8 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
     TSB.set(id, p); return p; }
   const builtFor = id => (Object.entries(LAYOUTS).find(([, v]) => v.from && v.from === String(id)) || [])[0] || ''; // 照这篇爆款做好的专属版式
   // 林总 11-30：爆款库点「加入版式」→ 马上出现在版式列表（key tp_<原帖编号>）；专属版式做好前按原帖配色出相近版，做好后自动换成一模一样的
-  const dynLayouts = () => { const R = rj(path.join(D, 'layreq.json'), {}); const o = {}; Object.values(R).forEach(r => { if (!r || builtFor(r.id) || r.status === 'done') return; o['tp_' + r.id] = { name: `照爆款：${String(r.title || '').slice(0, 24)}`, desc: 'AI 看过原帖自动记下的版式：封面样子、配色、纸面、小标题和每条的排法，照着画', tp: r.id }; }); return o; };
+  const dynLayouts = () => ({}); // 林总 12-02：照爆款自动版式改写出来不像原帖，不在出稿里用了，改用「爆款改写」（照爆文工厂的模板改写）
+  const dynLayouts0 = () => { const R = rj(path.join(D, 'layreq.json'), {}); const o = {}; Object.values(R).forEach(r => { if (!r || builtFor(r.id) || r.status === 'done') return; o['tp_' + r.id] = { name: `照爆款：${String(r.title || '').slice(0, 24)}`, desc: 'AI 看过原帖自动记下的版式：封面样子、配色、纸面、小标题和每条的排法，照着画', tp: r.id }; }); return o; };
   const layHidden = () => new Set(META.layHide || []); // 林总 11-30：照爆款加进来的版式可以「移出版式」（专属版式在代码里，移出就是藏起来）
   const allLayouts = () => { const hid = layHidden(); const o = Object.assign({}, LAYOUTS, dynLayouts()); Object.keys(o).forEach(k => { if (hid.has(k)) o[k] = Object.assign({}, o[k], { hidden: 1 }); }); return o; }; // 移出的只是不在列表里显示，已出的稿照样按它画
   function layReq(id, me) { const R = rj(path.join(D, 'layreq.json'), {}); if (R[id]) return R[id]; if (builtFor(id)) return { id, status: 'done', key: builtFor(id) };
@@ -722,6 +723,45 @@ ${shopLines}
     const t = `📮 攻略发布提醒\n${late.length ? `还没发（超期）${late.length} 篇：\n${late.slice(0, 20).map(line).join('\n')}\n` : ''}${due.length ? `今天要发 ${due.length} 篇：\n${due.slice(0, 20).map(line).join('\n')}\n` : ''}发完让对方在卡片链接里贴笔记链接，或在攻略平台「派发·发布」里回填：${base}#dispatch`;
     if (bossDm) bossDm(t).catch(e => log('[攻略平台] 发布提醒没发出去：' + e.message)); } catch (e) { log('[攻略平台] 发布提醒出错：' + e.message); } }, 10 * 60e3);
 
+  // ---------- 爆款改写（林总 12-02：照爆文工厂「爆款模板改写」的做法）----------
+  // 模板 = 爆文工厂的 own_chat.json（每个抖音爆款聊天截图：谁说的每一句、哪几句放店和菜、笑点 idea），每天看一次更新；
+  // AI 只照原帖写我店版本的对话＋标题正文话题（一次调用几秒），图在浏览器里用代码画成聊天截图（字 100% 准、不花钱）。
+  const OCF = path.join(D, 'oc.json'), OCD = path.join(D, 'oc'), OCP = path.join(D, 'oc-posts.json'); try { fs.mkdirSync(OCD, { recursive: true }); } catch (e) { }
+  const OC_BASE = (cfg.ocBase || 'https://pai.kyrinflow.com/').replace(/\/?$/, '/');
+  let ocMem = null;
+  async function ocTpls() {
+    const c = ocMem || rj(OCF, null); if (c && Date.now() - c.at < 864e5) return (ocMem = c).tpls;
+    try { const r = await fetch(OC_BASE + 'own_chat.json?t=' + Date.now(), { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('HTTP ' + r.status); const L = await r.json(); if (!Array.isArray(L) || !L.length) throw new Error('空的');
+      const tpls = L.filter(t => t && /^[a-z0-9]+$/i.test(t.id) && Array.isArray(t.lines)).map(t => ({ id: t.id, name: String(t.name || '').slice(0, 40), skin: t.skin || 'light', rel: t.rel || '', kind: t.kind || 'chat', cap: t.cap || '', peer: t.peer || '', idea: String(t.idea || '').slice(0, 600), lines: t.lines.slice(0, 40).map(l => [String(l[0] || 'y'), String(l[1] || '').slice(0, 200), l[2] ? String(l[2]) : '']), title: String(t.title || '').slice(0, 60), plat: t.plat || '抖音', like: +t.like || 0, fav: +t.fav || 0, share: +t.share || 0, cat: t.cat || '', scenes: t.scenes || [] }));
+      ocMem = { at: Date.now(), tpls }; wj(OCF, ocMem); return tpls; } catch (e) { log('[爆款改写] 模板没拉到：' + e.message); if (c) return c.tpls; throw new Error('模板库读不到：' + e.message); }
+  }
+  async function ocImg(tid) { const f = path.join(OCD, tid + '.jpg'); if (fs.existsSync(f)) return f; const r = await fetch(OC_BASE + 'img/' + tid + '.jpg', { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('HTTP ' + r.status); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return f; }
+  function ocShop(B) { const dishes = []; const mustD = String(B.mustDish || '').split(/[、,，\s]+/).filter(Boolean); mustD.forEach(d => dishes.push(d)); if (B.menu) Object.values(B.menu).forEach(l => l.forEach(([n]) => { if (dishes.length < 12 && !dishes.includes(n)) dishes.push(n); }));
+    const title = B.storeTitle || B.store || B.name || ''; const short = String(B.store || title).replace(/^(YES)?也是大排档/i, '也是大排档').replace(/[（(].*?[)）]/g, '').slice(0, 10) || '也是大排档';
+    return { shop: title, short, city: B.city || '', area: [B.district, ...(B.placeWords || []).slice(0, 2)].filter(Boolean).join('、'), dishes }; }
+  async function ocGen(tid, briefId, me, prev) {
+    const T = (await ocTpls()).find(t => t.id === tid); if (!T) throw new Error('没有这个模板'); const B = briefs().find(x => x.id === briefId); if (!B) throw new Error('先选门店（任务书）');
+    const P = ocShop(B); const W = { y: '对方', m: '我', t: '时间/系统提示' };
+    const prompt = `你在帮餐饮店做抖音/小红书的「聊天截图」图文。照下面这条真火过的爆款原帖，改写成我们店的版本。
+【原帖】${T.name}（${T.plat} · ${T.cat || T.rel}，点赞 ${T.like}）
+【原帖的梗】${T.idea}
+【原帖对话】（每行：谁说的｜原句；标了★的句子是原帖提到店名或菜的位置）
+${T.lines.map((l, i) => `${i + 1}. ${W[l[0]] || l[0]}｜${l[1]}${l[2] ? ' ★' : ''}`).join('\n')}
+【原帖标题】${T.title}
+【我们店】${P.shop}（对话里自然叫法：${P.short}）；城市 ${P.city}${P.area ? '，商圈 ' + P.area : ''}；可以提的菜：${P.dishes.join('、') || '（没给，就说招牌菜）'}
+【要求】
+1. 保留原帖的梗、情绪和节奏：句数和每句是谁说的跟原帖一样（最多多 1 句或少 1 句），每句意思对应原句，但换成自己的说法，不要照抄原句（语气词、表情可以留）。
+2. 店名、菜名只放在标★的那几句里；其他句子不要硬塞广告。菜只能从上面「可以提的菜」里挑。
+3. 不编价格、不写优惠活动，不用「最、第一、全网、必吃、顶级、绝对」这类词，不说「本地人才知道」「私藏」。
+4. 像真人在微信里聊天：口语、短句，每句不超过 28 个字。原句是「[表情]…」「[转账]…」的，照这个格式写；时间/系统提示行照原样保留。
+5. 标题照原帖标题的味道改写，不超过 20 个字；正文 2–4 句，像本人发帖随口一说，自然带一下店名；话题 4–6 个（带 #，含城市和店名相关）。
+${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得不一样。\n` : ''}只输出 JSON：{"lines":[["y或m或t","这句话"],...],"title":"标题","body":"正文","tags":["#话题"]}`;
+    const r = await llm(prompt, cfg.ocModels || ['deepseek-v4.1-flash', 'qwen-plus', 'deepseek-v4-pro']); const J = parseJ(r.text) || {};
+    const lines = (Array.isArray(J.lines) ? J.lines : []).map(l => Array.isArray(l) ? [/^[ymt]$/.test(l[0]) ? l[0] : 'y', String(l[1] || '').slice(0, 120)] : null).filter(l => l && l[1]);
+    if (lines.length < Math.max(2, T.lines.length - 3)) throw new Error('AI 没写好，再点一次');
+    const out = { id: 'oc' + Date.now().toString(36), at: Date.now(), by: me.name, tpl: T.id, tplName: T.name, brief: B.id, shop: P.shop, lines, title: String(J.title || '').slice(0, 30), body: String(J.body || '').slice(0, 600), tags: (Array.isArray(J.tags) ? J.tags : []).map(t => '#' + String(t).replace(/^#/, '').trim()).filter(t => t.length > 1).slice(0, 8), model: r.model || '' };
+    const L = rj(OCP, []); L.unshift(out); wj(OCP, L.slice(0, 500)); log(`[爆款改写] ${me.name} 用模板《${T.name}》给 ${P.shop} 写了一篇`); return out;
+  }
   function cleanBrief(b) { // 网页上改/新建任务书：只收这些字段，列表统一成数组
     const str = (v, n) => String(v === undefined || v === null ? '' : v).trim().slice(0, n || 200); const arr = v => (Array.isArray(v) ? v : String(v || '').split(/[、,，\n]+/)).map(x => String(x).trim()).filter(Boolean).slice(0, 40);
     const tag = v => arr(v).map(t => '#' + t.replace(/^#/, '')); const o = {};
@@ -1058,6 +1098,10 @@ ${SAMPLE}
       if (p === '/api/dash') { const B = batches(); const st = glib.status(); return J(res, { ok: true, lib: { total: st.total, night: st.night, day: st.day, pause: st.pause, window: st.window, authors: st.authors, seed: st.seed }, stores: stores().length, briefs: briefs().length, batches: B.length, notes: B.reduce((s, b) => s + b.notes.length, 0), late: pubs().filter(x => x.late).length, due: pubs().filter(x => x.due).length, todo: B.reduce((s, b) => s + b.notes.filter(n => n.status === 'todo').length, 0), recent: B.slice(0, 5).map(b => ({ id: b.id, briefName: b.briefName, layoutName: b.layoutName, at: b.at, n: b.notes.length, status: b.status })) }); }
       if (p === '/api/submit' && req.method === 'POST') { const j = JSON.parse(await body(req, 30e6)); const b = submit(j, me); return J(res, { ok: true, id: b.id }); }
       if (p === '/api/mine') { const del = fs.readdirSync(TDEL).filter(x => x.endsWith('.json')).map(x => rj(path.join(TDEL, x), null)).filter(b => b && b.kind === 'manual' && b.byId === me.id && Date.now() - (b.delAt || 0) < 30 * 864e5); return J(res, { ok: true, mine: batches().filter(b => b.kind === 'manual' && b.byId === me.id).map(b => ({ id: b.id, at: b.at, brief: b.brief, briefName: b.briefName, note: b.notes[0] })).concat(del.map(b => ({ id: b.id, at: b.at, brief: b.brief, briefName: b.briefName, note: b.notes[0], del: { by: b.delBy, at: b.delAt, why: b.delWhy || '' } }))).sort((a, c) => c.at - a.at) }); }
+      if (p === '/api/oc' && req.method === 'GET' && canWork) { const tpls = await ocTpls(); return J(res, { ok: true, tpls, briefs: briefs().map(b => ({ id: b.id, name: b.name, shop: ocShop(b) })), posts: rj(OCP, []).slice(0, 60) }); }
+      m = p.match(/^\/api\/ocimg\/([a-z0-9]+)$/i); if (m && canWork) { try { const f = await ocImg(m[1]); res.writeHead(200, { 'content-type': 'image/jpeg', 'cache-control': 'private, max-age=2592000' }); return fs.createReadStream(f).pipe(res); } catch (e) { return send(res, 404, 'no'); } }
+      if (p === '/api/oc/gen' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 4000) || '{}'); try { return J(res, Object.assign({ ok: true }, await ocGen(String(j.tpl || ''), String(j.brief || ''), me, j.prev || null))); } catch (e) { return J(res, { ok: false, error: e.message.slice(0, 200) }); } }
+      if (p === '/api/oc/edit' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 20000) || '{}'); const L = rj(OCP, []); const x = L.find(y => y.id === j.id); if (!x) return J(res, { ok: false, error: '没有这篇' }); if (Array.isArray(j.lines)) x.lines = j.lines.map(l => [/^[ymt]$/.test(l[0]) ? l[0] : 'y', String(l[1] || '').slice(0, 120)]).filter(l => l[1]).slice(0, 40); ['title', 'body'].forEach(k => { if (typeof j[k] === 'string') x[k] = j[k].slice(0, k === 'title' ? 30 : 600); }); if (Array.isArray(j.tags)) x.tags = j.tags.slice(0, 8); wj(OCP, L); return J(res, { ok: true }); }
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/seq$/); if (m && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 2000) || '{}'); const b = getBatch(m[1]); if (!b || b.kind !== 'manual') return J(res, { ok: false, error: '只能给写手稿填序号' }); const n = b.notes[0]; n.seq = String(j.seq ?? '').replace(/^[#＃No.\s]+/i, '').trim().slice(0, 20); wj(path.join(BD, b.id + '.json'), b); return J(res, { ok: true, seq: n.seq }); } // 林总 12-02：运营在写手稿上补填/改序号
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/del$/); if (m && req.method === 'POST' && canWork) { // 林总 12-02：删掉写手传错的稿（挪进 batches-del，可找回），写手那边显示「已被删除，请重新上传」
         const j = JSON.parse(await body(req, 4000) || '{}'); const b = getBatch(m[1]); if (!b || b.kind !== 'manual') return J(res, { ok: false, error: '只能删写手稿' });

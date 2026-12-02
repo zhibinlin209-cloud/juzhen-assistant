@@ -367,3 +367,7 @@
 - 账号要「运营总监 / 老板」角色才看得到全部门店；4 次拉不到私聊林总。
 - 推给店长、差评回执、周报、节假日对比、渠道账：林总 12-02 说先不做。
 - 12-02 傍晚：口碑 Agent 接入差评原文（state.rv = opsreport.rangeData 近 7 天各店 badText，和运营驾驶舱同一份美团经营宝 点评+美团），详情 rvHtml 每条可点开看全文、标未回复。桌访先由 Claude 在林总内置浏览器（燕南店长账号）拉 10-02~12-02 共 4401 条，经 POST /cockpit/api/zf/push（老板 + x-rm-push:1，zf.ingestRaw）推进来；每天自动拉仍要林总录「桌访账号」。
+
+### 2026-12-02 傍晚 爆款改写（林总：照爆款自动版式改出来不像，不用了；照爆文工厂「爆款模板改写」做）
+- 「照爆款·自动版式」从出稿版式列表撤掉（glweb dynLayouts 返回空，旧代码留在 dynLayouts0）。
+- 攻略平台新页「爆款改写」（#oc，老板/运营）：模板 = 爆文工厂 `own_chat.json`（120 个抖音聊天截图爆款：每句谁说、★ 放店/菜的句子、梗 idea、skin），服务器每天拉一次存 data/gl/oc.json，原帖图 /api/ocimg/<id> 缓存 data/gl/oc/。选门店（任务书，菜从 menu/mustDish 挑）→ POST /api/oc/gen 一次 LLM（cfg.ocModels，默认 deepseek-v4.1-flash/qwen-plus）照原帖写 lines/title/body/tags → 前端 ocDraw 用 canvas 画微信聊天截图（light/dark/pink/night，表情 [表情]、转账 [转账]、时间行 t）；可下载、复制文案、改对话（/api/oc/edit）、换一版。记录存 data/gl/oc-posts.json。朋友圈/锁屏/备忘录类模板先按聊天画。
