@@ -28,7 +28,7 @@ m['name'] = '矩阵内容助手'
 m['version'] = sys.argv[2] if len(sys.argv) > 2 else '1.0.0'
 m['description'] = '小红书 / 抖音：关键词调研竞对和爆款、挖顾客需求、按人设生成内容；贴链接拉全部评论写进自己的飞书多维表格，并用自己的大模型做评论总结。'
 m['permissions'] = [p for p in m['permissions'] if p != 'alarms']
-bad = re.compile(r'dianping|meituan|yesyueji|channels\.weixin')
+bad = re.compile(r'dianping|meituan|yesyueji|channels\.weixin|life-data')
 m['host_permissions'] = [h for h in m['host_permissions'] if not bad.search(h)]
 m['content_scripts'] = [c for c in m['content_scripts'] if not any('dianping' in x for x in c['matches'])]
 json.dump(m, open(os.path.join(OUT, 'manifest.json'), 'w', encoding='utf-8'), ensure_ascii=False, indent=2)
@@ -37,6 +37,13 @@ open(os.path.join(OUT, 'background.js'), 'w', encoding='utf-8').write("""// 点�
 chrome.runtime.onInstalled.addListener(() => { chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {}); });
 chrome.runtime.onStartup.addListener(() => { chrome.sidePanel.setPanelBehavior({ openPanelOnActionClick: true }).catch(() => {}); });
 """)
+# 去掉我们自己门店的识别规则、默认品类
+pp = open(os.path.join(OUT, 'postparse.js'), encoding='utf-8').read()
+pp = re.sub(r"const CITY = \[.*?\];\n", "const CITY = [['北京', /北京/], ['上海', /上海/], ['广州', /广州/], ['深圳', /深圳/], ['杭州', /杭州/], ['成都', /成都/], ['重庆', /重庆/], ['武汉', /武汉/], ['长沙', /长沙/], ['南京', /南京/], ['西安', /西安/], ['苏州', /苏州/], ['佛山', /佛山/], ['东莞', /东莞/], ['珠海', /珠海/], ['惠州', /惠州/]];\n", pp, count=1)
+pp = re.sub(r"const STORE = \[.*?\];\n", "const STORE = [];\n", pp, count=1)
+open(os.path.join(OUT, 'postparse.js'), 'w', encoding='utf-8').write(pp)
+lb = open(os.path.join(OUT, 'library.js'), encoding='utf-8').read().replace("cats: ['海鲜大排档']", "cats: ['粤菜']")
+open(os.path.join(OUT, 'library.js'), 'w', encoding='utf-8').write(lb)
 app = open(os.path.join(OUT, 'app.js'), encoding='utf-8').read()
 app = app.replace('${window.Research ? "小红书 / 抖音 / 大众点评" : "小红书 / 抖音"}', '小红书 / 抖音')
 open(os.path.join(OUT, 'app.js'), 'w', encoding='utf-8').write(app)
@@ -45,7 +52,7 @@ for root, _, fs in os.walk(OUT):
     for f in fs:
         if f.endswith(('.js', '.html', '.json')):
             t = open(os.path.join(root, f), encoding='utf-8', errors='ignore').read()
-            for w in ['yesyueji', '__rmIngest', '禧聚', '林智斌', '洛琳', 'x-rm-key']:
+            for w in ['yesyueji', '__rmIngest', '禧聚', '林智斌', '洛琳', 'x-rm-key', 'life-data', '水东街', '白石洲', '玖洲道', '千灯湖', '粤迹', 'kyrinflow']:
                 assert w not in t, f'{f} 里还有 {w}'
 rd = open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'generic_readme.txt'), encoding='utf-8').read().replace('{VER}', m['version'])
 open(os.path.join(OUT, '使用说明.txt'), 'w', encoding='utf-8-sig').write(rd.replace('\n', '\r\n'))
