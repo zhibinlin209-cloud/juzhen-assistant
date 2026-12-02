@@ -66,7 +66,10 @@ function createWeb({ dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bos
   const ipOf = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
 
   const cookie = req => { const m = String(req.headers.cookie || '').match(/(?:^|;\s*)xck2=([^;]+)/); return m ? m[1] : ''; };
-  const send = (res, code, body, type, extra) => { res.writeHead(code, Object.assign({ 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }, extra || {})); res.end(body); };
+  const zlib = require('zlib'); // 林总 12-02 嫌慢：驾驶舱页面和接口浏览器支持就 gzip
+  const send = (res, code, body, type, extra) => { const h = Object.assign({ 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }, extra || {});
+    if (res._gz && !h['content-encoding'] && body && (typeof body === 'string' || Buffer.isBuffer(body)) && Buffer.byteLength(body) > 1400 && /json|html|javascript|text|svg/.test(h['content-type'])) { try { body = zlib.gzipSync(body, { level: 6 }); h['content-encoding'] = 'gzip'; h.vary = 'Accept-Encoding'; } catch (e) { } }
+    res.writeHead(code, h); res.end(body); };
   const page = p => { try { return fs.readFileSync(path.join(__dirname, '..', 'cockpit', p)); } catch (e) { return null; } };
 
   // 老板驾驶舱的数据：算一次要读好几张飞书表（约 10 秒）。原来缓存 3 分钟就作废，林总每次打开都要等 10 秒，等的时候页面上还摆着示例数字（2026-11-29 夜里巡检发现）。
@@ -144,6 +147,7 @@ function createWeb({ dyl, tuan, tijianReal, feat, cfg, brief, log, activity, bos
   }
 
   const server = http.createServer(async (req, res) => {
+    res._gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
     try {
       const u = new URL(req.url, 'http://x'); let p = u.pathname.replace(/^\/cockpit/, '') || '/';
       if (p.startsWith('/t/')) return await task(req, res, p);

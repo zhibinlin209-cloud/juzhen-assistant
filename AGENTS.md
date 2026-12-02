@@ -326,3 +326,9 @@
 - 笔记 ID 规则放宽为 glib.NID（24 位十六进制 或 dy 开头），/img/、/api/lib/:id、/api/tplstyle/:id、libtags set、layReq、pinTpl 都认。
 - 爆款库分类加第三个固定大类「抖音模板」（BASE_TAGS id 'dy'，能改名不能删）；platform=dy 的笔记没手动分类时默认就在「抖音模板」。卡片上抖音的显示「抖音」角标，爆文工厂导入的小红书显示「爆文工厂」角标。
 - 测试 /tmp/kft/t.js（假 canvas + 本地假 data.json）。
+
+### 2026-12-02 上午 攻略平台/驾驶舱提速（林总：比爆文工厂慢）
+- 实测（林总电脑到服务器）：每个请求光来回就 ~350ms（HTTP/1.1、没压缩）；攻略平台首页 238KB、爆款库列表一页 129KB 都是原样发；爆款库卡片直接用原图（一张 130–400KB，一页 60 张就十几兆）。爆文工厂是纯静态文件，所以快。
+- 改了：glweb.js / web.js 的 send() 浏览器支持就 gzip（>1.4KB 的 json/html/js/text）；爆款库卡片和已选模板缩略图走 `/img/<id>/<f>?w=360`（thumbOf 用 canvas 第一次现做、存 data/gl/thumb/），图片缓存从 1 天改 30 天；glib 列表索引（slim）不再带 topComments 和 ai.pagesText（详情页 /api/lib/:id 还是全的）。
+- **12-02 早上的事故**：导入爆文工厂时在 gl.html 一个 const 声明中间写了 `//` 注释，把后面的 noTxt 声明注释掉了，整段脚本语法错（09:20 左右上线，约 25 分钟后修好）。以后改完一定看 `node scripts/check-gl.js` 的**全部**输出，不要只看最后两行。
+- 还没做：nginx 开 HTTP/2（要在服务器 https.conf 的 listen 443 加 http2，走阿里云云助手），能让一个页面里几十个请求并行，等林总点头再动。
