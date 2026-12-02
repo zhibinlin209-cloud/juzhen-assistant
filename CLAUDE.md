@@ -19,6 +19,7 @@
 1. 开工先 `git pull --rebase origin main`。
 2. 推之前再 `git pull --rebase origin main` 一次，然后 `git push origin HEAD:main`。
 3. 推上去服务器约 5–10 分钟自动更新（`bot/cloud/update.sh`，语法不过会自动回滚）。改 AGENTS.md / CLAUDE.md 不会让服务器重启。
+4. 超过 15 分钟线上还是旧的：update.sh 在拉代码之前就记下了新版本号，那一次更新要是失败/回滚，之后会一直以为已经是最新（12-02 晚碰到过）。随便改一点 bot/ 里的东西（比如 index.html 第一行注释）再推一次，就会重新更新。
 
 ## 3. 改代码的规矩
 
@@ -52,6 +53,7 @@
 
 ## 6. 最近在做的（截至 2026-12-02）
 
+- AI 驾驶舱默认是 HUD 全息风（`:root.hud` 那一大段 CSS，右上角 HUD 按钮切回原样，存在浏览器 localStorage `ckTheme`）。不用任何漫威/钢铁侠的标志、头盔、名字。
 - AI 驾驶舱 6 个 Agent 的「看详情」全部改成同一套：右上角选 近7天（默认）/近30天/日/周/月/自定义，一句话结论 + 指标卡 + 条形图，和上一段同样天数比。共用零件在 index.html 的 `DQ / dqOpen / dqBar / dqLoad / DV / D_*`，接口 `/api/zf|tuan|rep|biz|content|ads`（web.js，只给老板）。
 - 桌访接入（zf.js）：每天 7:30 后拉，早报带一段；群指令「桌访账号」「桌访状态」「拉桌访」。
 - 攻略平台：「爆款改写」（照爆文工厂的写法，改完进 AI 审稿库、照常派发）；写手稿：序号（可点改、复制）、删除（软删）、一行 3 篇、文件夹 进行中/已发布、看大图左右翻。自动「照爆款版式」已停用（dynLayouts 返回空）。
