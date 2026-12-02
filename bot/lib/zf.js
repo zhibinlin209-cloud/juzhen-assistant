@@ -127,6 +127,14 @@ function createZf({ dataDir, log }) {
     } catch (e) { st.err = S(e.message, 200); st.failAt = Date.now(); save(); log('[桌访] 没拉到：' + st.err); return { ok: false, err: st.err }; }
     finally { busy = false; }
   }
+  // 老板在自己浏览器里（已登录桌访）拉好、手动推进来一次：raw = 桌访 api_query_surveys 的原始行（林总 12-02 先要近两个月）
+  function ingestRaw(raw, from, to) {
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('日期不对');
+    const days = new Map(); for (let d = from; d <= to; d = addDays(d, 1)) days.set(d, new Map()); let n = 0;
+    for (const r of raw || []) { if (!r || r.deleted_at) continue; const x = slim(r); const m = days.get(x.vd); if (m && !m.has(x.id)) { m.set(x.id, x); n++; } }
+    const now = Date.now(); for (const [d, m] of days) wr(file(d), { date: d, at: now, rows: [...m.values()], src: 'push' });
+    st.okAt = now; st.lastPull = { from, to, n, push: 1 }; save(); SUM = null; log(`[桌访] 老板手动推进来 ${from} ~ ${to} 共 ${n} 条`); return { ok: true, n };
+  }
   // 定时：每天早上 7:30 以后拉一次；第一次把历史拉全
   function due(now) {
     if (!hasApp() || busy) return false; const bj = new Date(now + 8 * 3600e3), hm = bj.getUTCHours() * 60 + bj.getUTCMinutes(), today = ymd(now);
@@ -179,6 +187,6 @@ function createZf({ dataDir, log }) {
     return L.join('\n');
   }
   const status = () => ({ acct: hasApp(), okAt: st.okAt || 0, err: st.err || '', role: st.role || '', roleName: ROLE[st.role] || st.role || '', backfilled: st.backfilled || '', lastPull: st.lastPull || null, stores: (st.stores || []).length, busy });
-  return { setApp, test, pull, tick, due, summary, briefText, status, hasApp, rowsBiz };
+  return { ingestRaw, setApp, test, pull, tick, due, summary, briefText, status, hasApp, rowsBiz };
 }
 module.exports = { createZf, bizOf, slim, agg, ROLE };
