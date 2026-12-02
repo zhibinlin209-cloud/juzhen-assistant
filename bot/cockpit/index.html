@@ -2,6 +2,7 @@
 <title>粤迹 AI 驾驶舱</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<script>try { if (localStorage.getItem('ckTheme') !== 'plain') document.documentElement.classList.add('hud'); } catch (e) { document.documentElement.classList.add('hud'); }</script>
 <style>
 /* 布局：指挥台。顶栏状态 → 人 → CEO Agent → 四个部门 Agent（连线）→ 三块工作区 */
 :root {
@@ -119,6 +120,70 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
 @media (max-width: 760px) { .agents, .tags { grid-template-columns: repeat(2, minmax(0, 1fr)) } .wires, .tags { display: none } .agents { margin-top: 16px } .status { margin-left: 0 } }
 @media (max-width: 420px) { .agents { grid-template-columns: 1fr } }
 .agent .hd .ic { color: var(--h); margin-right: 6px }
+
+/* ===== HUD 全息战甲风（林总 12-02）：:root.hud，默认开，右上角 HUD 按钮可切回原样 ===== */
+:root.hud { --ink: #dffbff; --mute: #7fb6c8; --faint: #4d7d8f; --deep: #01050b; --panel: #04121dcc; --panel2: #061a28d9; --line: #134257; --cyan: #5ff3ff; --amber: #ffc94a; --good: #4dffb0; --bad: #ff4b4b; --warn: #ffc94a; --hot: #ff3b30; --gold: #ffc94a; --cb: #5ff3ffaa; }
+:root.hud body { background:
+  radial-gradient(900px 520px at 50% 18%, #0b3a5266, transparent 70%),
+  radial-gradient(700px 400px at 85% 110%, #ff3b3014, transparent 70%),
+  repeating-linear-gradient(0deg, #5ff3ff08 0 1px, transparent 1px 44px),
+  repeating-linear-gradient(90deg, #5ff3ff08 0 1px, transparent 1px 44px), var(--deep); }
+:root.hud body::after { content: ""; position: fixed; inset: 0; pointer-events: none; z-index: 30; background: repeating-linear-gradient(0deg, #ffffff05 0 1px, transparent 1px 3px); mix-blend-mode: screen }
+:root.hud .brand { font-family: var(--f-data); text-transform: uppercase; letter-spacing: .22em; color: var(--ink); text-shadow: 0 0 10px #5ff3ff88 }
+:root.hud .brand b { color: var(--gold); text-shadow: 0 0 12px #ffc94aaa }
+:root.hud .brand::before { content: "◢ "; color: var(--hot) } :root.hud .brand::after { content: " ◣"; color: var(--hot) }
+:root.hud .top { background: linear-gradient(#01050bf2 70%, transparent); border-bottom: 1px solid #5ff3ff22 }
+:root.hud .tab { font-family: var(--f-data); letter-spacing: .06em; border-radius: 2px }
+:root.hud .tab[aria-selected="true"], :root.hud .tab:hover { color: var(--cyan); border-color: #5ff3ff66; background: #5ff3ff12; box-shadow: inset 0 0 12px #5ff3ff22 }
+:root.hud .tab .n { background: var(--hot); color: #fff; box-shadow: 0 0 8px var(--hot) }
+:root.hud #clock { color: var(--cyan); text-shadow: 0 0 8px #5ff3ffaa; letter-spacing: .1em }
+/* 面板：半透明玻璃 + 四角括号 + 发光边 */
+:root.hud :is(.node, .agent, .pane, .blk, .kpi, .kid, .item, .sheet) {
+  --c: var(--cb); border-radius: 3px; border-color: #5ff3ff2e; background-color: var(--panel); backdrop-filter: blur(4px);
+  background-image: linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c)), linear-gradient(var(--c), var(--c));
+  background-repeat: no-repeat;
+  background-size: 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px, 12px 2px, 2px 12px;
+  background-position: 0 0, 0 0, 100% 0, 100% 0, 0 100%, 0 100%, 100% 100%, 100% 100%;
+  box-shadow: inset 0 0 24px #5ff3ff0d, 0 0 0 1px #00000055 }
+:root.hud :is(.blk, .kpi, .kid, .item) { --c: #5ff3ff66 }
+:root.hud .agent { --c: var(--h); border-top-width: 1px; box-shadow: inset 0 0 30px color-mix(in srgb, var(--h) 10%, transparent), 0 0 18px -6px var(--h); transition: transform .2s, box-shadow .2s }
+:root.hud .agent:hover, :root.hud .agent:focus-visible { transform: translateY(-2px); box-shadow: inset 0 0 36px color-mix(in srgb, var(--h) 18%, transparent), 0 0 28px -4px var(--h); border-color: var(--h) }
+:root.hud .agent .hd { font-family: var(--f-data); text-transform: uppercase; letter-spacing: .08em; font-size: 12.5px }
+:root.hud .agent .big, :root.hud .kpi b, :root.hud .kid .v { color: #fff; text-shadow: 0 0 10px color-mix(in srgb, var(--h, var(--cyan)) 80%, transparent) }
+:root.hud .st { border-radius: 2px; font-family: var(--f-data) }
+/* 创始人节点：金色 */
+:root.hud .me { --c: var(--gold); border-color: #ffc94a44; box-shadow: 0 0 22px -8px var(--gold) }
+:root.hud .me .av { border-radius: 3px; background: linear-gradient(135deg, var(--hot), #8a0f0f); color: var(--gold); box-shadow: 0 0 14px #ff3b3088; border: 1px solid var(--gold) }
+:root.hud .wait { border-radius: 2px; background: #ff3b301f; color: #ffd6d3; border-color: #ff3b3088; box-shadow: 0 0 10px #ff3b3044 }
+/* CEO：环形能量核心 */
+:root.hud .ceo { --c: var(--cyan); border-color: #5ff3ff55; box-shadow: inset 0 0 40px #5ff3ff14, 0 0 50px -14px #5ff3ffaa }
+:root.hud .ceo h3 { font-family: var(--f-data); text-transform: uppercase; letter-spacing: .14em; gap: 14px }
+:root.hud .ring { position: relative; width: 38px; height: 38px; border: 2px solid #5ff3ff; border-right-color: transparent; border-left-color: transparent; box-shadow: 0 0 12px #5ff3ff, inset 0 0 10px #5ff3ff88; animation-duration: 6s }
+:root.hud .ring::before, :root.hud .ring::after { content: ""; position: absolute; border-radius: 50% }
+:root.hud .ring::before { inset: 5px; border: 2px dashed #5ff3ffcc; animation: spin 4s linear infinite reverse }
+:root.hud .ring::after { inset: 11px; background: radial-gradient(circle, #fff 0 25%, #5ff3ff 45%, transparent 72%); box-shadow: 0 0 16px #5ff3ff; animation: pulse 2.4s ease-in-out infinite }
+@keyframes pulse { 50% { opacity: .55; transform: scale(.85) } }
+:root.hud .link { background: linear-gradient(var(--gold), var(--cyan)); box-shadow: 0 0 6px #5ff3ff }
+:root.hud .wires .flow { filter: drop-shadow(0 0 3px currentColor) }
+:root.hud .tag { border-radius: 2px; background: #01050bdd; border-color: #5ff3ff33 }
+/* 按钮、详情 */
+:root.hud .btn { border-radius: 2px; border-color: #5ff3ff44; font-family: var(--f-data) } :root.hud .btn:hover { border-color: var(--cyan); box-shadow: 0 0 10px #5ff3ff44 }
+:root.hud .btn.yes, :root.hud #dBar .btn.on { background: var(--cyan); color: #00141c; box-shadow: 0 0 14px #5ff3ff88 }
+:root.hud .modal { background: #000308d9 }
+:root.hud .sheet { border-top: 2px solid var(--h, var(--cyan)); box-shadow: 0 0 60px -10px color-mix(in srgb, var(--h, var(--cyan)) 60%, transparent) }
+:root.hud .mh { background: #03101af2; border-bottom-color: #5ff3ff33 } :root.hud .mh h2 { font-family: var(--f-data); letter-spacing: .1em; text-shadow: 0 0 10px #5ff3ff77 }
+:root.hud .blk h3 { font-family: var(--f-data); letter-spacing: .06em; color: var(--cyan) }
+:root.hud .dbr .dbt { background: #5ff3ff0f; border-radius: 1px } :root.hud .dbr .dbt > div, :root.hud .dday .stk > div, :root.hud .bar i { box-shadow: 0 0 8px currentColor; filter: saturate(1.3) brightness(1.1) }
+:root.hud .why, :root.hud .say { border-left: 2px solid var(--gold); padding-left: 10px }
+:root.hud .item { border-left-width: 2px }
+:root.hud table td, :root.hud table th { border-bottom-color: #5ff3ff1a }
+/* 开机：面板依次扫入 */
+:root.hud .boot :is(.node, .link, .agent, .tag) { animation: hudIn .7s cubic-bezier(.2,.8,.2,1) both }
+:root.hud .boot .ceo { animation-delay: .15s } :root.hud .boot .link { animation-delay: .1s }
+:root.hud .boot .col:nth-child(1) .agent { animation-delay: .3s } :root.hud .boot .col:nth-child(2) .agent { animation-delay: .38s } :root.hud .boot .col:nth-child(3) .agent { animation-delay: .46s } :root.hud .boot .col:nth-child(4) .agent { animation-delay: .54s } :root.hud .boot .col:nth-child(5) .agent { animation-delay: .62s } :root.hud .boot .col:nth-child(6) .agent { animation-delay: .7s }
+@keyframes hudIn { from { opacity: 0; transform: translateY(8px) scale(.98); filter: brightness(2.4) blur(2px) } to { opacity: 1; transform: none; filter: none } }
+#hudBtn { font: 11px var(--f-data); letter-spacing: .1em; color: var(--mute); background: none; border: 1px solid var(--line); border-radius: 3px; padding: 1px 7px; cursor: pointer } :root.hud #hudBtn { color: var(--gold); border-color: #ffc94a66; text-shadow: 0 0 6px #ffc94a88 }
+@media (prefers-reduced-motion: reduce) { :root.hud .boot * , :root.hud .ring::before, :root.hud .ring::after { animation: none !important } }
 </style>
 
 <div class="wrap">
@@ -134,10 +199,10 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
       <button class="tab" data-open="todo" id="tab-todo">待拍板<span class="n" id="nTodo">0</span></button>
       <a class="tab" href="/cockpit/ops" style="text-decoration:none">粤迹运营驾驶舱 ↗</a>
     </nav>
-    <div class="status"><span id="sample" class="sample" hidden>示例数据</span><span id="stat" class="sample" hidden role="button" tabindex="0"></span><span><i class="dot"></i><span id="online">4/4 Agent 在岗</span></span><span class="mono" id="clock">--:--:--</span></div>
+    <div class="status"><span id="sample" class="sample" hidden>示例数据</span><span id="stat" class="sample" hidden role="button" tabindex="0"></span><span><i class="dot"></i><span id="online">4/4 Agent 在岗</span></span><button id="hudBtn" title="切换 HUD 风格">HUD</button><span class="mono" id="clock">--:--:--</span></div>
   </header>
 
-  <section class="org" aria-label="Agent 组织">
+  <section class="org boot" aria-label="Agent 组织">
     <div class="node me"><div class="av">林</div><div class="who"><b id="bossName">林智斌</b><span>创始人 · 拍板定方向</span></div><button class="wait" id="waitBtn">等你 0 件</button></div>
     <div class="link"><small id="linkTxt">汇报 每天 09:00</small></div>
     <div class="node ceo">
@@ -517,3 +582,4 @@ setInterval(() => { if (!document.hidden && lastOk && Date.now() - lastOk > 20 *
 document.addEventListener('visibilitychange', () => { if (!document.hidden && lastOk && Date.now() - lastOk > 3 * 60e3) load(); });
 render(); load();
 </script>
+<script>document.getElementById('hudBtn').onclick = () => { const on = document.documentElement.classList.toggle('hud'); try { localStorage.setItem('ckTheme', on ? 'hud' : 'plain'); } catch (e) {} }; setTimeout(() => document.querySelector('.org').classList.remove('boot'), 6000);</script>
