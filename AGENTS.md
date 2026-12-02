@@ -333,6 +333,12 @@
 - **12-02 早上的事故**：导入爆文工厂时在 gl.html 一个 const 声明中间写了 `//` 注释，把后面的 noTxt 声明注释掉了，整段脚本语法错（09:20 左右上线，约 25 分钟后修好）。以后改完一定看 `node scripts/check-gl.js` 的**全部**输出，不要只看最后两行。
 - 还没做：nginx 开 HTTP/2（要在服务器 https.conf 的 listen 443 加 http2，走阿里云云助手），能让一个页面里几十个请求并行，等林总点头再动。
 
+### 2026-12-02 照爆款版式改成自动（林总：一个版式手写一小时太慢，链路从一开始就错了）
+- 以前：爆款库点「加入版式」→ 排进需求箱，等人照原帖手写一套画图代码（只做成了北京那篇 bjcat），自动任务接不住，排了 9 条没人做。
+- 现在：layReq() 不再往需求箱塞需求，状态记 'auto'，马上调 tplStyle(id) 写「版式说明书」v2（data/gl/tplstyle.json，v:2）：封面 kind（quote/center/left/block/boxed/photo）、deco、weight；内页 paper（memo/notebook/grid/kraft/chat/plain）、sec 小标题样式（block/tag/pill/underline/bracket/num/plain）、item 条目排法（list/card/bubble/twocol）、card 底色、mark（circle/num/check/dot/star/emoji/none）、align、dense。看原帖前 3 页（封面＋内页，内页第 2 页没看成就看第 3 页）；内页没看成记 partial，10 分钟后再看。
+- gl.html 通用画图器：pinStyleOk 补默认值和对比度（牛皮纸按纸色算），coverPin 按 kind 画封面（photo 用我们自己店的实拍铺底，不用原帖的图），pinTheme 按 sec/item/paper/dense 画；infoPages1_ 加了 T.box（卡片/气泡底）和 markShape（打勾/圆点/星星）。
+- 不拿原帖图片当底换字（别人的照片和插画有版权风险）。手工精修的专属版式（LAYOUTS 里写 from）仍然优先。需求箱那 9 条已在 glreplies.js 登记 done。
+
 ### 2026-12-02 素人号名单（同事发的最新「素人号人员账号信息」，林总：以这个为准）
 - 攻略平台「派发·发布」页底部（只林总看得到）可上传名单 Excel（人员 / 账号 / 主页链接）→ POST /api/srlist（xlsx base64 或 rows），存 `data/gl/srlist.json`；主页链接是 douyin 的算抖音号，其余算小红书号。
 - /api/people（派发弹窗选人）：名单里有的人，这个平台的账号只用名单上的（覆盖营销部分发名单里的旧账号）。

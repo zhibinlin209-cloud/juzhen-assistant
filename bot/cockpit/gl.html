@@ -323,7 +323,7 @@ const THEMES = {
 };
 // 照爆款原帖版式（林总 11-30）：服务器看过原帖封面和内页，记下配色/字体/纸面/符号（pinStyle），这里按它搭一个临时版式
 function lumOf(c) { const i = hexInfo(c); return i ? i.lum : 1; }
-function pinStyleOk(S0) { const S = Object.assign({}, S0 || {}); const bg = S.bg || '#FFFFFF', dark = lumOf(bg) < 0.45; const ok = (c, d) => c && Math.abs(lumOf(c) - lumOf(bg)) > 0.35 ? c : d;
+function pinStyleOk(S0) { const S = Object.assign({}, S0 || {}); const bg = S.paper === 'kraft' ? '#E6D3AE' : (S.bg || '#FFFFFF'), dark = lumOf(bg) < 0.45; const ok = (c, d) => c && Math.abs(lumOf(c) - lumOf(bg)) > 0.35 ? c : d;
   S.bg = bg; S.title = ok(S.title, dark ? '#FFFFFF' : '#111111'); S.ink = ok(S.ink, dark ? '#FFFFFF' : '#222222'); S.body = ok(S.body, dark ? '#E8E8E8' : '#555555');
   S.hl = (S.hl || []).filter(c => c && c !== bg); if (!S.hl.length) S.hl = dark ? ['#4A4A4A'] : ['#FFE58A', '#FFC9D6', '#BFEBD2', '#C9DFFF'];
   const cv0 = S.cover || {}; S.cover = { bg: cv0.bg || bg, ink: '', hl: cv0.hl || '' }; S.cover.ink = cv0.ink && Math.abs(lumOf(cv0.ink) - lumOf(S.cover.bg)) > 0.35 ? cv0.ink : (lumOf(S.cover.bg) < 0.45 ? '#FFFFFF' : '#1A1A1A');
@@ -331,9 +331,9 @@ function pinStyleOk(S0) { const S = Object.assign({}, S0 || {}); const bg = S.bg
   S.card = S.card && S.card !== bg ? S.card : (dark ? '#2E2E2E' : (lumOf(bg) > 0.92 ? '#F3F3F3' : '#FFFFFF')); if (Math.abs(lumOf(S.card) - lumOf(S.ink)) < 0.35) S.ink = lumOf(S.card) < 0.45 ? '#FFFFFF' : '#222222'; if (Math.abs(lumOf(S.card) - lumOf(S.body)) < 0.3) S.body = lumOf(S.card) < 0.45 ? '#E8E8E8' : '#555555';
   S.cover.kind = cv0.kind || 'quote'; S.cover.deco = cv0.deco || 'none'; S.cover.weight = cv0.weight || 'heavy'; return S; }
 // 林总 12-02：通用画图器——照「版式说明书」（服务器 AI 看原帖记下的封面样子、纸面、小标题样子、条目排法）画，不用一篇篇手写代码
-function coverPin(n, S) { const C = S.cover; if (C.kind === 'quote') return coverQuote(n, { bg: C.bg, quote: C.hl || S.hl[0], ink: C.ink, hl: C.hl || '', lines: n.cover });
+function coverPin(n, S, img) { const C = S.cover; // img：原帖是照片铺底的封面，就用我们自己店的实拍图铺底 if (C.kind === 'quote') return coverQuote(n, { bg: C.bg, quote: C.hl || S.hl[0], ink: C.ink, hl: C.hl || '', lines: n.cover });
   const [c, x] = cv(); const bg = C.bg, dark = lumOf(bg) < 0.45, hl = C.hl || S.hl[0] || (dark ? '#555' : '#FFE58A'); const wt = { heavy: 900, bold: 800, normal: 500 }[C.weight] || 900;
-  x.fillStyle = bg; x.fillRect(0, 0, W, H); if (C.kind === 'photo') { x.fillStyle = 'rgba(0,0,0,.28)'; x.fillRect(0, 0, W, H); }
+  x.fillStyle = bg; x.fillRect(0, 0, W, H); if (C.kind === 'photo') { if (img) { const k = Math.max(W / img.width, H / img.height), iw = img.width * k, ih = img.height * k; x.drawImage(img, (W - iw) / 2, (H - ih) / 2, iw, ih); } x.fillStyle = img ? 'rgba(0,0,0,.42)' : 'rgba(0,0,0,.28)'; x.fillRect(0, 0, W, H); }
   const lines = n.cover.length ? n.cover : [n.title || '']; const boxed = C.kind === 'boxed', center = C.kind === 'center' || boxed || C.kind === 'photo';
   const maxW = W - (boxed ? 300 : 200); const size = fitFont(x, lines, wt, 132, maxW, SANS, 64); const lh = Math.round(size * 1.38); const th = lines.length * lh; let y = Math.round(H / 2 - th / 2);
   if (boxed) { x.fillStyle = S.card && S.card !== bg ? S.card : (dark ? '#FFFFFF' : '#FFFFFF'); x.beginPath(); x.roundRect(110, y - 90, W - 220, th + 180, 36); x.fill(); x.strokeStyle = hl; x.lineWidth = 8; x.stroke(); }
@@ -533,7 +533,7 @@ async function renderNote0(note, layout, photos, seed) {
   const extra = th => [...infoPages(th, '出发前注意这些', tipEntries(note)), ...infoPages(th, `${cityOf(note)}住宿和交通`, [...((note.stay || []).length ? [{ sec: '住哪里' }, ...stayEntries(note)] : []), ...((note.traffic || []).length ? [{ sec: '怎么去' }, ...trafficEntries(note)] : [])])]; // 住宿、交通各一两行时合成一页，不再各占一页大半空白
   if (layout === 'bjcat') return renderCatNote(note, place, photos, last);
   if (layout === 'pin') { const S = pinStyleOk(ps0); THEMES.pin = pinTheme(S); const fam = S.bfont || S.font; if (!STY && fam && fam !== 'hei') STY = { tk: 1, tf: S.font || fam, bf: fam }; // 一次只排一篇（RQ），临时版式不会串
-    return cap10([coverPin(note, S), ...infoPages('pin', `${place}一天这么走`, routeEntries(note)), ...infoPages('pin', '每家吃什么', foodEntries(note)), ...extra('pin')], last); }
+    const cimg = S.cover.kind === 'photo' && (photos || []).length ? await loadImg([...chosenPics(note, 'food', photos), ...photos][0]) : null; return cap10([coverPin(note, S, cimg), ...infoPages('pin', `${place}一天这么走`, routeEntries(note)), ...infoPages('pin', '每家吃什么', foodEntries(note)), ...extra('pin')], last); }
   if (layout === 'clean') return cap10([coverQuote(note, { bg: '#FCFBF6', quote: '#F2E7D8', ink: '#555', lines: note.cover }), ...infoPages('clean', `${place}一天这么走`, routeEntries(note)), ...opt(cleanLists(note)), ...infoPages('clean', '每家吃什么', foodEntries(note)), ...extra('clean')], last);
   if (layout === 'green') { const t = '存下吧　很难找全!!!'; return cap10([coverGreen(note, place), ...[greenBracket(note, place, t)].filter(Boolean), ...infoPages('green', t, [{ sec: `${place}一天这么走` }, ...routeEntries(note)]), ...greenTips(note, place, t), ...await (async () => { const gf = await greenFood(note, place, t, photos); return [gf, ...opt(infoPages('green', t, foodEntries(note, gf._drawn || 4)))]; })(), ...infoPages('green', t, [{ sec: `${cityOf(note)}住宿建议：` }, ...stayEntries(note), { sec: `${cityOf(note)}交通注意：` }, ...trafficEntries(note)])], last); }
   if (layout === 'nav') return cap10([coverQuote(note, { bg: '#FDE3EB', quote: '#F7C6D6', ink: '#4f4549', hl: '#8EEFF5', lines: note.cover }), ...navPages(note, place), ...infoPages('nav', `${place}一天这么走`, routeEntries(note)), ...infoPages('nav', '吃什么不踩雷', foodEntries(note)), ...extra('nav')], last);
