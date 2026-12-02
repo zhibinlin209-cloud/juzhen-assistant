@@ -640,7 +640,7 @@ ${shopLines}
     if (String(n.body || '').length < 80) out.push(['warn', '正文偏短']); if (/无广|自费|不是广告/.test(t)) out.push(['err', '不要写「无广/自费/不是广告」']);
     return out;
   }
-  const checkOf = (n, B, b) => b.kind === 'manual' || b.kind === 'oc' ? checkManual(n, B) : check(n, B, b);
+  const checkOf = (n, B, b) => b.kind === 'oc' ? checkManual(n, B).filter(c => !/张图|正文偏短/.test(c[1])) : b.kind === 'manual' ? checkManual(n, B) : check(n, B, b); // 爆款改写是一张聊天截图、正文短，不按攻略稿的张数和字数提示
   const cardUrl = (bid, no, at) => `${base}c/${sign(`C|${bid}~${no}${at ? '~' + at : ''}|${Date.now() + 60 * DAY}`)}`; // at = 这次派发的时间：撤回后旧卡片链接作废，重新派发是新链接（林总 12-01）
   function saveUp(bid, imgs) { const dir = path.join(UPD, bid); try { fs.rmSync(dir, { recursive: true, force: true }); } catch (e) { } fs.mkdirSync(dir, { recursive: true }); return imgs.slice(0, 18).map((d, i) => { fs.writeFileSync(path.join(dir, (i + 1) + '.jpg'), jpg(d)); return (i + 1) + '.jpg'; }); }
   function submit(j, me) {
@@ -1107,7 +1107,7 @@ ${SAMPLE}
         const B = briefs().find(y => y.id === x.brief); const id = 'g' + Date.now().toString(36); const images = saveUp(id, j.images.slice(0, 3));
         const n = { no: 1, title: x.title, body: x.body, tags: x.tags || [], images, status: 'todo', notes: [{ t: `爆款改写：照《${x.tplName}》写的`, who: me.name, at: Date.now() }], dir: '爆款改写', ending: '', oc: x.id };
         const b = { id, kind: 'oc', brief: B ? B.id : '', briefName: B ? B.name : x.shop, layout: 'manual', layoutName: '爆款改写 · ' + x.tplName, by: me.name, byId: me.id, at: Date.now(), firstAt: Date.now(), n: 1, status: 'done', notes: [n], err: '' };
-        n.check = checkManual(n, B); wj(path.join(BD, id + '.json'), b); x.review = id; wj(OCP, L); log(`[爆款改写] ${me.name} 把《${x.title}》放进审稿 ${id}`); return J(res, { ok: true, batch: id }); }
+        n.check = checkOf(n, B, b); wj(path.join(BD, id + '.json'), b); x.review = id; wj(OCP, L); log(`[爆款改写] ${me.name} 把《${x.title}》放进审稿 ${id}`); return J(res, { ok: true, batch: id }); }
       if (p === '/api/oc/edit' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 20000) || '{}'); const L = rj(OCP, []); const x = L.find(y => y.id === j.id); if (!x) return J(res, { ok: false, error: '没有这篇' }); if (Array.isArray(j.lines)) x.lines = j.lines.map(l => [/^[ymt]$/.test(l[0]) ? l[0] : 'y', String(l[1] || '').slice(0, 120)]).filter(l => l[1]).slice(0, 40); ['title', 'body'].forEach(k => { if (typeof j[k] === 'string') x[k] = j[k].slice(0, k === 'title' ? 30 : 600); }); if (Array.isArray(j.tags)) x.tags = j.tags.slice(0, 8); wj(OCP, L); return J(res, { ok: true }); }
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/seq$/); if (m && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 2000) || '{}'); const b = getBatch(m[1]); if (!b || b.kind !== 'manual') return J(res, { ok: false, error: '只能给写手稿填序号' }); const n = b.notes[0]; n.seq = String(j.seq ?? '').replace(/^[#＃No.\s]+/i, '').trim().slice(0, 20); wj(path.join(BD, b.id + '.json'), b); return J(res, { ok: true, seq: n.seq }); } // 林总 12-02：运营在写手稿上补填/改序号
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/del$/); if (m && req.method === 'POST' && canWork) { // 林总 12-02：删掉写手传错的稿（挪进 batches-del，可找回），写手那边显示「已被删除，请重新上传」
