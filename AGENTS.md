@@ -373,3 +373,7 @@
 - 攻略平台新页「爆款改写」（#oc，老板/运营）：模板 = 爆文工厂 `own_chat.json`（120 个抖音聊天截图爆款：每句谁说、★ 放店/菜的句子、梗 idea、skin），服务器每天拉一次存 data/gl/oc.json，原帖图 /api/ocimg/<id> 缓存 data/gl/oc/。选门店（任务书，菜从 menu/mustDish 挑）→ POST /api/oc/gen 一次 LLM（cfg.ocModels，默认 deepseek-v4.1-flash/qwen-plus）照原帖写 lines/title/body/tags → 前端 ocDraw 用 canvas 画微信聊天截图（light/dark/pink/night，表情 [表情]、转账 [转账]、时间行 t）；可下载、复制文案、改对话（/api/oc/edit）、换一版。记录存 data/gl/oc-posts.json。朋友圈/锁屏/备忘录类模板先按聊天画。
 - 12-02 晚：爆款改写一篇可「放进 AI 审稿」→ POST /api/oc/review（前端画好的截图 dataURL）→ 新建批次 kind 'oc'、layout 'manual'（图存 up/<批次>/），走 checkManual；审稿通过后在「派发·发布」照常派发。审稿点「要改」不跑 AI 改稿，只提示回爆款改写页改。
 - 12-02 晚：AI 驾驶舱详情页改版——团购、口碑、桌访统一右上角选 日/周/月/自定义（index.html 的 DQ/dqOpen/dqBar，接口 /cockpit/api/tuan、/api/rep、/api/zf 都收 from/to，返回本期+上一期同样天数），每页先一句话结论，再指标卡、横条图（带和上一段比的涨跌）、每天柱状、明细。tuan.range()、web.js /api/rep（ops.rangeData 取评分/差评数/差评原文）。
+
+## 驾驶舱详情：经营 / 内容 / 投放（12-02）
+- 和桌访、团购、口碑同一套：右上角选「近7天（默认）/近30天/日/周/月/自定义」，一句话结论 + 指标卡 + 条形图，箭头都和上一段同样天数比。
+- 接口 /api/biz、/api/content、/api/ads（只给老板，ops 403）。默认改成近 7 天：按自然周会出现「周一到周二 vs 周六周日」这种不公平的比法。

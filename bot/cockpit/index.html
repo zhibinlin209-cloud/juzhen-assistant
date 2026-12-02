@@ -230,20 +230,20 @@ const DQ = {};
 const zD = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
 function dqRange(q) { const r = dqRange0(q), yd = zD(new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10), -1); if (r[1] > yd) r[1] = yd < r[0] ? r[0] : yd; return r; } // 今天还没过完、以后的日子都没数据：截到昨天，和上一段比同样天数
 function dqRange0(q) {
-  const a0 = q.anchor; if (q.mode === 'day') return [a0, a0];
+  const a0 = q.anchor; if (q.mode === 'day') return [a0, a0]; if (q.mode === 'r7') return [zD(a0, -6), a0]; if (q.mode === 'r30') return [zD(a0, -29), a0];
   if (q.mode === 'week') { const w = (new Date(a0 + 'T00:00:00Z').getUTCDay() + 6) % 7; const a = zD(a0, -w); return [a, zD(a, 6)]; }
   if (q.mode === 'month') { const a = a0.slice(0, 8) + '01'; return [a, zD(zD(a, 32).slice(0, 8) + '01', -1)]; }
   return [q.from, q.to];
 }
 const DSHELL = '<div class="full" id="dBar"></div><div class="full" id="dView" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><div class="empty">正在读取…</div></div>';
 const DV = { biz: { api: 'api/biz', view: D => bizView(D) }, content: { api: 'api/content', view: D => contentView(D) }, ads: { api: 'api/ads', view: D => adsView(D) }, zf: { api: 'api/zf', view: D => zfView(D) }, tuan: { api: 'api/tuan', view: D => tuanView(D) }, rep: { api: 'api/rep', view: D => repView(D) } };
-function dqOpen(k, anchor) { const q = DQ[k] = DQ[k] || { mode: 'week', anchor }; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); }
+function dqOpen(k, anchor) { const q = DQ[k] = DQ[k] || { mode: 'r7', anchor }; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); }
 function dqBar(k) {
-  const q = DQ[k], b = $('#dBar'); if (!b) return; const M = [['day', '日'], ['week', '周'], ['month', '月'], ['custom', '自定义']];
+  const q = DQ[k], b = $('#dBar'); if (!b) return; const M = [['r7', '近7天'], ['r30', '近30天'], ['day', '日'], ['week', '周'], ['month', '月'], ['custom', '自定义']];
   b.innerHTML = `<div class="dbar">${M.map(([m, n]) => `<button class="btn${q.mode === m ? ' on' : ''}" data-zm="${m}">${n}</button>`).join('')}
     ${q.mode === 'custom' ? `<input type="date" id="dqF" value="${q.from}"> 到 <input type="date" id="dqT" value="${q.to}"><button class="btn" data-zgo>看</button>` : `<button class="btn" data-zs="-1" title="上一段">‹</button><input type="date" id="dqA" value="${q.anchor}" title="点开日历选"><button class="btn" data-zs="1" title="下一段">›</button>`}<span class="dper">${q.from === q.to ? q.from : q.from + ' ~ ' + q.to}</span></div>`;
   b.onclick = e => { const m = e.target.closest('[data-zm]'); if (m) { q.mode = m.dataset.zm; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); if (q.mode !== 'custom') dqLoad(k); return; }
-    const st = e.target.closest('[data-zs]'); if (st) { const n = +st.dataset.zs; q.anchor = q.mode === 'day' ? zD(q.anchor, n) : q.mode === 'week' ? zD(q.anchor, 7 * n) : (n < 0 ? zD(q.from, -1) : zD(q.to, 1)); [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); return; }
+    const st = e.target.closest('[data-zs]'); if (st) { const n = +st.dataset.zs; q.anchor = q.mode === 'day' ? zD(q.anchor, n) : q.mode === 'week' || q.mode === 'r7' ? zD(q.anchor, 7 * n) : q.mode === 'r30' ? zD(q.anchor, 30 * n) : (n < 0 ? zD(q.from, -1) : zD(q.to, 1)); [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); return; }
     if (e.target.closest('[data-zgo]')) { const f = $('#dqF').value, t = $('#dqT').value; if (!f || !t || f > t) return alert('日期不对'); q.from = f; q.to = t; dqBar(k); dqLoad(k); } };
   const a = $('#dqA'); if (a) a.onchange = () => { if (!a.value) return; q.anchor = a.value; [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); };
 }
@@ -287,7 +287,7 @@ function bizView(D) {
   const mx = Math.max(1, ...R.map(r => r.total || 0)); const C1 = '#ff9f43', C2 = '#4cc9f0';
   return `${D_say(say)}
   <div class="full kpis">${D_kp('营业额', D_f(T.total) + ' 元', T.wow != null ? `比${esc(D.prevName || '上一段')} ${D_chg(pp(T.wow))}` : '')}${D_kp('堂食', D_f(T.dine) + ' 元', '')}${D_kp('外卖', D_f(T.takeout) + ' 元', `占 ${tk}%`)}${D_kp('开台', D_f(T.tables) + ' 桌', T.guests ? D_f(T.guests) + ' 人' : '')}</div>
-  <div class="blk full"><h3>每家店营业额 <span><i class="dlg" style="background:${C1}"></i>堂食<i class="dlg" style="background:${C2}"></i>外卖 · 箭头和${esc(D.prevName || '上一段')}比</span></h3>${R.map(r => `<div class="dbr"><b>${esc(D_sh(r.store))}</b><div class="dbt" style="display:flex"><div title="堂食 ${D_f(r.dine)}" style="width:${(r.dine || 0) / mx * 100}%;background:${C1}"></div><div title="外卖 ${D_f(r.takeout)}" style="width:${(r.takeout || 0) / mx * 100}%;background:${C2}"></div></div><span class="mono">${D_f(r.total)} 元 <small>${r.flip != null ? '翻台 ' + r.flip : ''}${r.perCap ? ' · 人均 ' + D_f(r.perCap) : ''}</small></span>${D_chg(pp(r.wow))}</div>`).join('')}</div>
+  <div class="blk full"><h3>每家店营业额 <span><i class="dlg" style="background:${C1}"></i>堂食<i class="dlg" style="background:${C2}"></i>外卖 · 箭头和${esc(D.prevName || '上一段')}比</span></h3>${R.map(r => `<div class="dbr"><b>${esc(D_sh(r.store))}</b><div class="dbt" style="display:flex"><div title="堂食 ${D_f(r.dine)}" style="width:${(r.dine || 0) / mx * 100}%;background:${C1}"></div><div title="外卖 ${D_f(r.takeout)}" style="width:${(r.takeout || 0) / mx * 100}%;background:${C2}"></div></div><span class="mono">${D_f(r.total)} 元 <small>${r.flip != null ? '翻台 ' + (+r.flip).toFixed(1) : ''}${r.perCap ? ' · 人均 ' + D_f(r.perCap) : ''}</small></span>${D_chg(pp(r.wow))}</div>`).join('')}</div>
   ${D.daily.length > 1 ? `<div class="blk full"><h3>每天营业额 <span>全部门店合计</span></h3>${D_days(D.daily, ['t'], [C1], x => `${x.d}：${D_f(x.t)} 元`)}</div>` : ''}
   ${D.top.length ? `<div class="blk"><h3>卖得最多的菜 <span>全部门店</span></h3>${D.top.map(z => D_bar(esc(z.name.slice(0, 8)), z.qty, D.top[0].qty, C1, D_f(z.qty) + ' 份')).join('')}</div>` : ''}
   <div class="blk"><h3>更细的数 <span>时段、翻台、退菜、新老客</span></h3><div class="why">在 <a href="/cockpit/ops" style="color:var(--h,#4cc9f0)">粤迹运营驾驶舱 ↗</a> 里看（同一份数据）。</div></div>`;
@@ -297,7 +297,7 @@ const PCOL = { '小红书': '#ff2442', '抖音矩阵号': '#4cc9f0', '抖音素�
 function contentView(D) {
   const per = D_per(D.from, D.to), PL = Object.keys(D.P); const tot = PL.reduce((t, k2) => t + D.P[k2], 0), ptot = PL.reduce((t, k2) => t + (D.PP[k2] || 0), 0); const col = (k2, i) => PCOL[k2] || ['#ffc300', '#8ecae6'][i % 2];
   const t1 = D.top[0];
-  const say = `${per}，一共发布 <b>${tot}</b> 条${ptot ? `（上一段 ${ptot} 条，${D_chg(D_pc(tot, ptot))}）` : ''}：${PL.map(k2 => `${esc(k2)} ${D.P[k2]} 条`).join('、')}。${D.persons[0] ? `发得最多的是 <b>${esc(D.persons[0].person)}</b>（${D.persons[0].n} 条）。` : ''}${t1 ? `数据最好的是 ${esc(t1.plat)}·${esc(t1.acc)}「${esc((t1.title || '').slice(0, 18) || '没写标题')}」（${D_f(t1.views)}）。` : ''}<br><small style="color:var(--faint)">播放/小眼睛是现在的累计数，不是只算这段时间的。</small>`;
+  const say = `${per}，一共发布 <b>${tot}</b> 条${ptot ? `（上一段 ${ptot} 条，${D_chg(D_pc(tot, ptot))}）` : ''}：${PL.map(k2 => `${esc(k2)} ${D.P[k2]} 条`).join('、')}。${D.persons[0] && D.persons[0].n > 1 && D.persons[0].person[0] !== '（' ? `发得最多的是 <b>${esc(D.persons[0].person)}</b>（${D.persons[0].n} 条）。` : ''}${t1 ? `数据最好的是 ${esc(t1.plat)}·${esc(t1.acc)}「${esc((t1.title || '').slice(0, 18) || '没写标题')}」（${D_f(t1.views)}）。` : ''}<br><small style="color:var(--faint)">播放/小眼睛是现在的累计数，不是只算这段时间的。</small>`;
   const mx = Math.max(1, ...PL.map(k2 => D.P[k2])), mxP = Math.max(1, ...D.persons.map(x => x.n));
   return `${D_say(say)}
   <div class="full kpis">${PL.map(k2 => D_kp(esc(k2), D.P[k2] + ' 条', `上一段 ${D.PP[k2] || 0} 条`)).join('')}</div>
