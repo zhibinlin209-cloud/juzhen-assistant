@@ -1042,18 +1042,21 @@ async function submitPage(m) {
   m.onclick = e => { const r = e.target.closest('[data-re]'); if (!r) return; const x = mine.find(y => y.id === r.dataset.re); Object.assign(SUB, { batch: x.id, brief: x.brief, seq: x.note.seq || '', title: x.note.title, body: x.note.body, tags: (x.note.tags || []).join(' '), imgs: [] }); show(); window.scrollTo(0, 0); };
 }
 
-const WS = { month: '', w: '' };
+const WS = { month: '', w: '', f: 'todo' }; // f：todo＝进行中（未审/要改/已派发没回填链接），done＝已发布（回填了链接）（林总 12-02）
 async function writers(m) {
   const d = await api(`/api/writers?month=${WS.month}&w=${WS.w}`); WS.month = d.month;
   const tot = k => d.stats.reduce((a, x) => a + x[k], 0);
+  const isPub = b => { const n = b.notes[0] || {}; return !!(n.pub || (n.pubs && Object.keys(n.pubs).length)); }; const L1 = d.list.filter(isPub), L0 = d.list.filter(b => !isPub(b)), LS = WS.f === 'done' ? L1 : L0;
   m.innerHTML = `<h2>写手稿 <small>写手交的稿在这里审、改、派发；按月统计每个写手的出稿情况</small></h2>
   <div class="row" style="margin-bottom:10px"><select id="wm">${d.months.map(x => `<option ${x === d.month ? 'selected' : ''}>${x}</option>`).join('')}</select>${ME.role !== 'review' ? '<button class="btn sm" data-tab="submit">＋ 替写手上传</button>' + (ME.role === 'boss' ? '<button class="btn sm" data-tab="users">开写手账号</button>' : '') : ''}</div>
   <div class="kpis"><div class="kpi"><small>${d.month} 交稿</small><b>${tot('sub')}</b></div><div class="kpi"><small>通过</small><b>${tot('ok')}</b></div><div class="kpi"><small>要改</small><b>${tot('fix')}</b></div><div class="kpi"><small>待审</small><b>${tot('todo')}</b></div><div class="kpi"><small>已发布</small><b>${tot('pub')}</b></div></div>
-  <div class="card"><table class="wide"><tr><th>写手</th><th>交稿</th><th>通过</th><th>要改</th><th>待审</th><th>已派发</th><th>已发布</th><th></th></tr>${d.stats.map(x => `<tr${WS.w === x.id ? ' style="background:var(--panel2)"' : ''}><td>${h(x.name)}</td><td class="mono">${x.sub}</td><td class="mono">${x.ok}</td><td class="mono">${x.fix}</td><td class="mono">${x.todo}</td><td class="mono">${x.assigned}</td><td class="mono">${x.pub}</td><td><button class="btn sm" data-w="${x.id}">${WS.w === x.id ? '看全部' : '只看他的'}</button></td></tr>`).join('') || '<tr><td colspan="8" class="hint">还没有写手账号，去「账号」开一个（角色选「写手」）</td></tr>'}</table></div>
-  <h2>${d.month} 的稿 <small>${d.list.length} 篇${WS.w ? ' · ' + h((d.stats.find(x => x.id === WS.w) || {}).name || '') : ''}</small></h2><div id="wl">${d.list.length ? '' : '<div class="empty">这个月还没有写手交稿</div>'}</div>`;
-  const wl = $('#wl'); d.list.forEach(b => { const el = document.createElement('div'); wl.appendChild(el); reviewBatch(el, b, false, true); });
+  <div class="card"><table class="wide"><tr><th>写手</th><th>交稿</th><th>通过</th><th>要改</th><th>待审</th><th>已派发</th><th>已发布</th><th></th><th>文件夹</th></tr>${d.stats.map(x => `<tr${WS.w === x.id ? ' style="background:var(--panel2)"' : ''}><td>${h(x.name)}</td><td class="mono">${x.sub}</td><td class="mono">${x.ok}</td><td class="mono">${x.fix}</td><td class="mono">${x.todo}</td><td class="mono">${x.assigned}</td><td class="mono">${x.pub}</td><td><button class="btn sm" data-w="${x.id}">${WS.w === x.id ? '看全部' : '只看他的'}</button></td><td><button class="btn sm" data-wf="todo" data-ww="${x.id}">📂 进行中</button> <button class="btn sm" data-wf="done" data-ww="${x.id}">✅ 已发布 ${x.pub}</button></td></tr>`).join('') || '<tr><td colspan="8" class="hint">还没有写手账号，去「账号」开一个（角色选「写手」）</td></tr>'}</table></div>
+  <h2>${d.month} 的稿 <small>${d.list.length} 篇${WS.w ? ' · ' + h((d.stats.find(x => x.id === WS.w) || {}).name || '') : ''}</small></h2>
+  <div class="row" style="gap:8px;margin-bottom:12px"><button class="btn ${WS.f === 'todo' ? 'ok' : ''}" data-wf="todo">📂 进行中 <b>${L0.length}</b><small style="margin-left:6px;opacity:.75">未审 · 要改 · 已派发还没回填链接</small></button><button class="btn ${WS.f === 'done' ? 'ok' : ''}" data-wf="done">✅ 已发布 <b>${L1.length}</b><small style="margin-left:6px;opacity:.75">派发了、回填了链接</small></button></div>
+  <div id="wl">${LS.length ? '' : `<div class="empty">${WS.f === 'done' ? '这个月还没有回填了链接的稿' : '这个月没有进行中的稿'}</div>`}</div>`;
+  const wl = $('#wl'); LS.forEach(b => { const el = document.createElement('div'); wl.appendChild(el); reviewBatch(el, b, false, true); });
   $('#wm').onchange = e => { WS.month = e.target.value; show(); };
-  m.onclick = e => { const w = e.target.closest('[data-w]'); if (w) { WS.w = WS.w === w.dataset.w ? '' : w.dataset.w; show(); } };
+  m.onclick = e => { const wf = e.target.closest('[data-wf]'); if (wf) { WS.f = wf.dataset.wf; if (wf.dataset.ww) WS.w = wf.dataset.ww; return show(); } const w = e.target.closest('[data-w]'); if (w) { WS.w = WS.w === w.dataset.w ? '' : w.dataset.w; show(); } };
 }
 
 function briefModal(b, all, stores, copyMode) { // 新建 / 修改任务书（林总 2026-11-27：其他门店、其他地区也要能建）
