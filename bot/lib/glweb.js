@@ -67,7 +67,16 @@ function createGlweb({ dataDir, log, cfg, glib, base, bossDm, sucai, vision, ros
   const hashPw = (pw, salt) => crypto.scryptSync(String(pw), salt, 32).toString('hex');
   const saveU = () => wj(UF, U); const saveMeta = () => wj(MF, META);
   const esc = x => String(x === null || x === undefined ? '' : x).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const send = (res, code, body, type, extra) => { res.writeHead(code, Object.assign({ 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }, extra || {})); res.end(body); };
+  // 林总 12-02「比爆文工厂慢」：页面和接口原来不压缩（首页 238KB、爆款库列表 129KB），浏览器说支持就 gzip（一般小 5–8 倍）
+  const zlib = require('zlib');
+  const send = (res, code, body, type, extra) => { const h = Object.assign({ 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer', 'x-frame-options': 'DENY' }, extra || {});
+    if (res._gz && body && (typeof body === 'string' || Buffer.isBuffer(body)) && Buffer.byteLength(body) > 1400 && /json|html|javascript|text|svg/.test(h['content-type'])) { try { body = zlib.gzipSync(body, { level: 6 }); h['content-encoding'] = 'gzip'; h.vary = 'Accept-Encoding'; } catch (e) { } }
+    res.writeHead(code, h); res.end(body); };
+  // 爆款库卡片用小图（原图 130–400KB 一张，一页 60 张就是十几兆）：/img/<id>/<f>?w=360 第一次现做、存 data/gl/thumb/，以后直接给
+  const THD = path.join(D, 'thumb'); try { fs.mkdirSync(THD, { recursive: true }); } catch (e) { }
+  async function thumbOf(f, key, w) { const t = path.join(THD, key.replace(/[^0-9A-Za-z_.-]/g, '_') + '-' + w + '.jpg'); if (fs.existsSync(t)) return t;
+    try { const C = require('@napi-rs/canvas'); const im = await C.loadImage(fs.readFileSync(f)); if (im.width <= w) return f; const h = Math.round(im.height * w / im.width); const cv = C.createCanvas(w, h); cv.getContext('2d').drawImage(im, 0, 0, w, h); fs.writeFileSync(t, await cv.encode('jpeg', 78)); return t; } catch (e) { return f; } }
+  const IMGCC = 'private, max-age=2592000'; // 图片文件名不会变内容，浏览器存 30 天
   const J = (res, v) => send(res, 200, JSON.stringify(v));
   const cookie = req => { const m = String(req.headers.cookie || '').match(/(?:^|;\s*)xgl=([^;]+)/); return m ? m[1] : ''; };
   const ipOf = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -617,7 +626,7 @@ ${shopLines}
   const UPD = path.join(D, 'up'), CDD = path.join(D, 'cards'); [UPD, CDD].forEach(d => fs.mkdirSync(d, { recursive: true }));
   const bjDay = (t) => new Date((t || Date.now()) + 8 * 3600e3).toISOString().slice(0, 10);
   const jpg = d => { const buf = Buffer.from(String(d || '').replace(/^data:image\/jpeg;base64,/, ''), 'base64'); if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error('只收 jpg 图片'); return buf; };
-  const serveJpg = (res, f) => { if (!f || !fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); };
+  const serveJpg = (res, f) => { if (!f || !fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=604800' }); return res.end(buf); };
   const upFile = (bid, f) => /^g[0-9a-z]+$/.test(bid) && /^\d+\.jpg$/.test(f) ? path.join(UPD, bid, f) : null;
   const cardFile = (bid, no, f) => /^g[0-9a-z]+$/.test(bid) && /^\d+\.jpg$/.test(f) ? path.join(CDD, `${bid}-${+no}`, f) : null;
   function checkManual(n, B) {
@@ -956,6 +965,7 @@ ${SAMPLE}
   function hallLib() { const out = []; for (const st of stores().filter(x => x.planted)) { const L = [...photosOf(st.id).map(f => ({ f: `${st.id}/${f}`, dish: '' })), ...sucaiFor(st.id).slice(0, 60).map(f => { const x = (SC.items || []).find(y => `sc/${y.n}.jpg` === f) || {}; return { f, dish: x.dish || '' }; })]; if (L.length) out.push({ id: st.id, store: st.name, photos: L }); } const U = imgUse(); out.forEach(g => g.photos.forEach(p => { p.used = U.get(p.f) || 0; })); return out; }
   // ---------- 路由 ----------
   async function handle(req, res, p, u) {
+    res._gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
     if (p === '/login' && req.method === 'POST') {
       const ip = ipOf(req); const fl = fails.get(ip) || { n: 0, at: 0 }; if (fl.n >= 5 && Date.now() - fl.at < 15 * 60e3) return send(res, 429, loginPage('输错太多次，15 分钟后再试'), 'text/html; charset=utf-8');
       const f = Object.fromEntries(new URLSearchParams(await body(req, 4096))); const x = U.users.find(z => z.login === String(f.u || '').trim() && !z.off && z.hash);
@@ -1022,7 +1032,7 @@ ${SAMPLE}
     if (!me) { if (p.startsWith('/api/') || p.startsWith('/img/')) return send(res, 401, '{"ok":false,"error":"请先登录"}'); return send(res, 200, loginPage(''), 'text/html; charset=utf-8'); }
     if (p === '/' || p === '/index.html') { const h = page(); return h ? send(res, 200, h, 'text/html; charset=utf-8') : send(res, 503, '页面更新中'); }
     m = p.match(/^\/img\/([0-9a-f]{24}|dy[0-9A-Za-z]{2,30})\/(\d+\.(?:jpg|png|webp))$/);
-    if (m) { const f = glib.imgPath(m[1], m[2]); if (!f) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); }
+    if (m) { let f = glib.imgPath(m[1], m[2]); if (!f) return send(res, 404, ''); const tw = +u.searchParams.get('w'); if (tw >= 120 && tw <= 800) f = await thumbOf(f, m[1] + '-' + m[2], Math.round(tw / 60) * 60); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', 'content-length': buf.length, 'cache-control': IMGCC }); return res.end(buf); }
     const isBoss = me.role === 'boss', canWork = me.role === 'boss' || me.role === 'ops';
     if (me.role === 'writer' && !/^\/(api\/(me|mine|submit|briefs|asks)|up\/)/.test(p)) return send(res, 403, '{"ok":false,"error":"写手账号只能投稿"}');
     m = p.match(/^\/up\/(g[0-9a-z]+)\/(\d+\.jpg)$/); if (m) { if (me.role === 'writer' && (getBatch(m[1]) || {}).byId !== me.id) return send(res, 403, ''); return serveJpg(res, upFile(m[1], m[2])); }

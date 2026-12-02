@@ -39,7 +39,7 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
   // 内存索引：所有笔记（不含正文和评论，列表页够用）
   const IDX = new Map();
   function load() { IDX.clear(); for (const f of fs.readdirSync(ND)) { if (!f.endsWith('.json')) continue; const n = rj(path.join(ND, f), null); if (n && n.id) IDX.set(n.id, slim(n)); } }
-  function slim(n) { const { desc, comments, ...r } = n; return Object.assign(r, { descLen: String(desc || '').length }); }
+  function slim(n) { const { desc, comments, topComments, ...r } = n; if (r.ai && r.ai.pagesText) r.ai = Object.assign({}, r.ai, { pagesText: undefined, hasPages: true }); return Object.assign(r, { descLen: String(desc || '').length }); } // 列表只要卡片用得到的（林总 12-02 嫌慢：评论和内页文字不进列表）
   try { load(); } catch (e) { log('[爆款库] 读取出错：' + e.message); }
   const fresh = k => ({ key: k, kw: 0, detail: 0, rounds: 0, found: 0, added: 0, blocked: '', nextAt: 0, log: [], kws: [], sent: false });
   const night = () => { const k = nightKey(); if (N.key !== k) { N = fresh(k); saveN(); } return N; };
