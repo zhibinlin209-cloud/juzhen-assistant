@@ -737,7 +737,7 @@ ${shopLines}
   }
   async function ocImg(tid) { const f = path.join(OCD, tid + '.jpg'); if (fs.existsSync(f)) return f; const r = await fetch(OC_BASE + 'img/' + tid + '.jpg', { signal: AbortSignal.timeout(30000) }); if (!r.ok) throw new Error('HTTP ' + r.status); fs.writeFileSync(f, Buffer.from(await r.arrayBuffer())); return f; }
   function ocShop(B) { const dishes = []; const mustD = String(B.mustDish || '').split(/[、,，\s]+/).filter(Boolean); mustD.forEach(d => dishes.push(d)); if (B.menu) Object.values(B.menu).forEach(l => l.forEach(([n]) => { if (dishes.length < 12 && !dishes.includes(n)) dishes.push(n); }));
-    const title = B.storeTitle || B.store || B.name || ''; const short = String(B.store || title).replace(/^(YES)?也是大排档/i, '也是大排档').replace(/[（(].*?[)）]/g, '').slice(0, 10) || '也是大排档';
+    const title = B.storeTitle || B.name || ''; const short = String(title).replace(/^(YES)?也是大排档/i, '也是大排档').replace(/[（(].*?[)）]/g, '').slice(0, 10) || '也是大排档';
     return { shop: title, short, city: B.city || '', area: [B.district, ...(B.placeWords || []).slice(0, 2)].filter(Boolean).join('、'), dishes }; }
   async function ocGen(tid, briefId, me, prev) {
     const T = (await ocTpls()).find(t => t.id === tid); if (!T) throw new Error('没有这个模板'); const B = briefs().find(x => x.id === briefId); if (!B) throw new Error('先选门店（任务书）');
