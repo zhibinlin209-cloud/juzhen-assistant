@@ -66,8 +66,8 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   const places = () => allCities().concat(Object.keys(TX.districts || {}));
   const suffixesOf = c => [].concat(...(c.sg || Object.keys(TX.suffixGroups || {})).map(g => ((TX.suffixGroups || {})[g] || []).map(w => ({ w, g }))));
   const TYPES = { manual: '手动词', cityCat: '城市+品类', focusProd: '重点城市+产品', prodSuf: '产品+后缀' };
-  const IDX = new Map();
-  function slim(n) { const { desc, topComments, ...r } = n; return Object.assign(r, { descLen: String(desc || '').length }); }
+  const IDX = new Map(); const normT0 = s => String(s || '').toLowerCase().replace(/[^一-龥a-z0-9]/g, '');
+  function slim(n) { const { desc, topComments, ...r } = n; return Object.assign(r, { descLen: String(desc || '').length, dfp: normT0(desc).slice(0, 60) }); }
   function load() { IDX.clear(); for (const f of fs.readdirSync(ND)) { if (!f.endsWith('.json')) continue; const n = rj(path.join(ND, f), null); if (n && n.id) IDX.set(n.id, slim(n)); } }
   try { load(); } catch (e) { log('[爆品库] 读取出错：' + e.message); }
 
@@ -88,6 +88,9 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
     const score = x => { const s = K[kk(plat, x.kw)]; if (s && s.day === today) return -1; if (!s || !s.runs) return 1000 + x.pri + Math.random() * 6; if (s.next && now < s.next) return -1; if (!s.next && (now - s.last) / DAY < 20) return -1;
       return (s.good || s.hot || 0) / s.runs * 40 + Math.min((now - (s.next || s.last)) / DAY, 60) + (s.state === 'low' ? -30 : 0); };
     const by = {}; pool().forEach(x => { const sc = score(x); if (sc >= 0) (by[x.type] = by[x.type] || []).push(Object.assign(x, { sc })); });
+    /* 林总 12-03 晚：一定从重点城市开始收——重点城市（含算进它的区县）的词没搜完之前，只搜重点城市的词；搜完（都在等下次时间）才轮到华南，再轮到其他城市和不带城市的「产品+后缀」。手动词不受影响 */
+    const fc = TX.focusCities || []; const tier = x => { if (x.type === 'manual') return -1; const c = x.t && x.t.city; if (c && fc.includes(cityOf(c))) return 0; if (c && cityRegion(c) === '华南') return 1; return 2; };
+    const minT = Math.min(3, ...Object.values(by).flat().map(tier).filter(t => t >= 0)); for (const t of Object.keys(by)) { by[t] = by[t].filter(x => { const r = tier(x); return r < 0 || r === minT; }); if (!by[t].length) delete by[t]; }
     Object.values(by).forEach(L => L.sort((a, b) => b.sc - a.sc)); const mix = TX.mix || TAXO0.mix; const out = [];
     for (let i = 0; i < n; i++) { const ts = Object.keys(TYPES).filter(t => (by[t] || []).length && (mix[t] || 0) > 0); if (!ts.length) break; let r = Math.random() * ts.reduce((a, t) => a + mix[t], 0); let ty = ts[0]; for (const t of ts) { r -= mix[t]; if (r <= 0) { ty = t; break; } } out.push(by[ty].shift()); }
     out.forEach(x => { const k = kk(plat, x.kw); const s = K[k] || (K[k] = { runs: 0, found: 0, good: 0, dup: 0, added: 0, last: 0 }); s.day = today; s.last = now; s.type = x.type; (TX.extra || []).forEach(e => { if (e.kw === x.kw && e.push) { e.push = 0; TX._dirty = 1; } }); });
@@ -119,7 +122,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
     const L = (Array.isArray(b.list) ? b.list : []).filter(x => x && /^[0-9a-f]{24}$/.test(x.id));
     const cands = L.map(x => { const t = x.time || idTime(x.id) || now; const days = Math.max(1, (now - t) / DAY); return Object.assign({}, x, { days, likes: num(x.likes), collects: num(x.collects), daily: (num(x.collects) + num(x.shares)) / days }); })
       .filter(x => x.days <= 180 ? (x.likes >= 1000 || x.collects >= 500 || x.daily >= 5) : x.days <= 1100 && (x.likes >= 3000 || x.collects >= 1500));
-    const good = cands.length; const dup = cands.filter(x => IDX.has(x.id)).length; for (let i = cands.length - 1; i >= 0; i--) if (IDX.has(cands[i].id)) cands.splice(i, 1);
+    const good = cands.length; const dup = cands.filter(x => IDX.has(x.id)).length; for (let i = cands.length - 1; i >= 0; i--) if (IDX.has(cands[i].id) || dupCand(cands[i].title, cands[i].author)) cands.splice(i, 1); /* 同样内容库里已有的也不读 */
     cands.sort((a, c) => (c.likes + c.collects) - (a.likes + a.collects));
     const read = cands.slice(0, Math.max(0, Math.min(+b.left || 4, 4))).map(x => ({ id: x.id, url: x.url, cover: x.cover || '', kind: x.kind || x.type || '' }));
     record('xhs', kw, { found: L.length, good, dup, added: read.length });
@@ -131,7 +134,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
     const L = (Array.isArray(b.list) ? b.list : []).filter(x => x && /^\d{8,25}$/.test(String(x.id)));
     const cands = L.map(x => { const t = x.time || now; return Object.assign({}, x, { nid: 'dy' + x.id, days: Math.max(1, (now - t) / DAY), likes: num(x.likes), collects: num(x.collects) }); })
       .filter(x => x.days <= 180 ? (x.likes >= 5000 || x.collects >= 2000) : x.days <= 1100 && (x.likes >= 30000 || x.collects >= 10000));
-    const good = cands.length; const dup = cands.filter(x => IDX.has(x.nid)).length; for (let i = cands.length - 1; i >= 0; i--) if (IDX.has(cands[i].nid)) cands.splice(i, 1);
+    const good = cands.length; const dup = cands.filter(x => IDX.has(x.nid)).length; for (let i = cands.length - 1; i >= 0; i--) if (IDX.has(cands[i].nid) || dupCand(cands[i].title, cands[i].author)) cands.splice(i, 1);
     cands.sort((a, c) => (c.likes + c.collects * 2) - (a.likes + a.collects * 2));
     let added = 0; for (const x of cands.slice(0, 10)) { try { const r = await ingest({ plat: 'dy', kw, cover: x.cover, kind: x.kind, note: { id: x.nid, title: x.title, desc: x.title, author: x.author, time: x.time, likes: x.likes, collects: x.collects, comments: x.comments, shares: x.shares, poi: x.poi || '', type: x.kind === 'note' ? 'note' : 'video', images: [] }, url: `https://www.douyin.com/${x.kind === 'note' ? 'note' : 'video'}/${x.id}` }); if (r && r.id) added++; } catch (e) { } }
     record('dy', kw, { found: L.length, good, dup, added });
@@ -160,7 +163,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
       topComments: (Array.isArray(b.comments) ? b.comments : []).filter(c => c && c.text).sort((a, c) => num(c.likes) - num(a.likes)).slice(0, 8).map(c => ({ t: String(c.text).slice(0, 150), l: num(c.likes) }))
     });
     if (kw && !note.kws.includes(kw)) { note.kws.push(kw); note.kt = Object.assign({}, tagOf(kw), note.kt || {}); }
-    wj(path.join(ND, id + '.json'), note); IDX.set(id, slim(note)); blog(`入库《${note.title.slice(0, 18)}》赞 ${note.likes} 藏 ${note.collects}`);
+    wj(path.join(ND, id + '.json'), note); IDX.set(id, slim(note)); markDups(); blog(`入库《${note.title.slice(0, 18)}》赞 ${note.likes} 藏 ${note.collects}`);
     tagLater(id); return { ok: true, id, images: files.length };
   }
 
@@ -184,7 +187,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
 正文：${String(n.desc || '').slice(0, 600)}
 话题：${(n.tags || []).join(' ')}
 发帖 IP 属地：${n.ip || '不知道'}${n.poi ? `；带的门店定位：${n.poi}` : ''}；搜到它用的词：${(n.kws || []).join('、')}${kt.city ? `（词里的城市：${kt.city}）` : ''}
-输出：{"城市":"店或产品所在城市，只写城市名如 广州，看不出写空","省份":"如 广东，看不出写空","品类":"从 ${TX.cats.map(c => c.name).join('/')} 里选一个，都不像写 其他","产品":["火的具体吃的，用通用叫法，如 双皮奶、烧鹅、水煎包，最多 3 个"],"店名":"写了就填，没有写空","价格":"如 人均50 或 一份18元，没写就空","形式":"${FORMS.join('|')} 选一个","卖点":"10 个字以内，它为什么火","是美食":true}`;
+输出：{"城市":"店或产品所在城市，只写城市名如 广州，看不出写空","省份":"如 广东，看不出写空","品类":"从 ${TX.cats.map(c => c.name).join('/')} 里选一个，都不像写 其他","产品":["火的具体吃的，用通用叫法，最多 3 个，最主要的放第一个；下面清单里有的一定照清单写（如 深井烧鹅 写 烧鹅）：${canonList().join('、')}"],"店名":"写了就填，没有写空","价格":"如 人均50 或 一份18元，没写就空","形式":"${FORMS.join('|')} 选一个","卖点":"10 个字以内，它为什么火","是美食":true}`;
           const t = await llm(p); const m = String(t).match(/\{[\s\S]*\}/); if (!m) throw new Error('没返回 JSON'); const j = JSON.parse(m[0]);
           const city = String(j['城市'] || kt.city || '').replace(/市$/, '').slice(0, 10); const prods = (Array.isArray(j['产品']) ? j['产品'] : [j['产品']]).map(s => String(s || '').trim().slice(0, 12)).filter(Boolean).slice(0, 3);
           if (kt.prod && !prods.length) prods.push(kt.prod);
@@ -199,10 +202,25 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   setTimeout(() => { for (const [id, n] of IDX) if (!n.ai || (n.ai.err && (n.ai.tries || 0) < 3)) TQ.push(id); runT(); }, 90e3);
 
   /* ---------- 查询 ---------- */
-  const tg = x => { const a = x.ai && !x.ai.err ? x.ai : {}; const k = x.kt || {}; return { region: a.region || k.region || '', city: a.city || k.city || '', cat: a.cat || k.cat || '', prods: (a.prods && a.prods.length ? a.prods : k.prod ? [k.prod] : []), form: a.form || '' }; };
   const heat = x => x.likes + x.collects * 2 + x.comments * 3;
+  /* ---------- 12-03 晚 整理（林总：品有重复、文章也重复，虽然品类名字不一样）----------
+     ① 产品名归一：AI 起的名字（深井烧鹅、烧鹅濑粉、顺德双皮奶…）先查别名表 TX.alias，再对到分类里的标准产品（包含关系，长的优先），对不上的保留原名
+     ② 一篇帖子只算在它的主产品（第一个）下面，不再同时出现在三个品里；品类跟着主产品走
+     ③ 同一篇内容（同作者同标题、长标题一样、正文开头 60 字一样）只留热度最高的一篇，其余记 dupOf，列表里不显示，以后搜到也不再点进去读 */
+  const ALIAS0 = { 柠檬茶: '手打柠檬茶', 鸭仔饭: '烧鹅', 烧鹅饭: '烧鹅', 叉烧饭: '叉烧', 烧肉: '脆皮烧肉', 白切鸡饭: '白切鸡', 早茶: '虾饺', 布拉肠: '肠粉', 猪肠粉: '肠粉', 生滚粥: '砂锅粥', 牛杂: '牛杂' };
+  let CANON = null; const canonList = () => CANON || (CANON = [].concat(...TX.cats.map(c => c.prods)).filter(p => p && p.length >= 2).sort((a, b) => b.length - a.length));
+  function canonProd(p) { p = String(p || '').replace(/[\s·・,，。!！~～]/g, '').trim(); if (!p) return ''; const A = Object.assign({}, ALIAS0, TX.alias || {}); if (A[p]) return A[p]; const L = canonList(); if (L.includes(p)) return p;
+    const r = L.find(t => p.includes(t)) || (p.length >= 2 ? L.find(t => t.includes(p)) : '') || p; return A[r] || r; }
+  const normT = s => String(s || '').toLowerCase().replace(/[^一-龥a-z0-9]/g, '');
+  const dupKeys = x => { const t = normT(x.title), k = []; if (t.length >= 4 && x.author) k.push('a:' + x.author + '|' + t); if (t.length >= 12) k.push('t:' + t); if (x.dfp && x.dfp.length >= 30) k.push('d:' + x.dfp); return k; };
+  const DUPK = new Map(); let dupN = 0;
+  function markDups() { DUPK.clear(); dupN = 0; const L = [...IDX.values()].filter(x => !x.hide).sort((a, b) => heat(b) - heat(a) || (a.firstAt || 0) - (b.firstAt || 0));
+    for (const x of L) { delete x.dupOf; const ks = dupKeys(x); const hit = ks.map(k => DUPK.get(k)).find(Boolean); if (hit) { x.dupOf = hit; dupN++; } else ks.forEach(k => DUPK.set(k, x.id)); } return dupN; }
+  const dupCand = (title, author) => dupKeys({ title, author }).some(k => DUPK.has(k));
+  const tg = x => { const a = x.ai && !x.ai.err ? x.ai : {}; const k = x.kt || {}; const ps = [...new Set((a.prods && a.prods.length ? a.prods : k.prod ? [k.prod] : []).map(canonProd).filter(Boolean))]; return { region: a.region || k.region || '', city: cityOf(a.city || k.city || ''), cat: (ps[0] && catOfProd(ps[0])) || a.cat || k.cat || '', prods: ps, form: a.form || '' }; };
+  try { markDups(); } catch (e) { }
   function filtered(f) {
-    let L = [...IDX.values()].filter(x => !(x.ai && x.ai.food === false) && !x.hide);
+    let L = [...IDX.values()].filter(x => !(x.ai && x.ai.food === false) && !x.hide && !x.dupOf);
     const T = x => x._t || (x._t = tg(x));
     if (f.plat) L = L.filter(x => (x.platform || 'xhs') === f.plat);
     if (f.region) L = L.filter(x => T(x).region === f.region);
@@ -212,10 +230,10 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
     if (f.form) L = L.filter(x => T(x).form === f.form);
     if (f.days) L = L.filter(x => (x.time || 0) >= Date.now() - +f.days * DAY);
     if (f.star === '1') L = L.filter(x => ST[x.id]);
-    if (f.q) { const ws = String(f.q).trim().split(/s+/).filter(Boolean); L = L.filter(x => { const t = [x.title, x.author, (x.ai && x.ai.shop) || '', (x.ai && x.ai.why) || '', T(x).prods.join(' '), T(x).city, T(x).cat, (x.kws || []).join(' '), (x.tags || []).join(' '), x.poi || ''].join(' '); return ws.every(w => t.includes(w)); }); }
+    if (f.q) { const ws = String(f.q).trim().split(/\s+/).filter(Boolean); L = L.filter(x => { const t = [x.title, x.author, (x.ai && x.ai.shop) || '', (x.ai && x.ai.why) || '', T(x).prods.join(' '), T(x).city, T(x).cat, (x.kws || []).join(' '), (x.tags || []).join(' '), x.poi || ''].join(' '); return ws.every(w => t.includes(w)); }); }
     return L;
   }
-  function facets(L) { const F = { region: {}, city: {}, cat: {}, prod: {}, form: {} }; L.forEach(x => { const t = tg(x); ['region', 'city', 'cat', 'form'].forEach(k => { if (t[k]) F[k][t[k]] = (F[k][t[k]] || 0) + 1; }); t.prods.forEach(p => { F.prod[p] = (F.prod[p] || 0) + 1; }); }); const o = {}; for (const k in F) o[k] = Object.entries(F[k]).sort((a, b) => b[1] - a[1]); return o; }
+  function facets(L) { const F = { region: {}, city: {}, cat: {}, prod: {}, form: {} }; L.forEach(x => { const t = tg(x); ['region', 'city', 'cat', 'form'].forEach(k => { if (t[k]) F[k][t[k]] = (F[k][t[k]] || 0) + 1; }); t.prods.slice(0, 1).forEach(p => { F.prod[p] = (F.prod[p] || 0) + 1; }); }); const o = {}; for (const k in F) o[k] = Object.entries(F[k]).sort((a, b) => b[1] - a[1]); return o; }
   function query(f) {
     f = f || {}; IDX.forEach(x => { delete x._t; }); const L = filtered(f);
     const key = { heat, likes: x => x.likes, collects: x => x.collects, new: x => x.time || 0, in: x => x.firstAt }[f.sort] || heat; L.sort((a, b) => key(b) - key(a));
@@ -229,7 +247,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   /* 按产品汇总：在几个城市火过、火了多久、最近还火不火 */
   function prods(f) {
     f = Object.assign({}, f || {}); const only = f.prod; delete f.prod; IDX.forEach(x => { delete x._t; }); const L = filtered(f); const M = new Map();
-    L.forEach(x => { const t = tg(x); t.prods.forEach(p => { if (only && p !== only) return; const g = M.get(p) || { prod: p, cat: catOfProd(p) || t.cat, n: 0, likes: 0, collects: 0, cities: {}, regions: {}, t0: Infinity, t1: 0, top: null, prices: [], forms: {}, plats: {} }; g.n++; g.plats[x.platform || 'xhs'] = (g.plats[x.platform || 'xhs'] || 0) + 1; g.likes += x.likes; g.collects += x.collects; if (t.city) g.cities[t.city] = (g.cities[t.city] || 0) + 1; if (t.region) g.regions[t.region] = (g.regions[t.region] || 0) + 1; const tm = x.time || 0; if (tm) { g.t0 = Math.min(g.t0, tm); g.t1 = Math.max(g.t1, tm); } if (!g.top || heat(x) > heat(g.top)) g.top = x; if (x.ai && x.ai.price) g.prices.push(x.ai.price); if (t.form) g.forms[t.form] = (g.forms[t.form] || 0) + 1; M.set(p, g); }); });
+    L.forEach(x => { const t = tg(x); t.prods.slice(0, 1).forEach(p => { if (only && p !== only) return; const g = M.get(p) || { prod: p, cat: catOfProd(p) || t.cat, n: 0, likes: 0, collects: 0, cities: {}, regions: {}, t0: Infinity, t1: 0, top: null, prices: [], forms: {}, plats: {} }; g.n++; g.plats[x.platform || 'xhs'] = (g.plats[x.platform || 'xhs'] || 0) + 1; g.likes += x.likes; g.collects += x.collects; if (t.city) g.cities[t.city] = (g.cities[t.city] || 0) + 1; if (t.region) g.regions[t.region] = (g.regions[t.region] || 0) + 1; const tm = x.time || 0; if (tm) { g.t0 = Math.min(g.t0, tm); g.t1 = Math.max(g.t1, tm); } if (!g.top || heat(x) > heat(g.top)) g.top = x; if (x.ai && x.ai.price) g.prices.push(x.ai.price); if (t.form) g.forms[t.form] = (g.forms[t.form] || 0) + 1; M.set(p, g); }); });
     const now = Date.now(); const out = [...M.values()].map(g => ({ prod: g.prod, cat: g.cat, n: g.n, plats: g.plats, likes: g.likes, collects: g.collects, cities: Object.entries(g.cities).sort((a, b) => b[1] - a[1]), regions: Object.entries(g.regions).sort((a, b) => b[1] - a[1]), span: g.t1 && g.t0 < Infinity ? Math.round((g.t1 - g.t0) / DAY) : 0, first: g.t0 < Infinity ? g.t0 : 0, last: g.t1, recent: g.t1 >= now - 30 * DAY, longHot: g.t0 < Infinity && (g.t1 - g.t0) >= 180 * DAY, prices: [...new Set(g.prices)].slice(0, 6), forms: Object.entries(g.forms).sort((a, b) => b[1] - a[1]), top: g.top ? { id: g.top.id, title: g.top.title, file: (g.top.files || [])[0] || '' } : null, star: !!ST['p:' + g.prod] }));
     const key = { n: x => x.n, cities: x => x.cities.length, hot: x => x.likes + x.collects * 2, span: x => x.span, new: x => x.last }[f.sort] || (x => x.n * 1000 + x.likes / 100);
     out.sort((a, b) => key(b) - key(a)); return { ok: true, total: out.length, items: (f.star === 'p' ? out.filter(x => x.star) : out).slice(0, 300) };
@@ -252,8 +270,9 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   function taxoBrief() { return { regions: TX.regions, districts: TX.districts || {}, cats: TX.cats.map(c => ({ name: c.name, w: c.w, sg: c.sg || [], prods: c.prods })), suffixGroups: TX.suffixGroups || {}, mix: TX.mix || TAXO0.mix, types: TYPES, focusCities: TX.focusCities, extra: (TX.extra || []).map(x => ({ kw: x.kw, push: !!x.push })) }; }
   function setTaxo(b) {
     const s = v => String(v || '').trim().slice(0, 16); const arr = v => (Array.isArray(v) ? v : String(v || '').split(/[,，、\s]+/)).map(s).filter(Boolean);
-    const op = b.op;
-    if (op === 'addProd') { const c = TX.cats.find(x => x.name === s(b.cat)); const p = s(b.prod); if (!c || !p) return { ok: false, error: '品类或产品没写' }; if (!c.prods.includes(p)) c.prods.push(p); }
+    const op = b.op; CANON = null;
+    if (op === 'alias') { /* 合并产品：把 from 这个叫法并进 to（to 空 = 取消合并），林总 12-03 */ const f = s(b.from), t = s(b.to); if (!f) return { ok: false, error: '没写要并的产品' }; TX.alias = TX.alias || {}; if (t && t !== f) TX.alias[f] = canonProd(t); else delete TX.alias[f]; }
+    else if (op === 'addProd') { const c = TX.cats.find(x => x.name === s(b.cat)); const p = s(b.prod); if (!c || !p) return { ok: false, error: '品类或产品没写' }; if (!c.prods.includes(p)) c.prods.push(p); }
     else if (op === 'delProd') { TX.cats.forEach(c => { c.prods = c.prods.filter(p => p !== s(b.prod)); }); }
     else if (op === 'addCat') { const n = s(b.name); if (!n || TX.cats.some(c => c.name === n)) return { ok: false, error: '品类名没写或重复' }; TX.cats.push({ name: n, w: s(b.w) || n, sg: ['热度', '消费'], prods: arr(b.prods) }); }
     else if (op === 'delCat') { TX.cats = TX.cats.filter(c => c.name !== s(b.name)); }

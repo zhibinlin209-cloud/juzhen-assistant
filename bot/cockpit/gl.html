@@ -651,7 +651,7 @@ function bpDraw() {
   if (BPS.view === 'prod') {
     const P = BPS.P; body = !P || !P.items.length ? '<div class="empty">还没有爆品。装了插件的电脑会自动分工采集小红书和抖音，入库后自动分好地区、城市、品类、产品。</div>' :
       `<p class="bp-m">共 ${P.total} 个产品，点一个看它的帖子</p><div class="bp-prods">${P.items.map(x => `<div class="bp-pc" data-bpprod="${h(x.prod)}">${x.top && x.top.file ? `<img loading="lazy" src="${bpImg(x.top.id, x.top.file, 200)}" alt="">` : '<img alt="">'}
-      <div style="min-width:0"><div><span class="bp-nm">${h(x.prod)}</span><span class="bp-m"> · ${h(x.cat || '')}</span>${x.recent ? '<span class="bp-tag">最近在火</span>' : ''}${x.longHot ? '<span class="bp-tag ev">常青</span>' : ''}<a data-bppstar="${h(x.prod)}" style="margin-left:6px;cursor:pointer">${x.star ? '★' : '☆'}</a></div>
+      <div style="min-width:0"><div><span class="bp-nm">${h(x.prod)}</span><span class="bp-m"> · ${h(x.cat || '')}</span>${x.recent ? '<span class="bp-tag">最近在火</span>' : ''}${x.longHot ? '<span class="bp-tag ev">常青</span>' : ''}<a data-bppstar="${h(x.prod)}" style="margin-left:6px;cursor:pointer">${x.star ? '★' : '☆'}</a>${ME.role === 'boss' || ME.role === 'ops' ? `<a data-bpmerge="${h(x.prod)}" title="和别的产品其实是同一个？并进去" style="margin-left:8px;font-size:12px;cursor:pointer;color:#2563eb">并入…</a>` : ''}</div>
       <div class="bp-m">${x.n} 篇${x.plats && x.plats.dy ? `（抖音 ${x.plats.dy}）` : ''} · 赞 ${bpFmt(x.likes)} · 藏 ${bpFmt(x.collects)}</div><div class="bp-m">${x.cities.length} 个城市：${h(x.cities.slice(0, 6).map(c => c[0] + c[1]).join('、'))}${x.cities.length > 6 ? '…' : ''}</div>
       <div class="bp-m">${x.span ? `火了 ${x.span} 天（${bpAgo(x.first)} → ${bpAgo(x.last)}）` : '最近 ' + bpAgo(x.last)}${x.prices.length ? ' · ' + h(x.prices.slice(0, 2).join('、')) : ''}${x.forms.length ? ' · 多是' + h(x.forms[0][0]) : ''}</div></div></div>`).join('')}</div>`;
   } else if (BPS.view === 'post') {
@@ -684,8 +684,9 @@ const bpV = id => ((document.getElementById(id) || {}).value || '').trim();
 function bpChange(e) { const t = e.target; if (!t.dataset || t.dataset.bpf === undefined) return; const k = t.dataset.bpf; BPS.f[k] = t.type === 'checkbox' ? (t.checked ? '1' : '') : t.value; if (k === 'region') BPS.f.city = ''; if (k === 'cat') BPS.f.prod = ''; BPS.off = 0; bpPage(BPS.m); }
 function bpKey(e) { const t = e.target; if (e.key === 'Enter' && t.id === 'bpq') return bpSearch(); if (e.key !== 'Enter' || !t.dataset || !String(t.value || '').trim()) return; if (t.dataset.bpaddprod) bpTaxo({ op: 'addProd', cat: t.dataset.bpaddprod, prod: t.value.trim() }); else if (t.dataset.bpaddcity) bpTaxo({ op: 'addCity', region: t.dataset.bpaddcity, city: t.value.trim() }); }
 async function bpClick(e) {
-  const t = e.target.closest('[data-bphide],[data-bpsg],[data-bpsgsave],[data-bpdeldist],[data-bpdev],[data-bpv],[data-bpa],[data-bpprod],[data-bppstar],[data-bpstar],[data-bpretag],[data-bppg],[data-bpdelkw],[data-bpdelprod],[data-bpdelcat],[data-bpdelcity]'); if (!t) return; const d = t.dataset;
+  const t = e.target.closest('[data-bphide],[data-bpsg],[data-bpsgsave],[data-bpdeldist],[data-bpdev],[data-bpv],[data-bpa],[data-bpprod],[data-bppstar],[data-bpstar],[data-bpretag],[data-bppg],[data-bpdelkw],[data-bpdelprod],[data-bpdelcat],[data-bpdelcity],[data-bpmerge]'); if (!t) return; const d = t.dataset;
   try {
+    if (d.bpmerge) { e.stopPropagation(); const to = prompt(`「${d.bpmerge}」其实是哪个产品？写那个产品的名字（如 烧鹅），以后都算成它`, ''); if (to === null || !to.trim()) return; await bpTaxo({ op: 'alias', from: d.bpmerge, to: to.trim() }); return bpPage(BPS.m); }
     if (d.bppstar) { e.stopPropagation(); const j = await api('/api/bp/star', { prod: d.bppstar }); t.textContent = j.on ? '★' : '☆'; return; }
     if (d.bpv) { BPS.view = d.bpv; BPS.off = 0; return bpPage(BPS.m); }
     if (d.bpprod) { BPS.f.prod = d.bpprod; BPS.view = 'post'; BPS.off = 0; return bpPage(BPS.m); }
