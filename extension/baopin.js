@@ -81,7 +81,6 @@
   function setView() {
     const T = ST.taxo; const S = ST.status || {}; if (!T) return '<div class="empty">加载中…</div>';
     return `<div class="stack">
-      ${devBox()}
       <div class="panel"><b>采集进度</b><div class="hint">关键词一共 ${S.kwAll || 0} 个，搜过 ${S.kwRun || 0} 个；库里 ${S.total || 0} 篇（小红书 ${S.xhs || 0}、抖音 ${S.dy || 0}），AI 分好类 ${S.tagged || 0} 篇${S.tagQ ? `（排队 ${S.tagQ}）` : ''}。${S.on === false ? '<b>现在是关的</b>' : '开着'}。电脑分工、关键词效果在攻略平台「爆品库」页看和改。</div>
         ${S.today && S.today.length ? `<div class="hint">今天搜过：${h(S.today.join('、'))}</div>` : ''}
         <pre class="small-pre">${h((S.log || []).slice(0, 12).join('\n'))}</pre></div>
@@ -117,6 +116,7 @@
     <div class="row" style="margin-bottom:8px"><span class="hint grow">${S.total !== undefined ? `库里 ${S.total} 篇 · 关键词搜过 ${S.kwRun}/${S.kwAll}` : ''}${ST.loading ? ' · 读取中…' : ''}</span>
       <button class="btn sm" data-action="bp-reload">刷新</button>${c.url ? `<a class="btn sm" href="${h(c.url.replace(/\/$/, '') + '/bp')}" target="_blank" rel="noopener">网页版</a>` : ''}</div>
     ${ST.err ? `<div class="banner">${h(ST.err)}</div>` : ''}
+    <div style="margin-bottom:8px">${devBox()}</div>
     <nav class="tabs sub" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-action="bp-view" data-v="${k}" aria-selected="${ST.view === k}">${l}</button>`).join('')}</nav>
     ${ST.view === 'set' ? '' : filters()}
     <div style="margin-top:8px">${ST.view === 'set' ? setView() : ST.view === 'post' ? postView() : prodView()}</div>`;
