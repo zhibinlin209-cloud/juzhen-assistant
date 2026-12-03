@@ -386,7 +386,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
       if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (b.lane === 'bp') laneSpend(b.dev); else if (b.lane !== 'add' && glib) glib.spend(); const r = await ingest(b); if (b.lane === 'add' && b.aq) { const x = AQ.find(y => y.id === b.aq); if (r.id) { const f = path.join(ND, r.id + '.json'); const n = rj(f, null); if (n) { delete n.hide; n.pick = n.pick || { by: (x && x.by) || '', why: (x && x.why) || '', at: Date.now() }; wj(f, n); IDX.set(r.id, slim(n)); } } aqDone({ id: b.aq, ok: !!r.id, nid: r.id, title: (b.note || {}).title, err: r.skip ? '没读到图' : '' }); } return J(r); }
       if (sub === 'q') return J(query(qs));
       if (sub === 'prods') return J(prods(qs));
-      if (sub === 'status') return J(status());
+      if (sub === 'status') { const o = status(); if (glib) { try { const g = glib.status(); o.gl = { day: g.day.kw || 0, dayDetail: g.day.detail || 0, night: g.night.kw || 0, nightDetail: g.night.detail || 0, pause: g.pause ? (g.pause.why || '碰到验证') : '' }; } catch (e) { } } return J(o); } /* 01 号电脑的小红书跑的是攻略平台爆款库，页面上要看得到它在跑 */
       if (sub === 'need') return J(need(qs.dev, qs.plat, qs.name));
       if (sub === 'round' && req.method === 'POST') return J(roundDone(await rd()));
       if (sub === 'blocked' && req.method === 'POST') return J(blockedB(await rd()));
