@@ -1167,12 +1167,26 @@ async function submitPage(m) {
 }
 
 const WS = { month: '', w: '', f: 'todo' }; // f：todo＝进行中（未审/要改/已派发没回填链接），done＝已发布（回填了链接）（林总 12-02）
+/* 写手稿件进度看板（林总 12-03：照同事的「攻略稿件分发进度看板」，只算写手稿，和 AI 稿分开看）；目标用大盘「门店进度」里各店的目标 */
+function wBoard(P) {
+  const L = []; P.cities.forEach(c => { if (c.city === '其他' && !(c.made + c.pub + c.wait)) return; if (c.stores.length === 1) L.push(Object.assign({}, c, { name: c.city !== '其他' && !c.stores[0].name.startsWith(c.city) ? c.city + c.stores[0].name : c.stores[0].name })); else c.stores.forEach(r => L.push(Object.assign({}, r, { name: r.id === '_' ? r.name : c.city + r.name }))); });
+  const sum = k => L.reduce((a, x) => a + (+x[k] || 0), 0); const T = sum('target'), PB = sum('pub'); const pc = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
+  const st = x => !x.target ? '<span class="hint">没设目标</span>' : x.pub >= x.target ? '<b style="color:var(--good)">已完成</b>' : !x.made && !x.pub ? '<span style="color:#b45309">未开始</span>' : '<span style="color:#2563eb">进行中</span>';
+  const td = v => `<td class="mono" style="text-align:center">${v}</td>`;
+  return `<div class="card" style="margin-bottom:14px;overflow-x:auto"><div class="row" style="align-items:baseline;margin-bottom:8px"><b style="font-size:16px">写手稿件进度看板 · ${h(P.month)}</b><span class="hint">只算写手稿（AI 稿看大盘）；目标是大盘「门店进度」里各店的目标${P.month === P.cur ? `；本月还剩 ${P.left} 天` : ''}</span></div>
+  <div class="kpis" style="margin-bottom:10px"><div class="kpi"><small>月度总目标（篇）</small><b>${T}</b></div><div class="kpi"><small>本月已发（篇）</small><b>${PB}</b></div><div class="kpi"><small>整体完成率</small><b>${pc(PB, T)}</b></div><div class="kpi"><small>还差（篇）</small><b>${Math.max(0, T - PB)}</b></div></div>
+  <table class="wide"><tr><th>门店</th><th>月目标</th><th>本月已发</th><th>本月交稿</th><th>本月通过</th><th>待审/要改</th><th>完成率</th><th>已发剩余</th><th>交稿剩余</th><th>状态</th></tr>
+  ${L.map(x => `<tr><td>${h(x.name)}</td>${td(x.target || '—')}${td(x.pub)}${td(x.made)}${td(x.ok)}${td(x.wait)}${td(pc(x.pub, x.target))}${td(x.target ? Math.max(0, x.target - x.pub) : '—')}${td(x.target ? Math.max(0, x.target - x.made) : '—')}<td style="text-align:center">${st(x)}</td></tr>`).join('')}
+  <tr style="background:var(--panel2);font-weight:700"><td>合计</td>${td(T)}${td(PB)}${td(sum('made'))}${td(sum('ok'))}${td(sum('wait'))}${td(pc(PB, T))}${td(Math.max(0, T - PB))}${td(Math.max(0, T - sum('made')))}<td></td></tr></table>
+  <div class="hint" style="margin-top:6px">已发 = 回填了发布链接；交稿 = 写手这个月交上来的；交稿剩余 = 目标 − 已交稿。写手交稿时没选任务书的稿算在「没归到门店的稿」。</div></div>`;
+}
 async function writers(m) {
-  const d = await api(`/api/writers?month=${WS.month}&w=${WS.w}`); WS.month = d.month;
+  const d = await api(`/api/writers?month=${WS.month}&w=${WS.w}`); WS.month = d.month; let WP = null; try { WP = await api('/api/progress?src=writer&month=' + d.month); } catch (e) { }
   const tot = k => d.stats.reduce((a, x) => a + x[k], 0);
   const isPub = b => { const n = b.notes[0] || {}; return !!(n.pub || (n.pubs && Object.keys(n.pubs).length)); }; const L1 = d.list.filter(isPub), L0 = d.list.filter(b => !isPub(b)), LS = WS.f === 'done' ? L1 : L0;
   m.innerHTML = `<h2>写手稿 <small>写手交的稿在这里审、改、派发；按月统计每个写手的出稿情况</small></h2>
   <div class="row" style="margin-bottom:10px"><select id="wm">${d.months.map(x => `<option ${x === d.month ? 'selected' : ''}>${x}</option>`).join('')}</select>${ME.role !== 'review' ? '<button class="btn sm" data-tab="submit">＋ 替写手上传</button>' + (ME.role === 'boss' ? '<button class="btn sm" data-tab="users">开写手账号</button>' : '') : ''}</div>
+  ${WP ? wBoard(WP) : ''}
   <div class="kpis"><div class="kpi"><small>${d.month} 交稿</small><b>${tot('sub')}</b></div><div class="kpi"><small>通过</small><b>${tot('ok')}</b></div><div class="kpi"><small>要改</small><b>${tot('fix')}</b></div><div class="kpi"><small>待审</small><b>${tot('todo')}</b></div><div class="kpi"><small>已发布</small><b>${tot('pub')}</b></div></div>
   <div class="card"><table class="wide"><tr><th>写手</th><th>交稿</th><th>通过</th><th>要改</th><th>待审</th><th>已派发</th><th>已发布</th><th></th><th>文件夹</th></tr>${d.stats.map(x => `<tr${WS.w === x.id ? ' style="background:var(--panel2)"' : ''}><td>${h(x.name)}</td><td class="mono">${x.sub}</td><td class="mono">${x.ok}</td><td class="mono">${x.fix}</td><td class="mono">${x.todo}</td><td class="mono">${x.assigned}</td><td class="mono">${x.pub}</td><td><button class="btn sm" data-w="${x.id}">${WS.w === x.id ? '看全部' : '只看他的'}</button></td><td><button class="btn sm" data-wf="todo" data-ww="${x.id}">📂 进行中</button> <button class="btn sm" data-wf="done" data-ww="${x.id}">✅ 已发布 ${x.pub}</button></td></tr>`).join('') || '<tr><td colspan="8" class="hint">还没有写手账号，去「账号」开一个（角色选「写手」）</td></tr>'}</table></div>
   <h2>${d.month} 的稿 <small>${d.list.length} 篇${WS.w ? ' · ' + h((d.stats.find(x => x.id === WS.w) || {}).name || '') : ''}</small></h2>
