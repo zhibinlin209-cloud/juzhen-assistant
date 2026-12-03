@@ -1181,17 +1181,29 @@ async function submitPage(m) {
 
 const WS = { month: '', w: '', f: 'todo' }; // f：todo＝进行中（未审/要改/已派发没回填链接），done＝已发布（回填了链接）（林总 12-02）
 /* 写手稿件进度看板（林总 12-03：照同事的「攻略稿件分发进度看板」，只算写手稿，和 AI 稿分开看）；目标用大盘「门店进度」里各店的目标 */
-function wBoard(P) {
-  const L = []; P.cities.forEach(c => { if (c.city === '其他' && !(c.made + c.pub + c.wait)) return; if (c.stores.length === 1) L.push(Object.assign({}, c, { name: c.city !== '其他' && !c.stores[0].name.startsWith(c.city) ? c.city + c.stores[0].name : c.stores[0].name })); else c.stores.forEach(r => L.push(Object.assign({}, r, { name: r.id === '_' ? r.name : c.city + r.name }))); });
+function wBoard(P) { /* 写手稿件进度看板（林总 12-03）：月目标、门店都能在这里改；老板和运营能改 */
+  const ed = ME.role === 'boss' || ME.role === 'ops'; const L = []; P.cities.forEach(c => c.stores.forEach(r => { if (r.id === '_' && !(r.made + r.pub + r.wait)) return; L.push(Object.assign({}, r, { name: r.id === '_' || c.city === '其他' || r.name.startsWith(c.city) ? r.name : c.city + r.name })); }));
   const sum = k => L.reduce((a, x) => a + (+x[k] || 0), 0); const T = sum('target'), PB = sum('pub'); const pc = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
   const st = x => !x.target ? '<span class="hint">没设目标</span>' : x.pub >= x.target ? '<b style="color:var(--good)">已完成</b>' : !x.made && !x.pub ? '<span style="color:#b45309">未开始</span>' : '<span style="color:#2563eb">进行中</span>';
   const td = v => `<td class="mono" style="text-align:center">${v}</td>`;
-  return `<div class="card" style="margin-bottom:14px;overflow-x:auto"><div class="row" style="align-items:baseline;margin-bottom:8px"><b style="font-size:16px">写手稿件进度看板 · ${h(P.month)}</b><span class="hint">只算写手稿（AI 稿看大盘）；目标是大盘「门店进度」里各店的目标${P.month === P.cur ? `；本月还剩 ${P.left} 天` : ''}</span></div>
+  const tg = x => x.id === '_' || !ed ? td(x.target || '—') : `<td style="text-align:center"><input class="mono wtg" data-wtk="${h(x.key)}" type="number" min="0" value="${x.target || ''}" placeholder="0" style="width:72px;text-align:center"></td>`;
+  const nm = x => `<td>${h(x.name)}${x.extra && ed ? ` <button class="btn sm" data-wst="ren" data-sid="${h(x.id)}" title="改名字或认店的词">改</button><button class="btn sm" data-wst="del" data-sid="${h(x.id)}" title="从看板去掉（稿不受影响）">✕</button>` : ''}</td>`;
+  return `<div class="card" id="wboard" style="margin-bottom:14px;overflow-x:auto"><div class="row" style="align-items:baseline;margin-bottom:8px"><b style="font-size:16px">写手稿件进度看板 · ${h(P.month)}</b><span class="hint">只算写手稿（AI 稿看大盘）${P.month === P.cur ? `；本月还剩 ${P.left} 天` : ''}</span>${ed ? '<button class="btn sm" data-wst="add" style="margin-left:auto">＋ 加门店</button>' : ''}</div>
   <div class="kpis" style="margin-bottom:10px"><div class="kpi"><small>月度总目标（篇）</small><b>${T}</b></div><div class="kpi"><small>本月已发（篇）</small><b>${PB}</b></div><div class="kpi"><small>整体完成率</small><b>${pc(PB, T)}</b></div><div class="kpi"><small>还差（篇）</small><b>${Math.max(0, T - PB)}</b></div></div>
   <table class="wide"><tr><th>门店</th><th>月目标</th><th>本月已发</th><th>本月交稿</th><th>本月通过</th><th>待审/要改</th><th>完成率</th><th>已发剩余</th><th>交稿剩余</th><th>状态</th></tr>
-  ${L.map(x => `<tr><td>${h(x.name)}</td>${td(x.target || '—')}${td(x.pub)}${td(x.made)}${td(x.ok)}${td(x.wait)}${td(pc(x.pub, x.target))}${td(x.target ? Math.max(0, x.target - x.pub) : '—')}${td(x.target ? Math.max(0, x.target - x.made) : '—')}<td style="text-align:center">${st(x)}</td></tr>`).join('')}
+  ${L.map(x => `<tr>${nm(x)}${tg(x)}${td(x.pub)}${td(x.made)}${td(x.ok)}${td(x.wait)}${td(pc(x.pub, x.target))}${td(x.target ? Math.max(0, x.target - x.pub) : '—')}${td(x.target ? Math.max(0, x.target - x.made) : '—')}<td style="text-align:center">${st(x)}</td></tr>`).join('')}
   <tr style="background:var(--panel2);font-weight:700"><td>合计</td>${td(T)}${td(PB)}${td(sum('made'))}${td(sum('ok'))}${td(sum('wait'))}${td(pc(PB, T))}${td(Math.max(0, T - PB))}${td(Math.max(0, T - sum('made')))}<td></td></tr></table>
-  <div class="hint" style="margin-top:6px">已发 = 回填了发布链接；交稿 = 写手这个月交上来的；交稿剩余 = 目标 − 已交稿。写手交稿时没选任务书的稿算在「没归到门店的稿」。</div></div>`;
+  <div class="hint" style="margin-top:6px">${ed ? '月目标直接在格子里改，改完点别处就存（只改写手看板，不动大盘的目标；没改过的店先用大盘的目标）。' : ''}已发 = 回填了发布链接；交稿 = 写手这个月交上来的。写手稿归哪家店：交稿时选的任务书，没选就按标题正文里的店名、商圈自动认；认错或认不出的，在下面每篇稿上「归到门店」改。</div></div>`;
+}
+function wBoardBind(m, month) { const ed = ME.role === 'boss' || ME.role === 'ops'; if (!ed) return; const bx = m.querySelector('#wboard'); if (!bx) return;
+  const post = async j => { try { await api('/api/progress', { month, ...j }); show(); } catch (e) { alert(e.message); } };
+  bx.querySelectorAll('[data-wtk]').forEach(i => { i.onchange = () => post({ key: 'w:' + i.dataset.wtk, target: +i.value || 0 }); });
+  bx.addEventListener('click', e => { const b = e.target.closest('[data-wst]'); if (!b) return; e.stopPropagation(); const op = b.dataset.wst;
+    if (op === 'del') { if (confirm('把这家店从写手看板去掉？（稿不受影响，会算回自动认或「没归到门店」）')) post({ op: 'delStore', id: b.dataset.sid }); return; }
+    const name = prompt(op === 'add' ? '门店名（如 江南西）' : '新名字（不改直接确定）', op === 'add' ? '' : (b.closest('td').firstChild.textContent || '').trim()); if (name === null) return;
+    const city = prompt('城市（如 广州）', op === 'add' ? '' : ''); if (city === null) return;
+    const words = prompt('稿子里出现哪些词就算这家店？（空格隔开，如 江南西 海珠；不填就用门店名）', ''); if (words === null) return;
+    post({ op: op === 'add' ? 'addStore' : 'renStore', id: b.dataset.sid, name: name.trim(), city: city.trim(), words }); });
 }
 async function writers(m) {
   const d = await api(`/api/writers?month=${WS.month}&w=${WS.w}`); WS.month = d.month; let WP = null; try { WP = await api('/api/progress?src=writer&month=' + d.month); } catch (e) { }
@@ -1205,7 +1217,13 @@ async function writers(m) {
   <h2>${d.month} 的稿 <small>${d.list.length} 篇${WS.w ? ' · ' + h((d.stats.find(x => x.id === WS.w) || {}).name || '') : ''}</small></h2>
   <div class="row" style="gap:8px;margin-bottom:12px"><button class="btn ${WS.f === 'todo' ? 'ok' : ''}" data-wf="todo">📂 进行中 <b>${L0.length}</b><small style="margin-left:6px;opacity:.75">未审 · 要改 · 已派发还没回填链接</small></button><button class="btn ${WS.f === 'done' ? 'ok' : ''}" data-wf="done">✅ 已发布 <b>${L1.length}</b><small style="margin-left:6px;opacity:.75">派发了、回填了链接</small></button></div>
   <div id="wl">${LS.length ? '' : `<div class="empty">${WS.f === 'done' ? '这个月还没有回填了链接的稿' : '这个月没有进行中的稿'}</div>`}</div>`;
-  const wl = $('#wl'); LS.forEach(b => { const el = document.createElement('div'); wl.appendChild(el); reviewBatch(el, b, false, true); });
+  const wl = $('#wl'); const WSO = d.wstores || [], wed = ME.role === 'boss' || ME.role === 'ops'; /* 每篇写手稿上面「归到门店」（林总 12-03） */
+  LS.forEach(b => { const wr = document.createElement('div'); wl.appendChild(wr);
+    if (wed) { const bar = document.createElement('div'); bar.className = 'row'; bar.style.cssText = 'gap:6px;margin:0 0 4px;font-size:13px';
+      bar.innerHTML = `<span class="hint">归到门店：</span><select><option value="">${b.wkey ? '（自动认）' : '没认出来，请选'}</option>${WSO.map(x => `<option value="${h(x.key)}" ${x.key === b.wkey ? 'selected' : ''}>${h(x.city !== '其他' && !x.name.startsWith(x.city) ? x.city + x.name : x.name)}</option>`).join('')}</select>${b.wstore ? '<span class="hint">（手动指定的）</span>' : ''}`;
+      wr.appendChild(bar); bar.querySelector('select').onchange = async e => { try { await api('/api/batch/' + b.id + '/wstore', { key: e.target.value }); show(); } catch (er) { alert(er.message); } }; }
+    const el = document.createElement('div'); wr.appendChild(el); reviewBatch(el, b, false, true); });
+  wBoardBind(m, d.month);
   $('#wm').onchange = e => { WS.month = e.target.value; show(); };
   m.onclick = e => { const wf = e.target.closest('[data-wf]'); if (wf) { WS.f = wf.dataset.wf; if (wf.dataset.ww) WS.w = wf.dataset.ww; return show(); } const w = e.target.closest('[data-w]'); if (w) { WS.w = WS.w === w.dataset.w ? '' : w.dataset.w; show(); } };
 }
