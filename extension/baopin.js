@@ -10,7 +10,7 @@
   const CFG = () => window.__rmIngest || {};
   const fmt = n => { n = +n || 0; return n >= 1e4 ? (n / 1e4).toFixed(n >= 1e5 ? 0 : 1) + '万' : String(n); };
   const ago = t => { if (!t) return ''; const d = Math.round((Date.now() - t) / 864e5); return d <= 0 ? '今天' : d < 30 ? d + ' 天前' : d < 365 ? Math.round(d / 30) + ' 个月前' : (d / 365).toFixed(1) + ' 年前'; };
-  const ST = { view: 'prod', f: { region: '', city: '', cat: '', prod: '', days: '', sort: '', star: '' }, q: null, P: null, status: null, taxo: null, loading: false, err: '', imgs: {}, off: 0 };
+  const ST = { view: 'prod', f: { q: '', region: '', city: '', cat: '', prod: '', days: '', sort: '', star: '' }, q: null, P: null, status: null, taxo: null, loading: false, err: '', imgs: {}, off: 0 };
 
   async function srv(p, body) {
     const c = CFG(); if (!c.url || !c.key) throw new Error('插件里没有服务器口令（ingest-key.js），爆品库用不了');
@@ -43,7 +43,8 @@
     const extraCity = (fc.city || []).map(x => x[0]).filter(c => !cities.includes(c)); const cats = T.cats.map(c => c.name);
     const prods = ST.f.cat ? ((T.cats.find(c => c.name === ST.f.cat) || {}).prods || []) : [].concat(...T.cats.map(c => c.prods));
     const extraProd = (fc.prod || []).map(x => x[0]).filter(p => !prods.includes(p)).slice(0, 40);
-    return `<div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">
+    return `<div class="row" style="gap:6px;margin:8px 0 0"><input data-bpk="q" value="${h(ST.f.q)}" placeholder="搜一个品，如 双皮奶（看哪种拍法流量好）" style="flex:1"><button class="btn sm primary" data-action="bp-search">搜</button></div>
+    <div class="row" style="flex-wrap:wrap;gap:6px;margin:8px 0">
       ${sel('region', '地区', regions.map(r => [r, r + cnt('region', r)]))}
       ${sel('city', '城市', cities.concat(extraCity).map(c => [c, c + cnt('city', c)]))}
       ${sel('cat', '品类', cats.map(c => [c, c + cnt('cat', c)]))}
@@ -65,10 +66,15 @@
       <div class="hint">${x.span ? `火了 ${x.span} 天（${ago(x.first)} → ${ago(x.last)}）` : '最近 ' + ago(x.last)}${x.regions.length ? ' · ' + h(x.regions.map(r => r[0]).join('/')) : ''}${x.prices.length ? ' · 价格 ' + h(x.prices.slice(0, 3).join('、')) : ''}${x.forms.length ? ' · 多是' + h(x.forms[0][0]) : ''}</div>
     </div>`).join('')}</div>`;
   }
+  function sumBox(S) {
+    if (!S || !S.n) return ''; const best = S.form.find(x => x.k !== '没分出来') || S.form[0];
+    const tb = (L, t) => `<table class="tbl" style="width:100%;font-size:12px;margin-top:4px"><tr><th>${t}</th><th>篇</th><th>均赞</th><th>均藏</th><th>最火</th></tr>${L.slice(0, 6).map((a, i) => `<tr><td>${i === 0 ? '🏆 ' : ''}${h(a.k)}</td><td>${a.n}</td><td>${a.likes}</td><td>${a.collects}</td><td><a href="${h(a.top.url)}" target="_blank" rel="noopener">${h(String(a.top.title || '').slice(0, 14))}</a></td></tr>`).join('')}</table>`;
+    return `<div class="panel" style="margin-bottom:8px"><b>「${h(ST.f.q)}」${S.n} 篇${best ? `：「${h(best.k)}」平均流量最好` : ''}</b>${tb(S.form, '怎么呈现')}${tb(S.plat, '平台')}</div>`;
+  }
   function postView() {
     const Q = ST.q; if (!Q) return '<div class="empty">加载中…</div>';
     if (!Q.items.length) return '<div class="empty"><b>没有符合条件的帖子</b>换个筛选试试。</div>';
-    return `<div class="row hint" style="margin-bottom:6px"><span class="grow">${ST.f.prod ? `「${h(ST.f.prod)}」` : ''}共 ${Q.total} 篇（库里 ${Q.all} 篇）</span>${ST.off ? '<button class="btn ghost sm" data-action="bp-pg" data-d="-1">上一页</button>' : ''}${ST.off + 40 < Q.total ? '<button class="btn ghost sm" data-action="bp-pg" data-d="1">下一页</button>' : ''}</div>
+    return `${sumBox(Q.sum)}<div class="row hint" style="margin-bottom:6px"><span class="grow">${ST.f.q ? `搜「${h(ST.f.q)}」` : ''}${ST.f.prod ? `「${h(ST.f.prod)}」` : ''}共 ${Q.total} 篇（库里 ${Q.all} 篇）</span>${ST.off ? '<button class="btn ghost sm" data-action="bp-pg" data-d="-1">上一页</button>' : ''}${ST.off + 40 < Q.total ? '<button class="btn ghost sm" data-action="bp-pg" data-d="1">下一页</button>' : ''}</div>
     <div class="lib-grid">${Q.items.map(x => { const t = x.t || {}; const a = x.ai || {}; return `<div class="lib-card">
       <div class="lib-cover-w">${ST.imgs[x.id] ? `<img class="lib-cover ok" src="${ST.imgs[x.id]}" alt="">` : '<div class="lib-cover"></div>'}</div>
       <div class="lib-bd"><div class="lib-title"><a href="${h(x.url)}" target="_blank" rel="noopener">${h(x.title || '（没标题）')}</a></div>
@@ -138,6 +144,7 @@
       const prods = prompt('产品，多个用顿号隔开', (t.prods || []).join('、')); if (prods === null) return;
       try { const j = await srv('tag', { id: d.id, city, cat, prods }); if (x) x.t = j.t; render(); toast('已改'); } catch (e) { toast(e.message); } return;
     }
+    if (a === 'bp-search') { ST.f.q = val('q'); if (ST.f.q) ST.view = 'post'; ST.off = 0; return load(); }
     if (a === 'bp-hide') { if (!confirm('删掉这篇？删了之后列表里看不到，以后搜到也不会再收进来')) return; try { await srv('hide', { id: d.id }); ST.q.items = ST.q.items.filter(i => i.id !== d.id); render(); toast('已删除'); } catch (e) { toast(e.message); } return; }
     if (a === 'bp-addkw') { const kw = val('kw'); if (!kw) return toast('先写关键词'); return taxo({ op: 'addKw', kw, city: val('city'), prod: val('prod') }); }
     if (a === 'bp-delkw') return taxo({ op: 'delKw', kw: d.kw });
@@ -150,7 +157,7 @@
   }
   function attach(root) {
     root.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || t.dataset.bpf === undefined) return; const k = t.dataset.bpf; ST.f[k] = t.type === 'checkbox' ? (t.checked ? '1' : '') : t.value; if (k === 'region') ST.f.city = ''; if (k === 'cat') ST.f.prod = ''; ST.off = 0; load(); });
-    root.addEventListener('keydown', e => { const t = e.target; if (e.key !== 'Enter' || !t || !t.dataset) return; if (t.dataset.bpadd && t.value.trim()) { e.preventDefault(); taxo({ op: 'addProd', cat: t.dataset.bpadd, prod: t.value.trim() }); } else if (t.dataset.bpcity && t.value.trim()) { e.preventDefault(); taxo({ op: 'addCity', region: t.dataset.bpcity, city: t.value.trim() }); } });
+    root.addEventListener('keydown', e => { const t = e.target; if (e.key !== 'Enter' || !t || !t.dataset) return; if (t.dataset.bpk === 'q') { e.preventDefault(); return act('bp-search', t); } if (t.dataset.bpadd && t.value.trim()) { e.preventDefault(); taxo({ op: 'addProd', cat: t.dataset.bpadd, prod: t.value.trim() }); } else if (t.dataset.bpcity && t.value.trim()) { e.preventDefault(); taxo({ op: 'addCity', region: t.dataset.bpcity, city: t.value.trim() }); } });
     root.addEventListener('click', e => { const t = e.target.closest && e.target.closest('a[data-action^="bp-"]'); if (t) e.preventDefault(); }, true);
   }
   window.Baopin = { view, act, attach, count };

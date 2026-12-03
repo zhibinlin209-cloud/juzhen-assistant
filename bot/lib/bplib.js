@@ -212,14 +212,19 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
     if (f.form) L = L.filter(x => T(x).form === f.form);
     if (f.days) L = L.filter(x => (x.time || 0) >= Date.now() - +f.days * DAY);
     if (f.star === '1') L = L.filter(x => ST[x.id]);
-    if (f.q) L = L.filter(x => (x.title + ' ' + x.author + ' ' + ((x.ai && x.ai.shop) || '') + ' ' + T(x).prods.join(' ')).includes(f.q));
+    if (f.q) { const ws = String(f.q).trim().split(/s+/).filter(Boolean); L = L.filter(x => { const t = [x.title, x.author, (x.ai && x.ai.shop) || '', (x.ai && x.ai.why) || '', T(x).prods.join(' '), T(x).city, T(x).cat, (x.kws || []).join(' '), (x.tags || []).join(' '), x.poi || ''].join(' '); return ws.every(w => t.includes(w)); }); }
     return L;
   }
   function facets(L) { const F = { region: {}, city: {}, cat: {}, prod: {}, form: {} }; L.forEach(x => { const t = tg(x); ['region', 'city', 'cat', 'form'].forEach(k => { if (t[k]) F[k][t[k]] = (F[k][t[k]] || 0) + 1; }); t.prods.forEach(p => { F.prod[p] = (F.prod[p] || 0) + 1; }); }); const o = {}; for (const k in F) o[k] = Object.entries(F[k]).sort((a, b) => b[1] - a[1]); return o; }
   function query(f) {
     f = f || {}; IDX.forEach(x => { delete x._t; }); const L = filtered(f);
     const key = { heat, likes: x => x.likes, collects: x => x.collects, new: x => x.time || 0, in: x => x.firstAt }[f.sort] || heat; L.sort((a, b) => key(b) - key(a));
-    const off = +f.off || 0; return { ok: true, total: L.length, all: IDX.size, items: L.slice(off, off + Math.min(+f.n || 60, 120)).map(x => Object.assign({}, x, { t: tg(x), star: !!ST[x.id] })), facets: facets(L), taxo: taxoBrief() };
+    const off = +f.off || 0; return { ok: true, total: L.length, all: IDX.size, items: L.slice(off, off + Math.min(+f.n || 60, 120)).map(x => Object.assign({}, x, { t: tg(x), star: !!ST[x.id] })), facets: facets(L), sum: f.q ? present(L) : null, taxo: taxoBrief() };
+  }
+  /* 搜某个品时：哪种呈现方式（探店实拍/单品特写/排队现场…）、哪个平台流量好——按平均赞藏评比 */
+  function present(L) {
+    const g = (key) => { const M = {}; L.forEach(x => { const k = key(x) || '没分出来'; const a = M[k] || (M[k] = { k, n: 0, likes: 0, collects: 0, comments: 0, top: null }); a.n++; a.likes += x.likes; a.collects += x.collects; a.comments += x.comments; if (!a.top || heat(x) > heat(a.top)) a.top = x; }); return Object.values(M).map(a => ({ k: a.k, n: a.n, likes: Math.round(a.likes / a.n), collects: Math.round(a.collects / a.n), comments: Math.round(a.comments / a.n), heat: Math.round((a.likes + a.collects * 2 + a.comments * 3) / a.n), top: { id: a.top.id, title: a.top.title, url: a.top.url, likes: a.top.likes, collects: a.top.collects } })).sort((a, b) => b.heat - a.heat); };
+    return { n: L.length, form: g(x => tg(x).form), plat: g(x => (x.platform === 'dy' ? '抖音' : '小红书') + (x.type === 'video' ? '·视频' : '·图文')), city: g(x => tg(x).city).slice(0, 8) };
   }
   /* 按产品汇总：在几个城市火过、火了多久、最近还火不火 */
   function prods(f) {
