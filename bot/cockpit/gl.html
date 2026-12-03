@@ -1181,29 +1181,34 @@ async function submitPage(m) {
 
 const WS = { month: '', w: '', f: 'todo' }; // f：todo＝进行中（未审/要改/已派发没回填链接），done＝已发布（回填了链接）（林总 12-02）
 /* 写手稿件进度看板（林总 12-03：照同事的「攻略稿件分发进度看板」，只算写手稿，和 AI 稿分开看）；目标用大盘「门店进度」里各店的目标 */
-function wBoard(P) { /* 写手稿件进度看板（林总 12-03）：月目标、门店都能在这里改；老板和运营能改 */
-  const ed = ME.role === 'boss' || ME.role === 'ops'; const L = []; P.cities.forEach(c => c.stores.forEach(r => { if (r.id === '_' && !(r.made + r.pub + r.wait)) return; L.push(Object.assign({}, r, { name: r.id === '_' || c.city === '其他' || r.name.startsWith(c.city) ? r.name : c.city + r.name })); }));
+function wBoard(P) { /* 写手稿件进度看板（林总 12-03）：门店名、月目标、已发/交稿/通过/待审都是框框，点进去直接改；老板和运营能改 */
+  const ed = ME.role === 'boss' || ME.role === 'ops'; const L = []; P.cities.forEach(c => c.stores.forEach(r => { if (r.id === '_' && !(r.made + r.pub + r.wait) && !(r.man || []).length) return; L.push(Object.assign({}, r, { name: r.id === '_' || c.city === '其他' || r.name.startsWith(c.city) ? r.name : c.city + r.name })); }));
   const sum = k => L.reduce((a, x) => a + (+x[k] || 0), 0); const T = sum('target'), PB = sum('pub'); const pc = (a, b) => b ? (a / b * 100).toFixed(1) + '%' : '—';
   const st = x => !x.target ? '<span class="hint">没设目标</span>' : x.pub >= x.target ? '<b style="color:var(--good)">已完成</b>' : !x.made && !x.pub ? '<span style="color:#b45309">未开始</span>' : '<span style="color:#2563eb">进行中</span>';
   const td = v => `<td class="mono" style="text-align:center">${v}</td>`;
-  const tg = x => x.id === '_' || !ed ? td(x.target || '—') : `<td style="text-align:center"><input class="mono wtg" data-wtk="${h(x.key)}" type="number" min="0" value="${x.target || ''}" placeholder="0" style="width:72px;text-align:center"></td>`;
-  const nm = x => `<td>${h(x.name)}${ed && x.id !== '_' ? ` <button class="btn sm" data-wst="ren" data-sid="${h(x.extra ? x.id : x.key)}" data-nm="${h(x.name)}" data-city="${h(x.city)}" title="改名字、城市或认店的词">改</button>` : ''}${x.extra && ed ? `<button class="btn sm" data-wst="del" data-sid="${h(x.id)}" title="从看板去掉（稿不受影响）">✕</button>` : ''}</td>`;
+  const box = 'width:64px;text-align:center;padding:4px 2px';
+  const tg = x => x.id === '_' || !ed ? td(x.target || '—') : `<td style="text-align:center"><input class="mono" data-wtk="${h(x.key)}" type="number" min="0" value="${x.target || ''}" placeholder="0" style="${box}"></td>`;
+  const num = (x, f) => { if (!ed) return td(x[f]); const man = (x.man || []).includes(f); return `<td style="text-align:center"><input class="mono" data-wadj="${h(x.key)}" data-f="${f}" type="number" min="0" value="${x[f]}" style="${box}${man ? ';background:#fef3c7;color:#92400e;border-color:#f59e0b' : ''}" title="${man ? `手动改过的数（自动算的是 ${x.auto[f]}），清空就回到自动算` : '自动算的数，可以直接改'}"></td>`; };
+  const nm = x => !ed || x.id === '_' ? `<td>${h(x.name)}</td>` : `<td style="white-space:nowrap"><input data-wnm="${h(x.extra ? x.id : x.key)}" value="${h(x.name)}" style="width:120px;padding:4px 6px" title="门店名，直接改">${x.extra ? `<button class="btn sm" data-wst="del" data-sid="${h(x.id)}" title="从看板去掉（稿不受影响）" style="margin-left:4px">✕</button>` : ''}</td>`;
   return `<div class="card" id="wboard" style="margin-bottom:14px;overflow-x:auto"><div class="row" style="align-items:baseline;margin-bottom:8px"><b style="font-size:16px">写手稿件进度看板 · ${h(P.month)}</b><span class="hint">只算写手稿（AI 稿看大盘）${P.month === P.cur ? `；本月还剩 ${P.left} 天` : ''}</span>${ed ? '<button class="btn sm" data-wst="add" style="margin-left:auto">＋ 加门店</button>' : ''}</div>
   <div class="kpis" style="margin-bottom:10px"><div class="kpi"><small>月度总目标（篇）</small><b>${T}</b></div><div class="kpi"><small>本月已发（篇）</small><b>${PB}</b></div><div class="kpi"><small>整体完成率</small><b>${pc(PB, T)}</b></div><div class="kpi"><small>还差（篇）</small><b>${Math.max(0, T - PB)}</b></div></div>
   <table class="wide"><tr><th>门店</th><th>月目标</th><th>本月已发</th><th>本月交稿</th><th>本月通过</th><th>待审/要改</th><th>完成率</th><th>已发剩余</th><th>交稿剩余</th><th>状态</th></tr>
-  ${L.map(x => `<tr>${nm(x)}${tg(x)}${td(x.pub)}${td(x.made)}${td(x.ok)}${td(x.wait)}${td(pc(x.pub, x.target))}${td(x.target ? Math.max(0, x.target - x.pub) : '—')}${td(x.target ? Math.max(0, x.target - x.made) : '—')}<td style="text-align:center">${st(x)}</td></tr>`).join('')}
+  ${L.map(x => `<tr>${nm(x)}${tg(x)}${num(x, 'pub')}${num(x, 'made')}${num(x, 'ok')}${num(x, 'wait')}${td(pc(x.pub, x.target))}${td(x.target ? Math.max(0, x.target - x.pub) : '—')}${td(x.target ? Math.max(0, x.target - x.made) : '—')}<td style="text-align:center">${st(x)}</td></tr>`).join('')}
   <tr style="background:var(--panel2);font-weight:700"><td>合计</td>${td(T)}${td(PB)}${td(sum('made'))}${td(sum('ok'))}${td(sum('wait'))}${td(pc(PB, T))}${td(Math.max(0, T - PB))}${td(Math.max(0, T - sum('made')))}<td></td></tr></table>
-  <div class="hint" style="margin-top:6px">${ed ? '月目标直接在格子里改，改完点别处就存（只改写手看板，不动大盘的目标；没改过的店先用大盘的目标）。' : ''}已发 = 回填了发布链接；交稿 = 写手这个月交上来的。写手稿归哪家店：交稿时选的任务书，没选就按标题正文里的店名、商圈自动认；认错或认不出的，在下面每篇稿上「归到门店」改。</div></div>`;
+  <div class="hint" style="margin-top:6px">${ed ? '框框里的都能直接改，改完点别处就存。月目标只改写手看板，不动大盘；已发/交稿/通过/待审 是自动算的，手动改过的变黄色，清空就回到自动算。' : ''}已发 = 回填了发布链接；交稿 = 写手这个月交上来的。写手稿归哪家店：交稿时选的任务书，没选就按标题正文里的店名、商圈自动认；认错或认不出的，在下面每篇稿上「归到门店」改。</div></div>`;
 }
 function wBoardBind(m, month) { const ed = ME.role === 'boss' || ME.role === 'ops'; if (!ed) return; const bx = m.querySelector('#wboard'); if (!bx) return;
-  const post = async j => { try { await api('/api/progress', { month, ...j }); show(); } catch (e) { alert(e.message); } };
+  const post = async j => { try { await api('/api/progress', { month, ...j }); show(); } catch (e) { alert(e.message); show(); } };
   bx.querySelectorAll('[data-wtk]').forEach(i => { i.onchange = () => post({ key: 'w:' + i.dataset.wtk, target: +i.value || 0 }); });
+  bx.querySelectorAll('[data-wadj]').forEach(i => { i.onchange = () => post({ op: 'adjStore', key: i.dataset.wadj, field: i.dataset.f, v: i.value }); });
+  bx.querySelectorAll('[data-wnm]').forEach(i => { i.onchange = () => { const v = i.value.trim(); if (!v) return show(); post({ op: 'renStore', id: i.dataset.wnm, name: v }); }; });
+  bx.querySelectorAll('input').forEach(i => { i.onkeydown = e => { if (e.key === 'Enter') i.blur(); }; });
   bx.addEventListener('click', e => { const b = e.target.closest('[data-wst]'); if (!b) return; e.stopPropagation(); const op = b.dataset.wst;
     if (op === 'del') { if (confirm('把这家店从写手看板去掉？（稿不受影响，会算回自动认或「没归到门店」）')) post({ op: 'delStore', id: b.dataset.sid }); return; }
-    const name = prompt(op === 'add' ? '门店名（如 江南西）' : '门店名字（不改直接确定）', op === 'add' ? '' : b.dataset.nm || ''); if (name === null) return;
-    const city = prompt('城市（如 广州）', op === 'add' ? '' : b.dataset.city || ''); if (city === null) return;
+    const name = prompt('门店名（如 江南西）', ''); if (name === null || !name.trim()) return;
+    const city = prompt('城市（如 广州）', ''); if (city === null) return;
     const words = prompt('稿子里出现哪些词就算这家店？（空格隔开，如 江南西 海珠；不填就用门店名）', ''); if (words === null) return;
-    post({ op: op === 'add' ? 'addStore' : 'renStore', id: b.dataset.sid, name: name.trim(), city: city.trim(), words }); });
+    post({ op: 'addStore', name: name.trim(), city: city.trim(), words }); });
 }
 async function writers(m) {
   const d = await api(`/api/writers?month=${WS.month}&w=${WS.w}`); WS.month = d.month; let WP = null; try { WP = await api('/api/progress?src=writer&month=' + d.month); } catch (e) { }

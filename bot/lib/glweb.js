@@ -717,7 +717,10 @@ ${shopLines}
   function wProgress(month, T, zero) { const R = wRows(); const rows = new Map(); R.forEach(r => { const t = T['w:' + r.key]; rows.set(r.key, Object.assign({ id: r.id, key: r.key, name: r.name, city: r.city, extra: !!r.extra, target: t !== undefined ? +t || 0 : +T[r.key] || 0 }, zero())); });
     for (const b of batches()) { if (b.kind !== 'manual') continue; const k = wKeyOf(b, R); let r = rows.get(k || '_'); if (!r) { r = Object.assign({ id: '_', key: '_', name: '没归到门店的稿', city: '其他', target: 0 }, zero()); rows.set('_', r); }
       for (const n of b.notes) { if (monOf(b.firstAt || b.at) === month) r.made++; if (/ok/.test(n.status || '') && monOf(n.okAt || (n.assign && n.assign.at) || b.firstAt || b.at) === month) r.ok++; if (n.assign && monOf(n.assign.at) === month) r.out++; if (n.pub && monOf(n.pub.at) === month) r.pub++; if (!/ok/.test(n.status || '')) r.wait++; } }
+    /* 看板上手动改过的数（林总 12-03：已发/交稿/通过/待审都能直接改），META.wAdj[月][门店key][字段]；r.auto 留着自动算的数，清空格子就回到自动 */
+    const A = (META.wAdj || {})[month] || {}; for (const [k, o] of Object.entries(A)) { const r = rows.get(k); if (!r) continue; r.auto = {}; r.man = []; for (const f of W_ADJ) if (o[f] !== undefined) { r.auto[f] = r[f]; r[f] = o[f]; r.man.push(f); } }
     return rows; }
+  const W_ADJ = ['pub', 'made', 'ok', 'wait'];
   function progress(month, src) { const today = bjDay(), cur = today.slice(0, 7); if (!/^\d{4}-\d{2}$/.test(String(month || ''))) month = cur;
     const T = (META.targets || {})[month] || {}; const zero = () => ({ made: 0, ok: 0, out: 0, pub: 0, wait: 0 }); let rows = new Map();
     if (src === 'writer') rows = wProgress(month, T, zero); else
@@ -733,11 +736,14 @@ ${shopLines}
   function setTarget(month, key, v) { if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('月份不对'); key = String(key || ''); const wk = /^w:/.test(key); const ok = wk ? wRows().some(r => 'w:' + r.key === key) : /^c:/.test(key) ? briefs().some(b => (b.city || '其他') === key.slice(2)) : /^b:/.test(key) ? briefs().some(b => b.id === key.slice(2)) : false; if (!ok) throw new Error('没有这个城市或门店');
     const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n || wk) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function wStoreOp(j) { const L = wStores(); const nm = String(j.name || '').trim().slice(0, 20); const city = String(j.city || '').trim().slice(0, 10); const words = String(j.words || '').split(/[\s、,，]+/).map(x => x.trim()).filter(x => x.length >= 2).slice(0, 10);
+    if (j.op === 'adjStore') { const mon = String(j.month || ''), k = String(j.key || ''), f = String(j.field || ''); if (!/^\d{4}-\d{2}$/.test(mon)) throw new Error('月份不对'); if (!W_ADJ.includes(f)) throw new Error('这一格不能改'); if (k !== '_' && !wRows().some(r => r.key === k)) throw new Error('没有这家店');
+      META.wAdj = META.wAdj || {}; const M = META.wAdj[mon] = META.wAdj[mon] || {}; const o = M[k] = M[k] || {}; const v = String(j.v ?? '').trim();
+      if (v === '') delete o[f]; else o[f] = Math.max(0, Math.min(100000, Math.floor(+v || 0))); if (!Object.keys(o).length) delete M[k]; saveMeta(); return; }
     if (j.op === 'addStore') { if (!nm) throw new Error('写一下门店名'); if (wRows().some(r => r.name === nm)) throw new Error('已经有这家店了'); L.push({ id: 'x' + Date.now().toString(36), name: nm, city: city || '其他', words: words.length ? words : [nm] }); }
     else if (/^b:/.test(String(j.id || ''))) { if (j.op !== 'renStore') throw new Error('任务书里的店不能从看板去掉'); if (!briefs().some(b => 'b:' + b.id === j.id)) throw new Error('没有这家店');
       META.wNames = META.wNames || {}; const o = META.wNames[j.id] = META.wNames[j.id] || {}; if (nm) o.name = nm; if (city) o.city = city; if (words.length) o.words = words; saveMeta(); return; }
     else { const x = L.find(z => z.id === String(j.id || '').replace(/^s:/, '')); if (!x) throw new Error('没有这家店');
-      if (j.op === 'delStore') L.splice(L.indexOf(x), 1); else if (j.op === 'renStore') { if (nm) x.name = nm; if (city) x.city = city; if (words.length) x.words = words; } else throw new Error('不认识的操作'); }
+      if (j.op === 'delStore') L.splice(L.indexOf(x), 1); else if (j.op === 'renStore') { if (nm && nm !== x.name) { x.words = [...new Set([...(x.words || []), nm])]; x.name = nm; } if (city) x.city = city; if (words.length) x.words = words; } else throw new Error('不认识的操作'); }
     META.wStores = L; saveMeta(); }
   function pubs() { const today = bjDay(); const L = []; for (const b of batches()) for (const n of b.notes) { if (!n.assign) continue; const late = !n.pub && n.assign.date < today ? Math.round((Date.parse(today) - Date.parse(n.assign.date)) / DAY) : 0;
     L.push({ pubs: n.pubs || (n.pub ? { [n.pub.plat || 'xhs']: n.pub } : {}), bid: b.id, no: n.no, seq: n.seq || '', title: (n.seq ? `【${n.seq}】` : '') + n.title, briefName: b.briefName, src: b.kind === 'manual' ? '写手·' + b.by : 'AI', ...n.assign, pub: n.pub || null, late, due: !n.pub && n.assign.date === today, url: cardUrl(b.id, n.no, n.assign.at) }); }
