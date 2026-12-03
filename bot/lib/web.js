@@ -70,25 +70,7 @@ function createWeb({ zf, dyl, tuan, tijianReal, feat, cfg, brief, log, activity,
   const send = (res, code, body, type, extra) => { const h = Object.assign({ 'content-type': type || 'application/json; charset=utf-8', 'cache-control': 'no-store', 'x-content-type-options': 'nosniff', 'referrer-policy': 'no-referrer' }, extra || {});
     if (res._gz && !h['content-encoding'] && body && (typeof body === 'string' || Buffer.isBuffer(body)) && Buffer.byteLength(body) > 1400 && /json|html|javascript|text|svg/.test(h['content-type'])) { try { body = zlib.gzipSync(body, { level: 6 }); h['content-encoding'] = 'gzip'; h.vary = 'Accept-Encoding'; } catch (e) { } }
     res.writeHead(code, h); res.end(body); };
-  /* 爆品库（lib/bplib.js）：插件 /lib/bp/*（口令）和驾驶舱 /api/bp/*（只老板）共用 */
-  async function bpApi(sub, req, res, u, out) {
-    const rd = async () => { let b = ''; for await (const c of req) { b += c; if (b.length > 4e6) break; } return JSON.parse(b || '{}'); };
-    const J = v => out(res, 200, JSON.stringify(v)); const qs = Object.fromEntries(u.searchParams);
-    try {
-      if (sub === 'list' && req.method === 'POST') { const b = await rd(); if (glib) b.left = Math.min(4, glib.detailLeft()); return J(bplib.list(b)); }
-      if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (glib) glib.spend(); return J(await bplib.ingest(b)); }
-      if (sub === 'q') return J(bplib.query(qs));
-      if (sub === 'prods') return J(bplib.prods(qs));
-      if (sub === 'status') return J(bplib.status());
-      if (sub === 'taxo') return J(req.method === 'POST' ? bplib.setTaxo(await rd()) : { ok: true, taxo: bplib.taxo() });
-      if (sub === 'star' && req.method === 'POST') return J(bplib.star(await rd()));
-      if (sub === 'tag' && req.method === 'POST') return J(bplib.retag(await rd()));
-      if (sub.startsWith('note/')) { const n = bplib.get(sub.slice(5)); return J(n ? { ok: true, note: n } : { ok: false, error: '没这篇' }); }
-      const m = sub.match(/^img\/([0-9a-f]{24})\/(\d+\.(?:jpg|png|webp))$/);
-      if (m) { const f = u.searchParams.get('w') ? await bplib.thumb(m[1], m[2], u.searchParams.get('w')) : bplib.imgPath(m[1], m[2]); if (!f) return out(res, 404, 'not found', 'text/plain'); return out(res, 200, fs.readFileSync(f), /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', { 'cache-control': 'private, max-age=2592000' }); }
-      return out(res, 404, JSON.stringify({ ok: false, error: '没这个接口' }));
-    } catch (e) { return J({ ok: false, error: e.message.slice(0, 200) }); }
-  }
+  const bpApi = (sub, req, res, u, out) => bplib.api(sub, req, res, u, out, glib); /* 爆品库：插件 /lib/bp/*（口令）和驾驶舱 /api/bp/*（只老板）共用，逻辑在 bplib.api */
   const page = p => { try { return fs.readFileSync(path.join(__dirname, '..', 'cockpit', p)); } catch (e) { return null; } };
 
   // 老板驾驶舱的数据：算一次要读好几张飞书表（约 10 秒）。原来缓存 3 分钟就作废，林总每次打开都要等 10 秒，等的时候页面上还摆着示例数字（2026-11-29 夜里巡检发现）。

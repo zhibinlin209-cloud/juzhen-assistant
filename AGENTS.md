@@ -392,7 +392,8 @@
 - 采集**不另开**：glib.need() 每轮让 1 个词给爆品库（返回 bpKws，cfg.bpShare 可改 1–2），总词数、详情额度和攻略平台共用，不加量；插件 2.31.0 的 autoGlNight 把 bpKws 交 `/lib/bp/list`、`/lib/bp/ingest`，读详情算进 glib 的详情额度（glib.spend）。功能开关 29 bpLib（或 cfg.bpOn=false）可关。
 - 门槛：180 天内 赞 ≥1000 或 藏 ≥500 或 日均藏+转 ≥5；更老的（3 年内）赞 ≥3000 或 藏 ≥1500（找「火了很久的品」）。视频笔记也收（存封面），图最多存 9 张。
 - 入库后 qwen-plus（cfg.bpModel）只看文字打标签：城市、省份→地区、品类、产品（最多 3 个）、店名、价格、形式、卖点、是不是美食；可人工「改分类」。
-- 看的地方：插件新页「爆品库」（按产品 / 按帖子 / 分类和关键词；图片带口令下载成本地地址显示）；网页版 `https://work.yesyueji.com/cockpit/bp`（驾驶舱老板登录，运营账号 403）。接口：插件 `/cockpit/lib/bp/{list,ingest,q,prods,status,taxo,star,tag,note/<id>,img/<id>/<f>}`（x-rm-key）；网页 `/cockpit/api/bp/*` 同一套（只老板）。
+- **主入口在攻略平台**（林总 12-03 傍晚：要放进 AI 攻略平台）：导航「爆款库」旁边的「爆品库」页（gl.html bpPage/BPS，接口 glweb `/cockpit/gl/api/bp/*` → bplib.api，**先只老板**，运营等其他角色 403，要不要开给员工等林总定）。
+- 其他看的地方：插件新页「爆品库」（按产品 / 按帖子 / 分类和关键词；图片带口令下载成本地地址显示）；网页版 `https://work.yesyueji.com/cockpit/bp`（驾驶舱老板登录，运营账号 403）。接口：插件 `/cockpit/lib/bp/{list,ingest,q,prods,status,taxo,star,tag,note/<id>,img/<id>/<f>}`（x-rm-key）；网页 `/cockpit/api/bp/*` 同一套（只老板）。
 - 通用版插件不带 baopin.js（build_generic.py 已排除）。
 - 测试：scratchpad bptest/t.js（假图、假模型、起 web.js 走一遍）、ext.js（插件页）。
 

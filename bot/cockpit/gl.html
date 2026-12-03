@@ -567,14 +567,101 @@ async function dlPages(b, n) { (await pagesOf(b, n)).forEach((u, i) => { const a
 
 // ================== 页面 ==================
 let ME = null, LAYOUTS = {}; const ST = { tab: 'dash', lib: { sort: 'heat' }, batch: null, pins: [] }; // pins：爆款库里选来当模板的爆款
-const TABS = [['dash', '大盘'], ['lib', '爆款库'], ['brief', '任务书·范文'], ['gen', 'AI 出稿'], ['oc', '爆款改写'], ['review', 'AI 审稿'], ['|'], ['writers', '写手稿'], ['submit', '写手投稿'], ['|'], ['dispatch', '派发·发布'], ['settle', '结算'], ['stores', '门店池'], ['assets', '素材库'], ['users', '账号']];
-const canTab = k => k === 'cmt' ? false : k === '|' ? ME.role === 'boss' || ME.role === 'ops' : ME.role === 'writer' ? k === 'submit' : ME.role === 'review' ? ['review', 'writers'].includes(k) : ME.role === 'boss' || k !== 'users'; // 各角色能开哪些页：导航和按网址里的 #页面 直接打开，用同一份名单
+const TABS = [['dash', '大盘'], ['lib', '爆款库'], ['bp', '爆品库'], ['brief', '任务书·范文'], ['gen', 'AI 出稿'], ['oc', '爆款改写'], ['review', 'AI 审稿'], ['|'], ['writers', '写手稿'], ['submit', '写手投稿'], ['|'], ['dispatch', '派发·发布'], ['settle', '结算'], ['stores', '门店池'], ['assets', '素材库'], ['users', '账号']];
+const canTab = k => k === 'cmt' ? false : k === 'bp' ? ME.role === 'boss' : k === '|' ? ME.role === 'boss' || ME.role === 'ops' : ME.role === 'writer' ? k === 'submit' : ME.role === 'review' ? ['review', 'writers'].includes(k) : ME.role === 'boss' || k !== 'users'; // 各角色能开哪些页：导航和按网址里的 #页面 直接打开，用同一份名单
 function nav() { const tabs = TABS.filter(([k]) => canTab(k)); $('#tabs').innerHTML = tabs.map(([k, n, soon]) => k === '|' ? '<span class="tsep"></span>' : `<button class="tab ${ST.tab === k ? 'on' : ''}" data-tab="${k}">${n}${soon ? '<span class="soon">下一步</span>' : ''}</button>`).join(''); }
 document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t && ME && canTab(t.dataset.tab)) { ST.tab = t.dataset.tab; location.hash = ST.tab; nav(); show(); } });
 // 图片可以拖进来或 Ctrl+V 粘贴（林总 2026-11-27）
 let PASTE = null; document.addEventListener('paste', e => { if (!PASTE) return; const fs = [...((e.clipboardData || {}).items || [])].filter(i => i.kind === 'file' && /^image\//.test(i.type)).map(i => i.getAsFile()).filter(Boolean); if (!fs.length) return; e.preventDefault(); PASTE(fs); });
 function dropImgs(el, fn) { if (!el) return; el.addEventListener('dragover', e => { e.preventDefault(); el.style.outline = '2px dashed var(--accent, #4cc9f0)'; }); el.addEventListener('dragleave', () => { el.style.outline = ''; }); el.addEventListener('drop', e => { e.preventDefault(); el.style.outline = ''; const fs = [...(e.dataTransfer.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) fn(fs); }); }
-async function show() { PASTE = null; const m = $('#main'); m.onclick = null; clearTimeout(pollT); try { m.innerHTML = '<div class="empty">加载中…</div>'; const f = ME && ME.role === 'writer' ? submitPage : { dash, lib, brief, gen, oc: ocPage, submit: submitPage, review, writers, dispatch, cmt, stores, assets: assetsPage, settle, users }[ST.tab] || dash; await f(m); } catch (e) { m.innerHTML = `<div class="empty">出错了：${h(e.message)}<div style="margin-top:10px"><button class="btn" id="retry">再试一次</button></div></div>`; const rb = $('#retry'); if (rb) rb.onclick = () => show(); } }
+async function show() { PASTE = null; const m = $('#main'); m.onclick = null; clearTimeout(pollT); try { m.innerHTML = '<div class="empty">加载中…</div>'; const f = ME && ME.role === 'writer' ? submitPage : { dash, lib, bp: bpPage, brief, gen, oc: ocPage, submit: submitPage, review, writers, dispatch, cmt, stores, assets: assetsPage, settle, users }[ST.tab] || dash; await f(m); } catch (e) { m.innerHTML = `<div class="empty">出错了：${h(e.message)}<div style="margin-top:10px"><button class="btn" id="retry">再试一次</button></div></div>`; const rb = $('#retry'); if (rb) rb.onclick = () => show(); } }
+
+/* ---------- 爆品库（林总 12-03：全国餐饮爆品，按 地区 → 城市 → 美食品类 → 产品 分好；数据在 bplib.js，先只老板） ---------- */
+const BPS = { view: 'prod', f: { region: '', city: '', cat: '', prod: '', days: '', sort: '', star: '' }, off: 0, taxo: null, status: null, P: null, Q: null };
+const bpFmt = n => { n = +n || 0; return n >= 1e4 ? (n / 1e4).toFixed(n >= 1e5 ? 0 : 1) + '万' : String(n); };
+const bpAgo = t => { if (!t) return ''; const d = Math.round((Date.now() - t) / 864e5); return d <= 0 ? '今天' : d < 30 ? d + ' 天前' : d < 365 ? Math.round(d / 30) + ' 个月前' : (d / 365).toFixed(1) + ' 年前'; };
+const bpQs = o => Object.entries(o).filter(([, v]) => v !== '' && v !== null && v !== undefined).map(([k, v]) => k + '=' + encodeURIComponent(v)).join('&');
+const bpImg = (id, f, w) => f ? `${BASE}/api/bp/img/${id}/${f}?w=${w || 360}` : '';
+function bpCss() { if (document.getElementById('bpcss')) return; const s = document.createElement('style'); s.id = 'bpcss'; s.textContent = `
+.bp-fl{display:flex;gap:8px;flex-wrap:wrap;align-items:center;margin:8px 0 12px}.bp-fl label{font-size:13px;opacity:.8;display:inline-flex;gap:4px;align-items:center}
+.bp-prods{display:flex;flex-wrap:wrap;gap:10px}.bp-pc{flex:1 1 300px;max-width:420px;border:1px solid rgba(128,128,128,.3);border-radius:10px;padding:10px;display:flex;gap:10px;cursor:pointer}
+.bp-pc img{width:72px;height:96px;object-fit:cover;border-radius:6px;background:rgba(128,128,128,.15);flex:none}.bp-nm{font-weight:700;font-size:16px}.bp-m{opacity:.72;font-size:12.5px}
+.bp-tag{display:inline-block;font-size:11px;padding:0 6px;border-radius:9px;margin-left:4px;background:#fde68a;color:#7c2d12}.bp-tag.ev{background:#99f6e4;color:#134e4a}
+.bp-grid{display:flex;flex-wrap:wrap;gap:12px}.bp-card{width:210px;max-width:calc(50% - 6px);border:1px solid rgba(128,128,128,.3);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.bp-cv{display:block;aspect-ratio:3/4;background:rgba(128,128,128,.15);position:relative}.bp-cv img{width:100%;height:100%;object-fit:cover;display:block}
+.bp-vd{position:absolute;left:6px;top:6px;background:rgba(0,0,0,.55);color:#fff;font-size:11px;padding:0 6px;border-radius:8px}
+.bp-bd{padding:8px 10px;display:flex;flex-direction:column;gap:3px;flex:1}.bp-tt{font-weight:600;font-size:13.5px;color:inherit;text-decoration:none;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.bp-pn{border:1px solid rgba(128,128,128,.3);border-radius:10px;padding:12px 14px;margin-bottom:10px}.bp-chips{display:flex;flex-wrap:wrap;gap:5px;margin-top:4px}
+.bp-chip{background:rgba(128,128,128,.15);border-radius:12px;padding:1px 9px;font-size:12.5px}.bp-chip a{opacity:.6;cursor:pointer;margin-left:3px}.bp-chips input{width:110px;font-size:12.5px}
+.bp-pre{font-size:12px;opacity:.7;white-space:pre-wrap;margin:6px 0 0;max-height:220px;overflow:auto}`; document.head.appendChild(s); }
+async function bpPage(m) {
+  bpCss(); BPS.m = m;
+  const [st, tx] = await Promise.all([api('/api/bp/status'), BPS.taxo ? { taxo: BPS.taxo } : api('/api/bp/taxo')]); BPS.status = st; BPS.taxo = tx.taxo;
+  if (BPS.view === 'prod') BPS.P = await api('/api/bp/prods?' + bpQs(Object.assign({}, BPS.f, { prod: '', star: BPS.f.star ? 'p' : '' })));
+  if (BPS.view === 'post') BPS.Q = await api('/api/bp/q?' + bpQs(Object.assign({}, BPS.f, { off: BPS.off, n: 60 })));
+  bpDraw(); m.onclick = bpClick; m.onchange = bpChange; m.onkeydown = bpKey;
+}
+function bpSel(k, label, opts) { return `<label>${label}<select data-bpf="${k}"><option value="">全部</option>${opts.map(([v, t]) => `<option value="${h(v)}"${BPS.f[k] === v ? ' selected' : ''}>${h(t)}</option>`).join('')}</select></label>`; }
+function bpDraw() {
+  const m = BPS.m, S = BPS.status || {}, T = BPS.taxo; const fc = (BPS.view === 'post' && BPS.Q && BPS.Q.facets) || {};
+  const cnt = (k, v) => { const e = (fc[k] || []).find(x => x[0] === v); return e ? `（${e[1]}）` : ''; };
+  const cities = BPS.f.region ? (T.regions[BPS.f.region] || []) : [].concat(...Object.values(T.regions)); const xc = (fc.city || []).map(x => x[0]).filter(c => !cities.includes(c));
+  const prods = BPS.f.cat ? ((T.cats.find(c => c.name === BPS.f.cat) || {}).prods || []) : [].concat(...T.cats.map(c => c.prods)); const xp = (fc.prod || []).map(x => x[0]).filter(p => !prods.includes(p)).slice(0, 60);
+  const head = `<div class="row" style="align-items:baseline;gap:10px;flex-wrap:wrap"><h2 style="margin:0">爆品库</h2><span class="bp-m">全国餐饮爆品 · 按 地区 → 城市 → 美食品类 → 产品 分好</span><span class="bp-m" style="margin-left:auto">库里 ${S.total || 0} 篇 · 关键词搜过 ${S.kwRun || 0}/${S.kwAll || 0}</span></div>
+    <div class="row" style="gap:6px;margin:10px 0">${[['prod', '按产品'], ['post', '按帖子'], ['set', '分类和关键词']].map(([k, l]) => `<button class="btn ${BPS.view === k ? 'pri' : ''}" data-bpv="${k}">${l}</button>`).join('')}</div>`;
+  const fl = BPS.view === 'set' ? '' : `<div class="bp-fl">${bpSel('region', '地区', Object.keys(T.regions).map(r => [r, r + cnt('region', r)]))}${bpSel('city', '城市', cities.concat(xc).map(c => [c, c + cnt('city', c)]))}${bpSel('cat', '美食品类', T.cats.map(c => [c.name, c.name + cnt('cat', c.name)]))}${BPS.view === 'post' ? bpSel('prod', '产品', prods.concat(xp).map(p => [p, p + cnt('prod', p)])) : ''}${bpSel('days', '发布时间', [['30', '近 30 天'], ['90', '近 90 天'], ['365', '近一年']])}${BPS.view === 'prod' ? bpSel('sort', '排序', [['n', '帖子多'], ['cities', '火的城市多'], ['hot', '赞藏多'], ['span', '火得久'], ['new', '最近还在火']]) : bpSel('sort', '排序', [['likes', '点赞'], ['collects', '收藏'], ['new', '最新发布'], ['in', '最新入库']])}<label><input type="checkbox" data-bpf="star"${BPS.f.star ? ' checked' : ''}> 只看收藏</label>${Object.values(BPS.f).some(Boolean) ? '<button class="btn" data-bpa="clear">清空筛选</button>' : ''}</div>`;
+  let body = '';
+  if (BPS.view === 'prod') {
+    const P = BPS.P; body = !P || !P.items.length ? '<div class="empty">还没有爆品。采集跟着夜间爆款采集一起跑（每轮 1 个爆品词），入库后自动分好地区、城市、品类、产品。</div>' :
+      `<p class="bp-m">共 ${P.total} 个产品，点一个看它的帖子</p><div class="bp-prods">${P.items.map(x => `<div class="bp-pc" data-bpprod="${h(x.prod)}">${x.top && x.top.file ? `<img loading="lazy" src="${bpImg(x.top.id, x.top.file, 200)}" alt="">` : '<img alt="">'}
+      <div style="min-width:0"><div><span class="bp-nm">${h(x.prod)}</span><span class="bp-m"> · ${h(x.cat || '')}</span>${x.recent ? '<span class="bp-tag">最近在火</span>' : ''}${x.longHot ? '<span class="bp-tag ev">常青</span>' : ''}<a data-bppstar="${h(x.prod)}" style="margin-left:6px;cursor:pointer">${x.star ? '★' : '☆'}</a></div>
+      <div class="bp-m">${x.n} 篇 · 赞 ${bpFmt(x.likes)} · 藏 ${bpFmt(x.collects)}</div><div class="bp-m">${x.cities.length} 个城市：${h(x.cities.slice(0, 6).map(c => c[0] + c[1]).join('、'))}${x.cities.length > 6 ? '…' : ''}</div>
+      <div class="bp-m">${x.span ? `火了 ${x.span} 天（${bpAgo(x.first)} → ${bpAgo(x.last)}）` : '最近 ' + bpAgo(x.last)}${x.prices.length ? ' · ' + h(x.prices.slice(0, 2).join('、')) : ''}${x.forms.length ? ' · 多是' + h(x.forms[0][0]) : ''}</div></div></div>`).join('')}</div>`;
+  } else if (BPS.view === 'post') {
+    const Q = BPS.Q; body = !Q || !Q.items.length ? '<div class="empty">没有符合条件的帖子，换个筛选试试。</div>' :
+      `<p class="bp-m">${BPS.f.prod ? `「${h(BPS.f.prod)}」` : ''}共 ${Q.total} 篇（库里 ${Q.all} 篇）</p><div class="bp-grid">${Q.items.map(x => { const t = x.t || {}; const a = x.ai || {}; return `<div class="bp-card">
+      <a class="bp-cv" href="${h(x.url)}" target="_blank" rel="noopener">${(x.files || [])[0] ? `<img loading="lazy" src="${bpImg(x.id, x.files[0])}" alt="">` : ''}${x.type === 'video' ? '<span class="bp-vd">视频</span>' : ''}</a>
+      <div class="bp-bd"><a class="bp-tt" href="${h(x.url)}" target="_blank" rel="noopener">${h(x.title || '（没标题）')}</a><div class="bp-m">赞 ${bpFmt(x.likes)} · 藏 ${bpFmt(x.collects)} · 评 ${bpFmt(x.comments)} · ${bpAgo(x.time)}</div>
+      <div class="bp-m">${h([t.region, t.city, t.cat].filter(Boolean).join(' · '))}${t.prods && t.prods.length ? ' · <b>' + h(t.prods.join('、')) + '</b>' : ''}</div>${a.shop || a.price || a.why ? `<div class="bp-m">${h([a.shop, a.price, a.why].filter(Boolean).join(' · '))}</div>` : ''}
+      <div class="row" style="gap:6px;margin-top:auto"><button class="btn" data-bpstar="${x.id}">${x.star ? '★ 已收藏' : '☆ 收藏'}</button><button class="btn" data-bpretag="${x.id}">改分类</button></div></div></div>`; }).join('')}</div>
+      <div class="row" style="justify-content:center;gap:8px;margin:14px 0">${BPS.off ? '<button class="btn" data-bppg="-1">上一页</button>' : ''}${BPS.off + 60 < Q.total ? '<button class="btn" data-bppg="1">下一页</button>' : ''}</div>`;
+  } else {
+    body = `<div class="bp-pn"><b>采集进度</b><div class="bp-m">关键词一共 ${S.kwAll || 0} 个，搜过 ${S.kwRun || 0} 个；库里 ${S.total || 0} 篇，AI 分好类 ${S.tagged || 0} 篇${S.tagQ ? `（排队 ${S.tagQ}）` : ''}。和夜间爆款采集共用额度，每轮 ${S.share || 1} 个爆品词，${S.on === false ? '<b>现在是关的</b>' : '开着'}。</div>${S.today && S.today.length ? `<div class="bp-m">今天搜过：${h(S.today.join('、'))}</div>` : ''}<pre class="bp-pre">${h((S.log || []).slice(0, 20).join('\n'))}</pre></div>
+    <div class="bp-pn"><b>想先搜的词</b><div class="bp-m">加进来的下一轮优先搜；可带上城市/产品，搜到的帖子按这个归类</div><div class="bp-fl"><input id="bpkw" placeholder="关键词，如 广州双皮奶" style="flex:1;min-width:160px"><input id="bpkwc" placeholder="城市（可空）" style="width:110px"><input id="bpkwp" placeholder="产品（可空）" style="width:110px"><button class="btn pri" data-bpa="addkw">加入</button></div>
+      <div class="bp-chips">${(T.extra || []).map(x => `<span class="bp-chip">${h(x.kw)}${x.push ? ' · 待搜' : ''}<a data-bpdelkw="${h(x.kw)}">✕</a></span>`).join('')}</div></div>
+    <div class="bp-pn"><b>美食品类 → 产品</b><div class="bp-m">关键词自动组合：产品 + ${h((T.suffix || []).join('/'))}；城市 + 品类；重点城市 + 产品</div>
+      ${T.cats.map(c => `<div style="margin-top:8px"><b>${h(c.name)}</b> <span class="bp-m">搜索用「${h(c.w)}」</span> <a class="bp-m" data-bpdelcat="${h(c.name)}" style="cursor:pointer">删品类</a><div class="bp-chips">${c.prods.map(p => `<span class="bp-chip">${h(p)}<a data-bpdelprod="${h(p)}">✕</a></span>`).join('')}<input data-bpaddprod="${h(c.name)}" placeholder="+ 产品，回车"></div></div>`).join('')}
+      <div class="bp-fl"><input id="bpncat" placeholder="新品类名" style="width:120px"><input id="bpnw" placeholder="搜索用词（可空）" style="width:130px"><button class="btn" data-bpa="addcat">加品类</button></div></div>
+    <div class="bp-pn"><b>地区 → 城市</b>${Object.entries(T.regions).map(([r, L]) => `<div style="margin-top:8px"><b>${h(r)}</b><div class="bp-chips">${L.map(c => `<span class="bp-chip">${h(c)}${(T.focusCities || []).includes(c) ? ' ◆' : ''}<a data-bpdelcity="${h(c)}">✕</a></span>`).join('')}<input data-bpaddcity="${h(r)}" placeholder="+ 城市，回车"></div></div>`).join('')}
+      <div class="bp-m" style="margin-top:10px">◆ 重点城市（城市 × 每个产品都会搜）</div><div class="bp-fl"><input id="bpfocus" value="${h((T.focusCities || []).join('、'))}" style="flex:1"><button class="btn" data-bpa="focus">保存</button></div>
+      <div class="bp-m">产品后缀词</div><div class="bp-fl"><input id="bpsuffix" value="${h((T.suffix || []).join('、'))}" style="flex:1"><button class="btn" data-bpa="suffix">保存</button></div></div>`;
+  }
+  m.innerHTML = head + fl + body;
+}
+async function bpTaxo(b) { try { const j = await api('/api/bp/taxo', b); BPS.taxo = j.taxo; BPS.status = await api('/api/bp/status'); bpDraw(); } catch (e) { alert(e.message); } }
+const bpV = id => ((document.getElementById(id) || {}).value || '').trim();
+function bpChange(e) { const t = e.target; if (!t.dataset || t.dataset.bpf === undefined) return; const k = t.dataset.bpf; BPS.f[k] = t.type === 'checkbox' ? (t.checked ? '1' : '') : t.value; if (k === 'region') BPS.f.city = ''; if (k === 'cat') BPS.f.prod = ''; BPS.off = 0; bpPage(BPS.m); }
+function bpKey(e) { const t = e.target; if (e.key !== 'Enter' || !t.dataset || !String(t.value || '').trim()) return; if (t.dataset.bpaddprod) bpTaxo({ op: 'addProd', cat: t.dataset.bpaddprod, prod: t.value.trim() }); else if (t.dataset.bpaddcity) bpTaxo({ op: 'addCity', region: t.dataset.bpaddcity, city: t.value.trim() }); }
+async function bpClick(e) {
+  const t = e.target.closest('[data-bpv],[data-bpa],[data-bpprod],[data-bppstar],[data-bpstar],[data-bpretag],[data-bppg],[data-bpdelkw],[data-bpdelprod],[data-bpdelcat],[data-bpdelcity]'); if (!t) return; const d = t.dataset;
+  try {
+    if (d.bppstar) { e.stopPropagation(); const j = await api('/api/bp/star', { prod: d.bppstar }); t.textContent = j.on ? '★' : '☆'; return; }
+    if (d.bpv) { BPS.view = d.bpv; BPS.off = 0; return bpPage(BPS.m); }
+    if (d.bpprod) { BPS.f.prod = d.bpprod; BPS.view = 'post'; BPS.off = 0; return bpPage(BPS.m); }
+    if (d.bppg) { BPS.off = Math.max(0, BPS.off + (+d.bppg) * 60); window.scrollTo(0, 0); return bpPage(BPS.m); }
+    if (d.bpstar) { const j = await api('/api/bp/star', { id: d.bpstar }); t.textContent = j.on ? '★ 已收藏' : '☆ 收藏'; return; }
+    if (d.bpretag) { const x = BPS.Q.items.find(i => i.id === d.bpretag); const tg = (x && x.t) || {}; const city = prompt('城市（地区按城市自动对）', tg.city || ''); if (city === null) return; const cat = prompt('美食品类（' + BPS.taxo.cats.map(c => c.name).join('/') + '）', tg.cat || ''); if (cat === null) return; const ps = prompt('产品，多个用顿号隔开', (tg.prods || []).join('、')); if (ps === null) return; await api('/api/bp/tag', { id: d.bpretag, city, cat, prods: ps }); return bpPage(BPS.m); }
+    if (d.bpdelkw) return bpTaxo({ op: 'delKw', kw: d.bpdelkw });
+    if (d.bpdelprod) { if (confirm(`从分类里去掉「${d.bpdelprod}」？已收进来的帖子不会删`)) bpTaxo({ op: 'delProd', prod: d.bpdelprod }); return; }
+    if (d.bpdelcat) { if (confirm(`删掉品类「${d.bpdelcat}」？已收进来的帖子不会删`)) bpTaxo({ op: 'delCat', name: d.bpdelcat }); return; }
+    if (d.bpdelcity) return bpTaxo({ op: 'delCity', city: d.bpdelcity });
+    if (d.bpa === 'clear') { Object.keys(BPS.f).forEach(k => { BPS.f[k] = ''; }); BPS.off = 0; return bpPage(BPS.m); }
+    if (d.bpa === 'addkw') { if (!bpV('bpkw')) return; return bpTaxo({ op: 'addKw', kw: bpV('bpkw'), city: bpV('bpkwc'), prod: bpV('bpkwp') }); }
+    if (d.bpa === 'addcat') { if (!bpV('bpncat')) return; return bpTaxo({ op: 'addCat', name: bpV('bpncat'), w: bpV('bpnw') }); }
+    if (d.bpa === 'focus') return bpTaxo({ op: 'focus', cities: bpV('bpfocus') });
+    if (d.bpa === 'suffix') return bpTaxo({ op: 'suffix', words: bpV('bpsuffix') });
+  } catch (er) { alert(er.message); }
+}
 
 // ---------- 爆款改写（林总 12-02：照爆文工厂「爆款模板改写」）：选真火过的聊天截图模板 → 选门店 → AI 照原帖写我店的对话 → 代码画成聊天截图 ----------
 const OCS = { cat: '全部', tid: '', brief: '', cur: null, busy: false };

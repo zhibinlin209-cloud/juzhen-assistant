@@ -221,6 +221,25 @@ function createBplib({ dataDir, log, cfg, on }) {
     const src = imgPath(id, f); if (!src) return null; w = Math.max(120, Math.min(+w || 360, 720)); const t = path.join(THD, `${id}-${f.replace(/\W/g, '_')}-${w}.jpg`); if (fs.existsSync(t)) return t;
     try { const C = require('@napi-rs/canvas'); const im = await C.loadImage(fs.readFileSync(src)); if (im.width <= w) return src; const h = Math.round(im.height * w / im.width); const cv = C.createCanvas(w, h); cv.getContext('2d').drawImage(im, 0, 0, w, h); fs.writeFileSync(t, await cv.encode('jpeg', 78)); return t; } catch (e) { return src; }
   }
-  return { on: () => cfg.bpOn !== false && (!on || on()), pick, list, ingest, query, prods, get, star, retag, setTaxo, taxo: taxoBrief, status, imgPath, thumb, count: () => IDX.size, note: blog };
+  /* 网页/插件接口：web.js（插件口令、驾驶舱老板）和 glweb.js（攻略平台老板）共用 */
+  async function api(sub, req, res, u, out, glib) {
+    const rd = async () => { let b = ''; for await (const c of req) { b += c; if (b.length > 4e6) break; } return JSON.parse(b || '{}'); };
+    const J = v => out(res, 200, JSON.stringify(v)); const qs = Object.fromEntries(u.searchParams);
+    try {
+      if (sub === 'list' && req.method === 'POST') { const b = await rd(); if (glib) b.left = Math.min(4, glib.detailLeft()); return J(list(b)); }
+      if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (glib) glib.spend(); return J(await ingest(b)); }
+      if (sub === 'q') return J(query(qs));
+      if (sub === 'prods') return J(prods(qs));
+      if (sub === 'status') return J(status());
+      if (sub === 'taxo') return J(req.method === 'POST' ? setTaxo(await rd()) : { ok: true, taxo: taxoBrief() });
+      if (sub === 'star' && req.method === 'POST') return J(star(await rd()));
+      if (sub === 'tag' && req.method === 'POST') return J(retag(await rd()));
+      if (sub.startsWith('note/')) { const n = get(sub.slice(5)); return J(n ? { ok: true, note: n } : { ok: false, error: '没这篇' }); }
+      const m = sub.match(/^img\/([0-9a-f]{24})\/(\d+\.(?:jpg|png|webp))$/);
+      if (m) { const f = u.searchParams.get('w') ? await thumb(m[1], m[2], u.searchParams.get('w')) : imgPath(m[1], m[2]); if (!f) return out(res, 404, 'not found', 'text/plain'); return out(res, 200, fs.readFileSync(f), /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', { 'cache-control': 'private, max-age=2592000' }); }
+      return out(res, 404, JSON.stringify({ ok: false, error: '没这个接口' }));
+    } catch (e) { return J({ ok: false, error: e.message.slice(0, 200) }); }
+  }
+  return { api, on: () => cfg.bpOn !== false && (!on || on()), pick, list, ingest, query, prods, get, star, retag, setTaxo, taxo: taxoBrief, status, imgPath, thumb, count: () => IDX.size, note: blog };
 }
 module.exports = { createBplib, TAXO0 };
