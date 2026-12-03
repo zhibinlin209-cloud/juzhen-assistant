@@ -343,13 +343,47 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
       lanes: Object.fromEntries(['xhs', 'dy'].map(p => { const L = (d.lanes || {})[p] || {}; const pz = (d.pause || {})[p]; return [p, { kw: L.key === winKey() ? L.kw || 0 : 0, detail: L.key === winKey() ? L.detail || 0 : 0, nextAt: L.nextAt || 0, blocked: L.blocked || '', pause: pz && pz.until > now ? pz : null }]; })) }));
   }
 
+  /* ---------- 人工放进来的好帖子（林总 12-03）：页面贴链接 → 排队 → 哪台电脑的插件有空就去打开读 → 入库（不看赞藏门槛），标「人工推荐」 ----------
+   * 服务器自己不去打开小红书/抖音（会被拦，也不合规矩），一律交给插件在已登录的浏览器里慢慢读 */
+  const AQF = path.join(D, 'addq.json'); let AQ = rj(AQF, []); const saveAQ = () => wj(AQF, AQ.slice(-500));
+  function parseLink(t) {
+    t = String(t || ''); const u = (t.match(/https?:\/\/[^\s，。！？"'<>（）【】]+/) || [])[0] || ''; if (!u) return null;
+    let m = u.match(/xiaohongshu\.com\/(?:explore|discovery\/item|search_result)\/([0-9a-f]{24})/); if (m) return { plat: 'xhs', url: u, nid: m[1] };
+    m = u.match(/douyin\.com\/(?:video|note)\/(\d{8,25})/) || u.match(/[?&]modal_id=(\d{8,25})/); if (m) return { plat: 'dy', url: `https://www.douyin.com/video/${m[1]}`, nid: 'dy' + m[1] };
+    if (/xhslink\.com/.test(u)) return { plat: 'xhs', url: u, nid: '' }; if (/v\.douyin\.com|iesdouyin\.com/.test(u)) return { plat: 'dy', url: u, nid: '' };
+    return { bad: '只认小红书、抖音的链接' };
+  }
+  function addLinks(b, who) {
+    const lines = String(b.text || '').split(/\n+/).map(s => s.trim()).filter(Boolean).slice(0, 30); const why = String(b.why || '').trim().slice(0, 200); const out = [];
+    for (const line of lines) {
+      const p = parseLink(line); if (!p) continue; if (p.bad) { out.push({ line: line.slice(0, 40), err: p.bad }); continue; }
+      if (p.nid && IDX.has(p.nid)) { const f = path.join(ND, p.nid + '.json'); const n = rj(f, null); if (n) { delete n.hide; n.pick = n.pick || { by: who, why, at: Date.now() }; wj(f, n); IDX.set(p.nid, slim(n)); } out.push({ line: line.slice(0, 40), ok: '库里已经有了，已标成人工推荐' }); continue; }
+      if (AQ.some(x => x.status === 'wait' && (x.url === p.url || (p.nid && x.nid === p.nid)))) { out.push({ line: line.slice(0, 40), ok: '已经在排队了' }); continue; }
+      AQ.push({ id: 'a' + Date.now().toString(36) + Math.random().toString(36).slice(2, 5), plat: p.plat, url: p.url, nid: p.nid, why, by: who, at: Date.now(), status: 'wait', tries: 0 }); out.push({ line: line.slice(0, 40), ok: '已排队，插件有空就去读' });
+    }
+    if (!out.length) return { ok: false, error: '没找到小红书或抖音的链接' }; saveAQ(); blog(`${who || '有人'} 放进来 ${out.filter(x => /排队/.test(x.ok || '')).length} 篇等插件去读`); return { ok: true, out, q: aqList() };
+  }
+  const aqList = () => AQ.slice(-40).reverse().map(x => ({ id: x.id, plat: x.plat, url: x.url, why: x.why, by: x.by, at: x.at, status: x.status, err: x.err || '', nid: x.nid || '', title: x.title || '' }));
+  /* 插件来领：每次 1 篇；这台电脑这个平台碰到过验证就不给；领了 20 分钟没交回来就放回去 */
+  function aqNeed(dev, name) {
+    const d = devOf(dev, name); if (!d) return { ok: true, item: null }; const now = Date.now(); saveDV();
+    const x = AQ.find(y => y.status === 'wait' && (!y.lock || now - y.lock > 20 * 60e3) && !((d.pause || {})[y.plat] && d.pause[y.plat].until > now)); if (!x) return { ok: true, item: null };
+    x.lock = now; x.dev = dev; x.tries++; saveAQ(); return { ok: true, item: { id: x.id, plat: x.plat, url: x.url, nid: x.nid } };
+  }
+  function aqDone(b) {
+    const x = AQ.find(y => y.id === b.id); if (!x) return { ok: true }; x.lock = 0;
+    if (b.ok) { x.status = 'done'; x.nid = b.nid || x.nid; x.title = String(b.title || '').slice(0, 60); x.doneAt = Date.now(); }
+    else { x.err = String(b.err || '没读到').slice(0, 60); if (x.tries >= 3 || b.final) x.status = 'fail'; }
+    saveAQ(); return { ok: true };
+  }
+
   /* 网页/插件接口：web.js（插件口令、驾驶舱老板）和 glweb.js（攻略平台老板）共用 */
   async function api(sub, req, res, u, out, glib) {
     const rd = async () => { let b = ''; for await (const c of req) { b += c; if (b.length > 4e6) break; } return JSON.parse(b || '{}'); };
     const J = v => out(res, 200, JSON.stringify(v)); const qs = Object.fromEntries(u.searchParams);
     try {
       if (sub === 'list' && req.method === 'POST') { const b = await rd(); b.left = b.lane === 'bp' ? laneLeft(b.dev) : glib ? Math.min(4, glib.detailLeft()) : 4; return J(await list(b)); }
-      if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (b.lane === 'bp') laneSpend(b.dev); else if (glib) glib.spend(); return J(await ingest(b)); }
+      if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (b.lane === 'bp') laneSpend(b.dev); else if (b.lane !== 'add' && glib) glib.spend(); const r = await ingest(b); if (b.lane === 'add' && b.aq) { const x = AQ.find(y => y.id === b.aq); if (r.id) { const f = path.join(ND, r.id + '.json'); const n = rj(f, null); if (n) { delete n.hide; n.pick = n.pick || { by: (x && x.by) || '', why: (x && x.why) || '', at: Date.now() }; wj(f, n); IDX.set(r.id, slim(n)); } } aqDone({ id: b.aq, ok: !!r.id, nid: r.id, title: (b.note || {}).title, err: r.skip ? '没读到图' : '' }); } return J(r); }
       if (sub === 'q') return J(query(qs));
       if (sub === 'prods') return J(prods(qs));
       if (sub === 'status') return J(status());
@@ -362,6 +396,8 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
       if (sub === 'star' && req.method === 'POST') return J(star(await rd()));
       if (sub === 'tag' && req.method === 'POST') return J(retag(await rd()));
       if (sub === 'hide' && req.method === 'POST') return J(hide(await rd()));
+      if (sub === 'add') return J(req.method === 'POST' ? addLinks(await rd(), String(u.searchParams.get('who') || '').slice(0, 20)) : { ok: true, q: aqList() });
+      if (sub === 'addq') return J(req.method === 'POST' ? aqDone(await rd()) : aqNeed(qs.dev, qs.name));
       if (sub.startsWith('note/')) { const n = get(sub.slice(5)); return J(n ? { ok: true, note: n } : { ok: false, error: '没这篇' }); }
       const m = sub.match(/^img\/([0-9a-f]{24}|dy\d{8,25})\/(\d+\.(?:jpg|png|webp))$/);
       if (m) { const f = u.searchParams.get('w') ? await thumb(m[1], m[2], u.searchParams.get('w')) : imgPath(m[1], m[2]); if (!f) return out(res, 404, 'not found', 'text/plain'); return out(res, 200, fs.readFileSync(f), /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', { 'cache-control': 'private, max-age=2592000' }); }

@@ -374,6 +374,31 @@
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } try { await srv('/lib/bp/round', { dev: dev.id, plat: 'dy', err }); } catch (e) { } BD.busy = false; }
   }
   setTimeout(() => autoBpDy(), 9 * 60e3); setInterval(() => autoBpDy(), 5 * 60e3);
+  /* ---------- 爆品库 · 人工放进来的链接（2.33.0，林总 12-03）：攻略平台贴链接 → 这里有空就领 1 篇，打开读完交回去（不看赞藏门槛） ---------- */
+  const BA = { busy: false };
+  async function autoBpAdd() {
+    if (BA.busy) return; let dev, need; try { dev = await devInfo(); need = await srv('/lib/bp/addq?' + devQs(dev)); } catch (e) { return; }
+    const it = need && need.item; if (!it) return; if ((it.plat === 'xhs' && GL.busy) || (it.plat === 'dy' && BD.busy)) return; /* 同一个号别两个窗口同时开 */
+    BA.busy = true; let w = null; const done = async (b) => { try { await srv('/lib/bp/addq', Object.assign({ id: it.id }, b)); } catch (e) { } };
+    try {
+      const x = await chrome.windows.create({ url: it.url, focused: false, width: 1200, height: 860, type: 'normal' }); w = { id: x.id, tab: x.tabs[0].id };
+      await waitLoad(w.tab, 30000); await sleep(rand(5000, 8000));
+      const ask = async (m, ms) => { const one = () => Promise.race([chrome.tabs.sendMessage(w.tab, m), sleep(ms).then(() => ({ ok: false, error: '页面没有响应' }))]); try { return await one(); } catch (e) { try { await chrome.scripting.executeScript({ target: { tabId: w.tab }, files: ['content.js', 'collector.js'] }); await sleep(800); return await one(); } catch (e2) { return { ok: false, error: e2.message }; } } };
+      const st = await ask({ type: 'rm:status' }, 8000); if (st && st.blocked) { await srv('/lib/bp/blocked', { dev: dev.id, plat: it.plat, why: st.blocked }).catch(() => { }); return done({ err: '碰到验证' }); }
+      const url = (await chrome.tabs.get(w.tab)).url || ''; let nid = it.nid;
+      if (!nid) { const m = it.plat === 'xhs' ? url.match(/\/(?:explore|discovery\/item)\/([0-9a-f]{24})/) : url.match(/\/(?:video|note)\/(\d{8,25})/); if (m) nid = it.plat === 'xhs' ? m[1] : 'dy' + m[1]; }
+      if (!nid) return done({ err: '打开后认不出是哪一篇', final: true });
+      const rp = await ask({ type: 'rm:readPost', maxComments: 8 }, 60000);
+      if (rp && rp.blocked) { await srv('/lib/bp/blocked', { dev: dev.id, plat: it.plat, why: rp.blocked }).catch(() => { }); return done({ err: '碰到验证' }); }
+      if (!rp || !rp.ok || !rp.post) return done({ err: (rp && rp.error) || '没读到', final: /删除|无法查看/.test((rp && rp.error) || '') });
+      const p = rp.post; const note = { id: nid, type: p.type, title: p.title, desc: p.desc, tags: p.tags || [], images: p.images || [], likes: p.likes, collects: p.collects, comments: p.comments, shares: p.shares, author: p.author, time: p.time, poi: p.poi || '' };
+      const comments = (rp.comments || []).map(c => ({ text: c.text, likes: c.likes, author: c.author }));
+      const j = await srv('/lib/bp/ingest', { lane: 'add', aq: it.id, kw: '人工推荐', note, comments, cover: p.cover || '', kind: p.type || '', url: it.plat === 'dy' ? 'https://www.douyin.com/video/' + nid.slice(2) : '' });
+      gllog(`✓ 人工放进来的《${String(p.title || '').slice(0, 16)}》${j.id ? '已入爆品库' : '没读到图'}`);
+    } catch (e) { await done({ err: e.message }); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } BA.busy = false; }
+  }
+  setTimeout(() => autoBpAdd(), 4 * 60e3); setInterval(() => autoBpAdd(), 3 * 60e3);
   setTimeout(() => autoGlNight(), 7 * 60e3); setInterval(() => autoGlNight(), 5 * 60e3); // 服务器按北京时间 22:00–07:00 放行，每轮之间歇 20–40 分钟
 
   // ---------- 美团管家每日数据：早上 6:30 后在已登录的美团管家页面里查昨天（及漏掉的日子）的营业指标、渠道、菜品、时段开台，交给机器人 ----------
