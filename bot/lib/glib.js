@@ -149,7 +149,7 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
     const reads = seedPick(Math.min(isNight ? 5 : 1, Math.max(0, CAP.detail - n.detail - 2))); if (reads.length) k = Math.max(isNight ? 1 : 0, k - 1);
     const kws = k ? pickKws(Math.min(k, CAP.kw - n.kw)) : [];
     /* 爆品库（bplib.js，林总 2026-12-03）：共用这一轮的额度，每轮让 1 个词给爆品库（cfg.bpShare 可改 1–2），总动作量不变 */
-    let bpKws = []; if (BP && BP.on() && !BP.otherXhs() && n.kw < CAP.kw) { const lim = Math.max(1, Math.min(k, CAP.kw - n.kw)); bpKws = BP.pick(Math.min(Math.max(1, Math.min(+cfg.bpShare || 1, 2)), lim)); while (bpKws.length && kws.length && kws.length + bpKws.length > lim) kws.pop(); }
+    let bpKws = []; if (BP && BP.on() && n.kw < CAP.kw) { const lim = Math.max(1, Math.min(k, CAP.kw - n.kw)); bpKws = BP.pick(Math.min(Math.max(1, Math.min(+cfg.bpShare || 1, 2)), lim)); while (bpKws.length && kws.length && kws.length + bpKws.length > lim) kws.pop(); }
     if (!kws.length && !reads.length && !bpKws.length) return { ok: true, task: 'none', why: '没有可跑的词' };
     n.running = now; n.rounds++; n.kws.push(...kws, ...bpKws.map(x => '爆品:' + x)); n.kw += kws.length + bpKws.length; saveN(); nlog(`第 ${n.rounds} 轮：${kws.join('、') || '（不搜词）'}${bpKws.length ? `；爆品库 ${bpKws.join('、')}` : ''}${reads.length ? `；模板库导入 ${reads.length} 篇` : ''}`);
     return { ok: true, task: 'round', kws, bpKws, reads, perKw: CAP.perKw, detailLeft: CAP.detail - n.detail };
