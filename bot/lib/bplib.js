@@ -231,6 +231,8 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   }
   function get(id) { const n = rj(path.join(ND, id + '.json'), null); if (!n) return null; return Object.assign(n, { t: tg(n), star: !!ST[n.id] }); }
   function star(b) { const k = b.prod ? 'p:' + String(b.prod).slice(0, 12) : String(b.id || ''); if (!k || (!b.prod && !IDX.has(k))) return { ok: false, error: '没这篇' }; if (b.on === false || (b.on === undefined && ST[k])) delete ST[k]; else ST[k] = Date.now(); wj(SF, ST); return { ok: true, on: !!ST[k] }; }
+  /* 删除（林总 12-03）：只是藏起来、文件留着，库里还认得这篇，以后搜到也不会再收进来；on:false 可以放回来 */
+  function hide(b) { const id = String(b.id || ''); const f = path.join(ND, id + '.json'); const n = rj(f, null); if (!n) return { ok: false, error: '没这篇' }; if (b.on === false) delete n.hide; else n.hide = Date.now(); wj(f, n); IDX.set(id, slim(n)); blog((n.hide ? '删除' : '放回') + '《' + String(n.title || id).slice(0, 18) + '》'); return { ok: true, hide: !!n.hide }; }
   /* 人工改标签（AI 标错了）：城市/品类/产品 */
   function retag(b) {
     const id = String(b.id || ''); const f = path.join(ND, id + '.json'); const n = rj(f, null); if (!n) return { ok: false, error: '没这篇' };
@@ -354,6 +356,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
       if (sub === 'taxo') return J(req.method === 'POST' ? setTaxo(await rd()) : { ok: true, taxo: taxoBrief() });
       if (sub === 'star' && req.method === 'POST') return J(star(await rd()));
       if (sub === 'tag' && req.method === 'POST') return J(retag(await rd()));
+      if (sub === 'hide' && req.method === 'POST') return J(hide(await rd()));
       if (sub.startsWith('note/')) { const n = get(sub.slice(5)); return J(n ? { ok: true, note: n } : { ok: false, error: '没这篇' }); }
       const m = sub.match(/^img\/([0-9a-f]{24}|dy\d{8,25})\/(\d+\.(?:jpg|png|webp))$/);
       if (m) { const f = u.searchParams.get('w') ? await thumb(m[1], m[2], u.searchParams.get('w')) : imgPath(m[1], m[2]); if (!f) return out(res, 404, 'not found', 'text/plain'); return out(res, 200, fs.readFileSync(f), /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', { 'cache-control': 'private, max-age=2592000' }); }

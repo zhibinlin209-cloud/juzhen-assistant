@@ -75,7 +75,7 @@
         <div class="hint">${x.type === 'video' ? '🎬 ' : ''}赞 ${fmt(x.likes)} · 藏 ${fmt(x.collects)} · 评 ${fmt(x.comments)} · ${ago(x.time)}</div>
         <div class="hint">${h([t.region, t.city, t.cat].filter(Boolean).join(' · '))}${t.prods && t.prods.length ? ' · <b>' + h(t.prods.join('、')) + '</b>' : ''}</div>
         ${a.shop || a.price || a.why ? `<div class="hint">${h([a.shop, a.price, a.why].filter(Boolean).join(' · '))}</div>` : ''}
-        <div class="row"><button class="btn ghost sm" data-action="bp-star" data-id="${x.id}">${x.star ? '★ 已收藏' : '☆ 收藏'}</button><button class="btn ghost sm" data-action="bp-retag" data-id="${x.id}">改分类</button></div>
+        <div class="row"><button class="btn ghost sm" data-action="bp-star" data-id="${x.id}">${x.star ? '★ 已收藏' : '☆ 收藏'}</button><button class="btn ghost sm" data-action="bp-retag" data-id="${x.id}">改分类</button><button class="btn ghost sm" data-action="bp-hide" data-id="${x.id}">🗑 删除</button></div>
       </div></div>`; }).join('')}</div>`;
   }
   function setView() {
@@ -138,6 +138,7 @@
       const prods = prompt('产品，多个用顿号隔开', (t.prods || []).join('、')); if (prods === null) return;
       try { const j = await srv('tag', { id: d.id, city, cat, prods }); if (x) x.t = j.t; render(); toast('已改'); } catch (e) { toast(e.message); } return;
     }
+    if (a === 'bp-hide') { if (!confirm('删掉这篇？删了之后列表里看不到，以后搜到也不会再收进来')) return; try { await srv('hide', { id: d.id }); ST.q.items = ST.q.items.filter(i => i.id !== d.id); render(); toast('已删除'); } catch (e) { toast(e.message); } return; }
     if (a === 'bp-addkw') { const kw = val('kw'); if (!kw) return toast('先写关键词'); return taxo({ op: 'addKw', kw, city: val('city'), prod: val('prod') }); }
     if (a === 'bp-delkw') return taxo({ op: 'delKw', kw: d.kw });
     if (a === 'bp-delprod') { if (!confirm(`从分类里去掉「${d.p}」？已经收进来的帖子不会删`)) return; return taxo({ op: 'delProd', prod: d.p }); }

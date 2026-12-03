@@ -1077,7 +1077,7 @@ ${SAMPLE}
     m = p.match(/^\/img\/([0-9a-f]{24}|dy[0-9A-Za-z]{2,30})\/(\d+\.(?:jpg|png|webp))$/);
     if (m) { let f = glib.imgPath(m[1], m[2]); if (!f) return send(res, 404, ''); const tw = +u.searchParams.get('w'); if (tw >= 120 && tw <= 800) f = await thumbOf(f, m[1] + '-' + m[2], Math.round(tw / 60) * 60); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', 'content-length': buf.length, 'cache-control': IMGCC }); return res.end(buf); }
     const isBoss = me.role === 'boss', canWork = me.role === 'boss' || me.role === 'ops';
-    if (p.startsWith('/api/bp/') && bplib) { if (!canWork) return send(res, 403, '{"ok":false,"error":"爆品库只给老板和运营看"}'); return await bplib.api(p.slice(8), req, res, u, send, glib); } /* 爆品库（林总 12-03：放进攻略平台；老板和运营能看） */
+    if (p.startsWith('/api/bp/') && bplib) { if (!canWork) return send(res, 403, '{"ok":false,"error":"爆品库只给老板和运营看"}'); if (p === '/api/bp/hide' && !isBoss) return send(res, 403, '{"ok":false,"error":"删除只有老板能点"}'); return await bplib.api(p.slice(8), req, res, u, send, glib); } /* 爆品库（林总 12-03：放进攻略平台；老板和运营能看） */
     if (me.role === 'writer' && !/^\/(api\/(me|mine|submit|briefs|asks)|up\/)/.test(p)) return send(res, 403, '{"ok":false,"error":"写手账号只能投稿"}');
     m = p.match(/^\/up\/(g[0-9a-z]+)\/(\d+\.jpg)$/); if (m) { if (me.role === 'writer' && (getBatch(m[1]) || {}).byId !== me.id) return send(res, 403, ''); return serveJpg(res, upFile(m[1], m[2])); }
     try {
