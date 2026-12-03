@@ -104,8 +104,7 @@
     const d = ST.dev || {}; const me = ((ST.status && ST.status.devs) || []).find(x => x.id === d.id); const L = window.__rmBpLogs ? window.__rmBpLogs() : { xhs: [], dy: [] };
     const job = me ? [me.gl ? '攻略平台采集' : '', me.xhs ? '小红书爆品' : '', me.dy ? '抖音爆品' : ''].filter(Boolean).join(' + ') || '什么都不跑' : '还没连上服务器（第一次要等几分钟）';
     const ps = me ? ['xhs', 'dy'].filter(p => me.lanes[p] && (me.lanes[p].pause || me.lanes[p].blocked)).map(p => (p === 'dy' ? '抖音' : '小红书') + '已停：' + ((me.lanes[p].pause || {}).why || me.lanes[p].blocked)) : [];
-    return `<div class="panel"><b>这台电脑</b><div class="hint">编号 ${h(d.id || '…')} · 现在跑：${h(job)}${ps.length ? ` · <b style="color:#c0392b">${h(ps.join('；'))}（过完验证去攻略平台点「恢复」）</b>` : ''}</div>
-      <div class="row" style="margin-top:6px"><input data-bpk="devname" value="${h(d.name || '')}" placeholder="给这台电脑起个名，如 林总电脑" style="flex:1"><button class="btn sm" data-action="bp-devname">改名</button></div>
+    return `<div class="panel"><b>${me ? h(me.name) + ' 号电脑' : '这台电脑'}</b><div class="hint">${me ? '服务器自动分工，现在跑：' + h(job) + '（关键词服务器统一分，重点城市先跑，几台电脑不会重复）' : h(job)}${ps.length ? ` · <b style="color:#c0392b">${h(ps.join('；'))}（过完验证去攻略平台点「恢复」）</b>` : ''}</div>
       <pre class="small-pre">${h(['— 小红书 —'].concat(L.xhs.slice(0, 6), ['— 抖音 —'], L.dy.slice(0, 6)).join(String.fromCharCode(10)))}</pre></div>`;
   }
   function view() {

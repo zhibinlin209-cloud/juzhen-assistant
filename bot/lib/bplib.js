@@ -75,16 +75,17 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   function pool() {
     const L = []; const seen = new Set(); const add = (kw, type, t, pri) => { if (!kw || seen.has(kw)) return; seen.add(kw); L.push({ kw, type, t, pri }); };
     (TX.extra || []).forEach(x => add(x.kw, 'manual', x.t || {}, 100 + (x.push ? 100 : 0)));
-    places().forEach((ct, ci) => TX.cats.forEach(c => add(ct + c.w, 'cityCat', { region: cityRegion(ct), city: cityOf(ct), place: ct, cat: c.name }, 100 - Math.min(ci, 40))));
+    /* 先跑重点城市，再华南，再其他地区（林总 12-03：优先级高的、重点地区先跑） */ const fc = TX.focusCities || []; const cityPri = (ct, ci) => { const f = fc.indexOf(cityOf(ct)); return f >= 0 ? 100 - f * 2 : cityRegion(ct) === '华南' ? 70 - Math.min(ci, 30) : 40 - Math.min(ci, 40) / 2; };
+    places().forEach((ct, ci) => TX.cats.forEach((c, k) => add(ct + c.w, 'cityCat', { region: cityRegion(ct), city: cityOf(ct), place: ct, cat: c.name }, cityPri(ct, ci) - k * 0.5)));
     (TX.focusCities || []).forEach((ct, ci) => TX.cats.forEach(c => c.prods.forEach(p => add(ct + p, 'focusProd', { region: cityRegion(ct), city: cityOf(ct), place: ct, cat: c.name, prod: p }, 100 - ci * 3))));
-    TX.cats.forEach(c => c.prods.forEach(p => suffixesOf(c).forEach((x, si) => add(p + x.w, 'prodSuf', { cat: c.name, prod: p, suf: x.w, sg: x.g }, 100 - si * 5))));
+    TX.cats.forEach((c, k) => c.prods.forEach((p, pi) => suffixesOf(c).forEach((x, si) => add(p + x.w, 'prodSuf', { cat: c.name, prod: p, suf: x.w, sg: x.g }, 100 - k * 3 - pi - si * 4))));
     return L;
   }
   const kk = (plat, kw) => plat === 'dy' ? 'dy:' + kw : kw; /* 小红书、抖音各记各的 */
   /* 按比例交替：每个名额先按 mix 抽一种类型，再在这类里挑最该搜的词（没搜过的先、效果好的先、到了下次搜索时间的才算） */
   function pick(n, plat) {
     plat = plat === 'dy' ? 'dy' : 'xhs'; const today = bjDay(); const now = Date.now();
-    const score = x => { const s = K[kk(plat, x.kw)]; if (s && s.day === today) return -1; if (!s || !s.runs) return 1000 + x.pri + Math.random() * 30; if (s.next && now < s.next) return -1; if (!s.next && (now - s.last) / DAY < 20) return -1;
+    const score = x => { const s = K[kk(plat, x.kw)]; if (s && s.day === today) return -1; if (!s || !s.runs) return 1000 + x.pri + Math.random() * 6; if (s.next && now < s.next) return -1; if (!s.next && (now - s.last) / DAY < 20) return -1;
       return (s.good || s.hot || 0) / s.runs * 40 + Math.min((now - (s.next || s.last)) / DAY, 60) + (s.state === 'low' ? -30 : 0); };
     const by = {}; pool().forEach(x => { const sc = score(x); if (sc >= 0) (by[x.type] = by[x.type] || []).push(Object.assign(x, { sc })); });
     Object.values(by).forEach(L => L.sort((a, b) => b.sc - a.sc)); const mix = TX.mix || TAXO0.mix; const out = [];
@@ -287,9 +288,11 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
   const okDev = id => /^[A-Za-z0-9]{6,24}$/.test(String(id || ''));
   function devOf(id, name) {
     if (!okDev(id)) return null; let d = DV.devs[id];
-    if (!d) { const first = !Object.values(DV.devs).some(x => x.gl); d = DV.devs[id] = { name: '', first: Date.now(), gl: first, xhs: !first, dy: true, lanes: {}, pause: {} }; blog(`新电脑接入：${name || id}${first ? '（跑攻略平台采集）' : ''}`); }
-    if (name) d.name = String(name).slice(0, 20); d.last = Date.now(); return d;
+    if (!d) { const first = !Object.values(DV.devs).some(x => x.gl); d = DV.devs[id] = { name: devNo(), first: Date.now(), gl: first, xhs: !first, dy: true, lanes: {}, pause: {} }; blog(`新电脑接入：${d.name} 号${first ? '（跑攻略平台采集 + 抖音爆品）' : '（跑小红书爆品 + 抖音爆品）'}`); }
+    /* 林总 12-03：不用自己起名、不用选跑什么，按接入顺序自动编 01、02、03，分工服务器定 */ d.last = Date.now(); return d;
   }
+  const devNo = () => { const used = new Set(Object.values(DV.devs).map(x => x.name)); for (let i = 1; ; i++) { const n = String(i).padStart(2, '0'); if (!used.has(n)) return n; } };
+  Object.values(DV.devs).sort((a, b) => (a.first || 0) - (b.first || 0)).forEach(x => { if (!/^\d{2}$/.test(x.name || '')) x.name = devNo(); });
   const lane = (d, plat) => { const k = winKey(); let L = d.lanes[plat]; if (!L || L.key !== k) L = d.lanes[plat] = { key: k, kw: 0, detail: 0, rounds: 0, running: 0, nextAt: L && L.nextAt || 0, blocked: '' }; return L; };
   /* glib 问：这台电脑跑不跑攻略平台采集（老插件不带 dev，照旧放行） */
   function glAllowed(id, name) { if (!okDev(id)) return true; const d = devOf(id, name); saveDV(); return !!d.gl; }
