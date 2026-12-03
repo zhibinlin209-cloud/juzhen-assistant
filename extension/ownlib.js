@@ -288,11 +288,24 @@
   const GL = { busy: false, log: [] };
   const gllog = t => { GL.log.unshift(new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '  ' + t); GL.log = GL.log.slice(0, 20); try { console.log('[夜间爆款]', t); } catch (e) { } };
   const glOthersBusy = () => S.busy || R.busy || T.busy || A.busy || O.busy || TG.busy || TL.busy || GJ.busy || JY.busy;
+  /* 每台电脑一个编号（2.32.0，林总 12-03：三台电脑一起跑，服务器按编号分词，同一天同一平台不会两台搜同一个词） */
+  async function devInfo() {
+    const o = await chrome.storage.local.get('rmDev'); let d = o.rmDev;
+    if (!d || !/^[A-Za-z0-9]{6,24}$/.test(d.id || '')) { const a = new Uint8Array(6); crypto.getRandomValues(a); const id = 'pc' + Array.from(a, x => x.toString(16).padStart(2, '0')).join(''); d = { id, name: '电脑-' + id.slice(2, 6) }; await chrome.storage.local.set({ rmDev: d }); }
+    return d;
+  }
+  window.__rmDevInfo = devInfo;
+  window.__rmDevName = async name => { const d = await devInfo(); d.name = String(name || '').trim().slice(0, 20) || d.name; await chrome.storage.local.set({ rmDev: d }); return d; };
+  const devQs = d => `dev=${encodeURIComponent(d.id)}&name=${encodeURIComponent(d.name || '')}`;
   async function autoGlNight() {
-    if (GL.busy || glOthersBusy()) return; let need; try { need = await srv('/lib/gl/need'); } catch (e) { return; }
+    if (GL.busy || glOthersBusy()) return; let need; let dev = null; try { dev = await devInfo(); } catch (e) { }
+    try { need = await srv('/lib/gl/need' + (dev ? '?' + devQs(dev) : '')); } catch (e) { return; }
+    let lane = 'gl'; /* gl = 攻略平台采集（顺带分 1 个词给爆品库）；bp = 这台电脑只跑小红书爆品 */
+    if ((!need || need.task !== 'round') && dev) { try { const b = await srv('/lib/bp/need?plat=xhs&' + devQs(dev)); if (b && b.task === 'round') { need = { task: 'round', kws: [], bpKws: b.kws, detailLeft: b.detailLeft }; lane = 'bp'; } } catch (e) { } }
     if (!need || need.task !== 'round') return; GL.busy = true; let err = '';
     const xs = u => `https://www.xiaohongshu.com/search_result?keyword=${encodeURIComponent(u)}&source=web_search_result_notes`;
-    const stopBlocked = async why => { gllog('⚠️ 碰到验证，今晚停止：' + why); try { await srv('/lib/gl/blocked', { why }); } catch (e) { } };
+    const extra = lane === 'bp' ? { dev: dev.id, lane: 'bp' } : {};
+    const stopBlocked = async why => { gllog('⚠️ 碰到验证，这条线停下：' + why); try { if (lane === 'bp') await srv('/lib/bp/blocked', { dev: dev.id, plat: 'xhs', why }); else await srv('/lib/gl/blocked', { why }); } catch (e) { } };
     try {
       try { if (win) await chrome.windows.remove(win.id); } catch (e) { } win = null;
       let left = need.detailLeft || 0;
@@ -316,7 +329,7 @@
         const res = await msg({ type: 'rm:collectList', limit: 40 }, 240000);
         if (res && res.blocked && !(res.list || []).length) { await stopBlocked(res.blocked); break; }
         const list = ((res && res.list) || []).map(x => ({ id: x.id, type: x.type, kind: x.kind, title: x.title, author: x.author, authorId: x.authorId, likes: x.likes, collects: x.collects, comments: x.comments, shares: x.shares, time: x.time, cover: x.cover, url: x.url }));
-        const pick = await srv(bp + '/list', { kw, list }); gllog(`${bp === '/lib/bp' ? '爆品 ' : ''}「${kw}」列表 ${list.length} 篇，读 ${(pick.read || []).length} 篇`);
+        const pick = await srv(bp + '/list', Object.assign({ kw, list }, extra)); gllog(`${bp === '/lib/bp' ? '爆品 ' : ''}「${kw}」列表 ${list.length} 篇，读 ${(pick.read || []).length} 篇`);
         for (const it of (pick.read || [])) {
           if (left-- <= 0) break outer;
           await nav(it.url); const s2 = await msg({ type: 'rm:status' }, 8000); if (s2 && s2.blocked) { await stopBlocked(s2.blocked); break outer; }
@@ -327,14 +340,40 @@
           if (rp && rp.ok) { comments = (rp.comments || []).map(c => ({ text: c.text, likes: c.likes, author: c.author })); if ((!note || note.none) && rp.post) { const p = rp.post; note = { id: it.id, type: p.type, title: p.title, desc: p.desc, tags: p.tags || [], images: p.images || [], likes: p.likes, collects: p.collects, comments: p.comments, shares: p.shares, author: p.author, time: p.time }; } }
           if (!note || note.none) { gllog('✗ 没读到：' + it.id); continue; }
           if (!note.id) note.id = it.id;
-          try { const j = await srv(bp + '/ingest', { src: 'night', kw, note, comments, cover: it.cover || '', kind: it.kind || '' }); gllog(`✓ ${bp === '/lib/bp' ? '爆品 ' : ''}《${String(note.title || '').slice(0, 16)}》图 ${j.images}`); } catch (e) { gllog('✗ 入库失败：' + e.message); }
+          try { const j = await srv(bp + '/ingest', Object.assign({ src: 'night', kw, note, comments, cover: it.cover || '', kind: it.kind || '' }, extra)); gllog(`✓ ${bp === '/lib/bp' ? '爆品 ' : ''}《${String(note.title || '').slice(0, 16)}》图 ${j.images}`); } catch (e) { gllog('✗ 入库失败：' + e.message); }
           await sleep(rand(8000, 16000));
         }
         await sleep(rand(15000, 30000));
       }
     } catch (e) { if (e.message !== 'blocked') { err = e.message; gllog('出错：' + e.message); } }
-    finally { try { if (win) await chrome.windows.remove(win.id); } catch (e) { } win = null; try { await srv('/lib/gl/round', { err }); } catch (e) { } GL.busy = false; }
+    finally { try { if (win) await chrome.windows.remove(win.id); } catch (e) { } win = null; try { if (lane === 'bp') await srv('/lib/bp/round', { dev: dev.id, plat: 'xhs', err }); else await srv('/lib/gl/round', { err }); } catch (e) { } GL.busy = false; }
   }
+
+  /* ---------- 爆品库 · 抖音（2.32.0）：自己一个后台窗口，和小红书同时跑；只看搜索列表（点赞/收藏/封面都在列表里），不点进视频 ----------
+   * 节奏由服务器排（每轮 1–3 个词、轮与轮之间歇 20–90 分钟），碰到验证/登录 → 这条线停下等人在页面上点「恢复」，不硬闯 */
+  const BD = { busy: false, log: [] };
+  const dylog = t => { BD.log.unshift(new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '  ' + t); BD.log = BD.log.slice(0, 20); try { console.log('[抖音爆品]', t); } catch (e) { } };
+  window.__rmBpLogs = () => ({ xhs: GL.log, dy: BD.log });
+  async function autoBpDy() {
+    if (BD.busy) return; let dev, need; try { dev = await devInfo(); need = await srv('/lib/bp/need?plat=dy&' + devQs(dev)); } catch (e) { return; }
+    if (!need || need.task !== 'round') return; BD.busy = true; let err = ''; let w = null;
+    const go = async url => { if (!w) { const x = await chrome.windows.create({ url, focused: false, width: 1200, height: 860, type: 'normal' }); w = { id: x.id, tab: x.tabs[0].id }; } else await chrome.tabs.update(w.tab, { url }); await waitLoad(w.tab, 30000); await sleep(rand(4000, 7000)); };
+    const ask = async (m, ms) => { const one = () => Promise.race([chrome.tabs.sendMessage(w.tab, m), sleep(ms).then(() => ({ ok: false, error: '页面没有响应' }))]); try { return await one(); } catch (e) { try { await chrome.scripting.executeScript({ target: { tabId: w.tab }, files: ['content.js', 'collector.js'] }); await sleep(800); return await one(); } catch (e2) { return { ok: false, error: e2.message }; } } };
+    const stop = async why => { dylog('⚠️ 碰到验证/登录，抖音这条线停下：' + why); try { await srv('/lib/bp/blocked', { dev: dev.id, plat: 'dy', why }); } catch (e) { } };
+    try {
+      for (const kw of (need.kws || [])) {
+        await go(`https://www.douyin.com/search/${encodeURIComponent(kw)}?type=video`);
+        const st = await ask({ type: 'rm:status' }, 8000); if (st && st.blocked) { await stop(st.blocked); break; }
+        const res = await ask({ type: 'rm:collectList', limit: 40 }, 240000);
+        if (res && res.blocked && !(res.list || []).length) { await stop(res.blocked); break; }
+        const list = ((res && res.list) || []).map(x => ({ id: x.id, kind: x.kind, title: x.title, author: x.author, likes: x.likes, collects: x.collects, comments: x.comments, shares: x.shares, time: x.time, cover: x.cover, poi: x.poi || '', url: x.url }));
+        const j = await srv('/lib/bp/list', { plat: 'dy', kw, list, dev: dev.id, lane: 'bp' }); dylog(`「${kw}」列表 ${list.length} 条，入库 ${j.added || 0} 条`);
+        await sleep(rand(15000, 30000));
+      }
+    } catch (e) { err = e.message; dylog('出错：' + e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } try { await srv('/lib/bp/round', { dev: dev.id, plat: 'dy', err }); } catch (e) { } BD.busy = false; }
+  }
+  setTimeout(() => autoBpDy(), 9 * 60e3); setInterval(() => autoBpDy(), 5 * 60e3);
   setTimeout(() => autoGlNight(), 7 * 60e3); setInterval(() => autoGlNight(), 5 * 60e3); // 服务器按北京时间 22:00–07:00 放行，每轮之间歇 20–40 分钟
 
   // ---------- 美团管家每日数据：早上 6:30 后在已登录的美团管家页面里查昨天（及漏掉的日子）的营业指标、渠道、菜品、时段开台，交给机器人 ----------

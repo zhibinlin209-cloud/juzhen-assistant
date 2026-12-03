@@ -1,5 +1,5 @@
 /* 「爆品库」（林总 2026-12-03）：全国餐饮爆品，按 地区 → 城市 → 美食品类 → 产品 分好
- * 数据在禧聚服务器（bot/lib/bplib.js），采集和攻略平台夜间采集一起跑（共用额度），这里只看、筛、收藏、改分类和关键词
+ * 数据在禧聚服务器（bot/lib/bplib.js），每台电脑按服务器分的词采集小红书和抖音，这里只看、筛、收藏、改分类和关键词
  * 需要 ingest-key.js（服务器口令），通用版插件不带这个文件
  */
 (function () {
@@ -56,7 +56,7 @@
   }
   function prodView() {
     const P = ST.P; if (!P) return '<div class="empty">加载中…</div>';
-    if (!P.items.length) return `<div class="empty"><b>还没有爆品</b>采集会跟着攻略平台的夜间采集慢慢跑（每轮 1 个爆品词），入库后自动分好地区、城市、品类、产品。</div>`;
+    if (!P.items.length) return `<div class="empty"><b>还没有爆品</b>装了插件的电脑会自动分工、慢慢采集小红书和抖音，入库后自动分好地区、城市、品类、产品。</div>`;
     return `<div class="hint" style="margin-bottom:6px">共 ${P.total} 个产品，点一个看它的帖子</div><div class="stack">${P.items.map(x => `<div class="panel" style="padding:8px 10px">
       <div class="row"><button class="btn ghost sm" data-action="bp-pstar" data-p="${h(x.prod)}" title="收藏这个产品">${x.star ? '★' : '☆'}</button>
         <b class="grow" style="cursor:pointer" data-action="bp-prod" data-p="${h(x.prod)}">${h(x.prod)} <span class="hint">· ${h(x.cat || '')}</span></b>
@@ -81,13 +81,14 @@
   function setView() {
     const T = ST.taxo; const S = ST.status || {}; if (!T) return '<div class="empty">加载中…</div>';
     return `<div class="stack">
-      <div class="panel"><b>采集进度</b><div class="hint">关键词一共 ${S.kwAll || 0} 个，搜过 ${S.kwRun || 0} 个；库里 ${S.total || 0} 篇，AI 分好类 ${S.tagged || 0} 篇${S.tagQ ? `（排队 ${S.tagQ}）` : ''}。和攻略平台夜间采集共用额度，每轮 ${S.share || 1} 个爆品词，${S.on === false ? '<b>现在是关的</b>' : '开着'}。</div>
+      ${devBox()}
+      <div class="panel"><b>采集进度</b><div class="hint">关键词一共 ${S.kwAll || 0} 个，搜过 ${S.kwRun || 0} 个；库里 ${S.total || 0} 篇（小红书 ${S.xhs || 0}、抖音 ${S.dy || 0}），AI 分好类 ${S.tagged || 0} 篇${S.tagQ ? `（排队 ${S.tagQ}）` : ''}。${S.on === false ? '<b>现在是关的</b>' : '开着'}。电脑分工、关键词效果在攻略平台「爆品库」页看和改。</div>
         ${S.today && S.today.length ? `<div class="hint">今天搜过：${h(S.today.join('、'))}</div>` : ''}
         <pre class="small-pre">${h((S.log || []).slice(0, 12).join('\n'))}</pre></div>
       <div class="panel"><b>想先搜的词</b><div class="hint">加进来的词下一轮优先搜（可带上城市/品类/产品，搜到的帖子按这个归类）</div>
         <div class="row" style="flex-wrap:wrap;gap:6px;margin-top:6px"><input data-bpk="kw" placeholder="关键词，如 广州双皮奶" style="flex:1;min-width:140px"><input data-bpk="city" placeholder="城市（可空）" style="width:90px"><input data-bpk="prod" placeholder="产品（可空）" style="width:90px"><button class="btn sm primary" data-action="bp-addkw">加入</button></div>
         <div class="chips" style="margin-top:6px">${(T.extra || []).slice(0, 40).map(x => `<span class="chip">${h(x.kw)}${x.push ? ' ·待搜' : ''} <a href="#" data-action="bp-delkw" data-kw="${h(x.kw)}">✕</a></span>`).join('')}</div></div>
-      <div class="panel"><b>美食品类 → 产品</b><div class="hint">关键词按「产品 + ${h((T.suffix || []).join('/'))}」「城市 + 品类」「重点城市 + 产品」自动组合</div>
+      <div class="panel"><b>美食品类 → 产品</b><div class="hint">关键词按「产品 + 后缀（每个品类配自己的后缀组）」「城市 + 品类」「重点城市 + 产品」和手动词按比例交替搜</div>
         ${T.cats.map(c => `<div style="margin-top:6px"><b>${h(c.name)}</b> <span class="hint">搜索用「${h(c.w)}」</span> <a href="#" class="hint" data-action="bp-delcat" data-c="${h(c.name)}">删品类</a>
           <div class="chips">${c.prods.map(p => `<span class="chip">${h(p)} <a href="#" data-action="bp-delprod" data-p="${h(p)}">✕</a></span>`).join('')}<span class="chip-in"><input data-bpadd="${h(c.name)}" placeholder="+ 产品，回车" style="width:96px"></span></div></div>`).join('')}
         <div class="row" style="margin-top:8px"><input data-bpk="ncat" placeholder="新品类名" style="width:110px"><input data-bpk="nw" placeholder="搜索用词（可空）" style="width:110px"><button class="btn sm" data-action="bp-addcat">加品类</button></div></div>
@@ -95,9 +96,18 @@
         ${Object.entries(T.regions).map(([r, L]) => `<div style="margin-top:6px"><b>${h(r)}</b><div class="chips">${L.map(c => `<span class="chip">${h(c)}${(T.focusCities || []).includes(c) ? ' ◆' : ''} <a href="#" data-action="bp-delcity" data-c="${h(c)}">✕</a></span>`).join('')}<span class="chip-in"><input data-bpcity="${h(r)}" placeholder="+ 城市，回车" style="width:96px"></span></div></div>`).join('')}
         <div class="hint" style="margin-top:8px">◆ 重点城市（城市 × 每个产品都会搜）：</div>
         <div class="row"><input data-bpk="focus" value="${h((T.focusCities || []).join('、'))}" style="flex:1"><button class="btn sm" data-action="bp-focus">保存</button></div>
-        <div class="hint" style="margin-top:6px">产品后缀词：</div>
-        <div class="row"><input data-bpk="suffix" value="${h((T.suffix || []).join('、'))}" style="flex:1"><button class="btn sm" data-action="bp-suffix">保存</button></div></div>
+        <div class="hint" style="margin-top:6px">后缀组：${Object.entries(T.suffixGroups || {}).map(([g, w]) => `${h(g)}（${h(w.join('/'))}）`).join('，')}</div></div>
     </div>`;
+  }
+  /* 这台电脑：编号和名字（服务器按编号分词，三台电脑同一天同一平台不会搜同一个词） */
+  function devBox() {
+    if (!ST.dev && window.__rmDevInfo) window.__rmDevInfo().then(d => { ST.dev = d; render(); }).catch(() => { });
+    const d = ST.dev || {}; const me = ((ST.status && ST.status.devs) || []).find(x => x.id === d.id); const L = window.__rmBpLogs ? window.__rmBpLogs() : { xhs: [], dy: [] };
+    const job = me ? [me.gl ? '攻略平台采集' : '', me.xhs ? '小红书爆品' : '', me.dy ? '抖音爆品' : ''].filter(Boolean).join(' + ') || '什么都不跑' : '还没连上服务器（第一次要等几分钟）';
+    const ps = me ? ['xhs', 'dy'].filter(p => me.lanes[p] && (me.lanes[p].pause || me.lanes[p].blocked)).map(p => (p === 'dy' ? '抖音' : '小红书') + '已停：' + ((me.lanes[p].pause || {}).why || me.lanes[p].blocked)) : [];
+    return `<div class="panel"><b>这台电脑</b><div class="hint">编号 ${h(d.id || '…')} · 现在跑：${h(job)}${ps.length ? ` · <b style="color:#c0392b">${h(ps.join('；'))}（过完验证去攻略平台点「恢复」）</b>` : ''}</div>
+      <div class="row" style="margin-top:6px"><input data-bpk="devname" value="${h(d.name || '')}" placeholder="给这台电脑起个名，如 林总电脑" style="flex:1"><button class="btn sm" data-action="bp-devname">改名</button></div>
+      <pre class="small-pre">${h(['— 小红书 —'].concat(L.xhs.slice(0, 6), ['— 抖音 —'], L.dy.slice(0, 6)).join(String.fromCharCode(10)))}</pre></div>`;
   }
   function view() {
     if (!ST.status && !ST.loading && !ST.err) setTimeout(load, 0);
@@ -136,7 +146,7 @@
     if (a === 'bp-delcity') return taxo({ op: 'delCity', city: d.c });
     if (a === 'bp-addcat') { const name = val('ncat'); if (!name) return toast('先写品类名'); return taxo({ op: 'addCat', name, w: val('nw') }); }
     if (a === 'bp-focus') return taxo({ op: 'focus', cities: val('focus') });
-    if (a === 'bp-suffix') return taxo({ op: 'suffix', words: val('suffix') });
+    if (a === 'bp-devname') { const n = val('devname'); if (!n) return toast('先写名字'); try { ST.dev = await window.__rmDevName(n); render(); toast('已改名，下一轮起服务器用新名字'); } catch (e) { toast(e.message); } return; }
   }
   function attach(root) {
     root.addEventListener('change', e => { const t = e.target; if (!t || !t.dataset || t.dataset.bpf === undefined) return; const k = t.dataset.bpf; ST.f[k] = t.type === 'checkbox' ? (t.checked ? '1' : '') : t.value; if (k === 'region') ST.f.city = ''; if (k === 'cat') ST.f.prod = ''; ST.off = 0; load(); });

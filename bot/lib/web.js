@@ -243,7 +243,7 @@ function createWeb({ zf, dyl, tuan, tijianReal, feat, cfg, brief, log, activity,
         if (p.startsWith('/lib/gl/') && glib) { // 攻略平台 · 夜间爆款采集（插件）
           const body = async () => { let b = ''; for await (const c of req) { b += c; if (b.length > 4e6) break; } return JSON.parse(b || '{}'); };
           try {
-            if (p === '/lib/gl/need') return sendc(res, 200, JSON.stringify(glib.need()));
+            if (p === '/lib/gl/need') return sendc(res, 200, JSON.stringify(glib.need(u.searchParams.get('dev'), u.searchParams.get('name'))));
             if (p === '/lib/gl/list' && req.method === 'POST') return sendc(res, 200, JSON.stringify(glib.list(await body())));
             if (p === '/lib/gl/ingest' && req.method === 'POST') return sendc(res, 200, JSON.stringify(await glib.ingest(await body())));
             if (p === '/lib/gl/blocked' && req.method === 'POST') return sendc(res, 200, JSON.stringify(glib.blocked(await body())));

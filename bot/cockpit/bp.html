@@ -88,7 +88,7 @@ pre { font-size: 12px; color: var(--mute); white-space: pre-wrap; margin: 6px 0 
       ${Object.values(ST.f).some(Boolean) ? '<button class="b" data-a="clear">清空筛选</button>' : ''}</div>`;
     const M = document.getElementById('main');
     if (ST.view === 'prod') {
-      const P = ST.P; if (!P || !P.items.length) { M.innerHTML = '<div class="empty">还没有爆品。采集跟着攻略平台夜间采集一起跑（每轮 1 个爆品词），入库后自动分好地区、城市、品类、产品。</div>'; return; }
+      const P = ST.P; if (!P || !P.items.length) { M.innerHTML = '<div class="empty">还没有爆品。装了插件的电脑会自动分工采集小红书和抖音，入库后自动分好地区、城市、品类、产品。</div>'; return; }
       M.innerHTML = `<p class="m">共 ${P.total} 个产品，点一个看它的帖子</p><div class="prods">${P.items.map(x => `<div class="pc" data-prod="${h(x.prod)}">
         ${x.top && x.top.file ? `<img loading="lazy" src="${img(x.top.id, x.top.file, 200)}" alt="">` : '<img alt="">'}
         <div style="min-width:0"><div><span class="nm">${h(x.prod)}</span><span class="m"> · ${h(x.cat || '')}</span>${x.recent ? '<span class="tag hot">最近在火</span>' : ''}${x.longHot ? '<span class="tag ev">常青</span>' : ''}<a class="st" data-pstar="${h(x.prod)}" title="收藏" style="margin-left:6px;cursor:pointer">${x.star ? '★' : '☆'}</a></div>
@@ -113,13 +113,13 @@ pre { font-size: 12px; color: var(--mute); white-space: pre-wrap; margin: 6px 0 
     <div class="pnl"><b>想先搜的词</b><div class="m">加进来的下一轮优先搜；可带上城市/产品，搜到的帖子按这个归类</div>
       <div class="fl" style="margin-top:6px"><input id="kw" placeholder="关键词，如 广州双皮奶" style="flex:1;min-width:160px"><input id="kwc" placeholder="城市（可空）" style="width:110px"><input id="kwp" placeholder="产品（可空）" style="width:110px"><button class="b p" data-a="addkw">加入</button></div>
       <div class="chips">${(T.extra || []).map(x => `<span class="chip">${h(x.kw)}${x.push ? ' · 待搜' : ''}<a data-delkw="${h(x.kw)}">✕</a></span>`).join('')}</div></div>
-    <div class="pnl"><b>美食品类 → 产品</b><div class="m">关键词自动组合：产品 + ${h((T.suffix || []).join('/'))}；城市 + 品类；重点城市 + 产品</div>
+    <div class="pnl"><b>美食品类 → 产品</b><div class="m">关键词自动组合：产品 + 这个品类配的后缀；城市（含区县）+ 品类；重点城市 + 产品（后缀组、比例、电脑分工在攻略平台「爆品库」里改）</div>
       ${T.cats.map(c => `<div style="margin-top:8px"><b>${h(c.name)}</b> <span class="m">搜索用「${h(c.w)}」</span> <a class="m" data-delcat="${h(c.name)}" style="cursor:pointer">删品类</a><div class="chips">${c.prods.map(p => `<span class="chip">${h(p)}<a data-delprod="${h(p)}">✕</a></span>`).join('')}<input data-addprod="${h(c.name)}" placeholder="+ 产品，回车"></div></div>`).join('')}
       <div class="fl" style="margin-top:10px"><input id="ncat" placeholder="新品类名" style="width:120px"><input id="nw" placeholder="搜索用词（可空）" style="width:130px"><button class="b" data-a="addcat">加品类</button></div></div>
     <div class="pnl"><b>地区 → 城市</b>
       ${Object.entries(T.regions).map(([r, L]) => `<div style="margin-top:8px"><b>${h(r)}</b><div class="chips">${L.map(c => `<span class="chip">${h(c)}${(T.focusCities || []).includes(c) ? ' ◆' : ''}<a data-delcity="${h(c)}">✕</a></span>`).join('')}<input data-addcity="${h(r)}" placeholder="+ 城市，回车"></div></div>`).join('')}
       <div class="m" style="margin-top:10px">◆ 重点城市（城市 × 每个产品都会搜）</div><div class="fl"><input id="focus" value="${h((T.focusCities || []).join('、'))}" style="flex:1"><button class="b" data-a="focus">保存</button></div>
-      <div class="m">产品后缀词</div><div class="fl"><input id="suffix" value="${h((T.suffix || []).join('、'))}" style="flex:1"><button class="b" data-a="suffix">保存</button></div></div>`;
+      </div>`;
   }
   async function taxo(b) { try { const j = await api('taxo', b); ST.taxo = j.taxo; ST.status = await api('status'); draw(); } catch (e) { alert(e.message); } }
   const v = id => (document.getElementById(id) || {}).value || '';
@@ -141,7 +141,6 @@ pre { font-size: 12px; color: var(--mute); white-space: pre-wrap; margin: 6px 0 
     if (d.a === 'addkw') { if (!v('kw').trim()) return; return taxo({ op: 'addKw', kw: v('kw'), city: v('kwc'), prod: v('kwp') }); }
     if (d.a === 'addcat') { if (!v('ncat').trim()) return; return taxo({ op: 'addCat', name: v('ncat'), w: v('nw') }); }
     if (d.a === 'focus') return taxo({ op: 'focus', cities: v('focus') });
-    if (d.a === 'suffix') return taxo({ op: 'suffix', words: v('suffix') });
   });
   load();
 })();

@@ -10,11 +10,13 @@ const fs = require('fs'); const path = require('path');
 const DAY = 864e5;
 const num = v => { if (v === null || v === undefined || v === '') return 0; if (typeof v === 'number') return v; const m = String(v).replace(/,/g, '').match(/([\d.]+)\s*(万|w|W|千|k)?/); if (!m) return 0; let n = parseFloat(m[1]); if (/万|w/i.test(m[2] || '')) n *= 1e4; else if (/千|k/i.test(m[2] || '')) n *= 1e3; return Math.round(n); };
 const idTime = id => { const s = parseInt(String(id).slice(0, 8), 16); return s > 1.4e9 && s < 2.2e9 ? s * 1000 : null; };
+const BID = /^(?:[0-9a-f]{24}|dy\d{8,25})$/; /* 小红书笔记 ID，或 dy + 抖音作品号 */
 const bjDay = t => new Date((t || Date.now()) + 8 * 3600e3).toISOString().slice(0, 10);
 
 const TAXO0 = {
+  v: 2, /* 12-03 第二版：GPT 审过后改——产品扩到 90+、后缀按产品配、地区加区县 */
   regions: {
-    华南: ['广州', '深圳', '佛山', '东莞', '珠海', '中山', '江门', '惠州', '汕头', '潮州', '揭阳', '湛江', '茂名', '肇庆', '清远', '韶关', '梅州', '阳江', '顺德', '南宁', '柳州', '桂林', '北海', '海口', '三亚'],
+    华南: ['广州', '深圳', '佛山', '东莞', '珠海', '中山', '江门', '惠州', '汕头', '潮州', '揭阳', '湛江', '茂名', '肇庆', '清远', '韶关', '梅州', '阳江', '南宁', '柳州', '桂林', '北海', '海口', '三亚'],
     港澳台: ['香港', '澳门', '台北'],
     华东: ['上海', '杭州', '南京', '苏州', '宁波', '温州', '无锡', '合肥', '福州', '厦门', '泉州', '南昌', '济南', '青岛'],
     华北: ['北京', '天津', '石家庄', '太原', '呼和浩特'],
@@ -23,90 +25,135 @@ const TAXO0 = {
     西北: ['西安', '兰州', '乌鲁木齐', '银川'],
     东北: ['沈阳', '大连', '哈尔滨', '长春']
   },
+  /* 区县/特色区域：搜索时当地名用，统计时算进上级城市 */
+  districts: { 顺德: '佛山', 番禺: '广州', 南沙: '广州', 西关: '广州', 潮汕: '汕头' },
+  /* 后缀分四类，每个品类只配适合它的类（不再所有产品统一拼「老字号」） */
+  suffixGroups: { 热度: ['爆款', '网红'], 消费: ['必吃', '排队', '本地人推荐'], 趋势: ['新开'], 长期: ['老字号'] },
   cats: [
-    { name: '糖水甜品', w: '糖水', prods: ['双皮奶', '姜撞奶', '杨枝甘露', '芋圆', '豆花', '椰子冻', '龟苓膏'] },
-    { name: '粤式点心', w: '早茶', prods: ['虾饺', '肠粉', '叉烧包', '流沙包', '蛋挞', '凤爪', '烧卖'] },
-    { name: '烧腊卤味', w: '烧腊', prods: ['烧鹅', '叉烧', '脆皮烧肉', '白切鸡', '卤味', '鸭脖'] },
-    { name: '粥粉面饭', w: '粉面', prods: ['砂锅粥', '云吞面', '牛腩粉', '螺蛳粉', '热干面', '米线', '猪脚饭', '煲仔饭'] },
-    { name: '中式小吃', w: '小吃', prods: ['水煎包', '生煎', '煎饼果子', '肉夹馍', '臭豆腐', '锅贴', '鸡蛋仔', '炸串'] },
-    { name: '海鲜', w: '海鲜', prods: ['生蚝', '小龙虾', '濑尿虾', '花甲', '海鲜大排档', '肉蟹煲'] },
-    { name: '烧烤', w: '烧烤', prods: ['烤串', '烤鱼', '烤肉'] },
-    { name: '火锅', w: '火锅', prods: ['打边炉', '潮汕牛肉火锅', '椰子鸡', '猪肚鸡', '重庆火锅'] },
-    { name: '小炒正餐', w: '小炒', prods: ['镬气小炒', '啫啫煲', '湘菜小炒', '酸菜鱼', '烤鸭'] },
-    { name: '饮品', w: '饮品', prods: ['手打柠檬茶', '奶茶', '咖啡', '鲜榨果汁'] },
-    { name: '烘焙', w: '面包', prods: ['菠萝包', '贝果', '碱水面包', '蛋糕'] }
+    { name: '糖水甜品', w: '糖水', sg: ['热度', '消费', '长期'], prods: ['双皮奶', '姜撞奶', '杨枝甘露', '芋圆', '豆花', '椰子冻', '龟苓膏'] },
+    { name: '粤式点心', w: '早茶', sg: ['热度', '消费', '长期'], prods: ['虾饺', '肠粉', '叉烧包', '流沙包', '奶黄包', '蛋挞', '凤爪', '烧卖'] },
+    { name: '烧腊卤味', w: '烧腊', sg: ['热度', '消费', '长期'], prods: ['烧鹅', '叉烧', '脆皮烧肉', '白切鸡', '卤味', '鸭脖', '酱板鸭'] },
+    { name: '粥粉面饭', w: '粉面', sg: ['热度', '消费', '长期'], prods: ['砂锅粥', '云吞面', '牛腩粉', '车仔面', '螺蛳粉', '热干面', '过桥米线', '猪脚饭', '煲仔饭', '酸辣粉'] },
+    { name: '面食', w: '面馆', sg: ['热度', '消费', '长期'], prods: ['羊肉泡馍', '油泼面', 'biangbiang面', '臊子面', '重庆小面', '葱油拌面', '蟹粉面', '沙茶面'] },
+    { name: '中式小吃', w: '小吃', sg: ['热度', '消费', '长期'], prods: ['水煎包', '生煎', '小笼包', '煎饼果子', '肉夹馍', '臭豆腐', '锅贴', '鸡蛋仔', '炸串', '牛杂', '烤冷面', '糖油粑粑', '刮凉粉', '土笋冻', '钵钵鸡'] },
+    { name: '海鲜', w: '海鲜', sg: ['热度', '消费', '趋势'], prods: ['生蚝', '小龙虾', '濑尿虾', '花甲', '海鲜大排档', '肉蟹煲'] },
+    { name: '烧烤', w: '烧烤', sg: ['热度', '消费', '趋势'], prods: ['烤串', '烤鱼', '烤肉', '东北烧烤'] },
+    { name: '火锅', w: '火锅', sg: ['热度', '消费', '趋势'], prods: ['打边炉', '潮汕牛肉火锅', '椰子鸡', '猪肚鸡', '重庆火锅', '野生菌火锅', '冒菜'] },
+    { name: '小炒正餐', w: '小炒', sg: ['热度', '消费', '趋势'], prods: ['镬气小炒', '啫啫煲', '湘菜小炒', '酸菜鱼', '烤鸭', '铁锅炖', '锅包肉', '汽锅鸡', '姜母鸭'] },
+    { name: '饮品', w: '饮品', sg: ['热度', '消费', '趋势'], prods: ['手打柠檬茶', '奶茶', '咖啡', '鲜榨果汁'] },
+    { name: '烘焙', w: '面包', sg: ['热度', '消费', '趋势'], prods: ['菠萝包', '菠萝油', '贝果', '碱水面包', '蝴蝶酥', '蛋黄酥', '蛋糕'] }
   ],
-  suffix: ['爆款', '排队', '必吃', '老字号'],
+  /* 三种组合 + 手动词按比例交替搜（GPT 建议的初始比例，可在页面改） */
+  mix: { manual: 20, cityCat: 25, focusProd: 30, prodSuf: 25 },
   focusCities: ['广州', '深圳', '佛山', '长沙', '武汉', '上海', '成都', '重庆', '杭州', '南京'],
   extra: []
 };
 const PROV = { 广东: '华南', 广西: '华南', 海南: '华南', 香港: '港澳台', 澳门: '港澳台', 台湾: '港澳台', 上海: '华东', 江苏: '华东', 浙江: '华东', 安徽: '华东', 福建: '华东', 江西: '华东', 山东: '华东', 北京: '华北', 天津: '华北', 河北: '华北', 山西: '华北', 内蒙古: '华北', 河南: '华中', 湖北: '华中', 湖南: '华中', 四川: '西南', 重庆: '西南', 贵州: '西南', 云南: '西南', 西藏: '西南', 陕西: '西北', 甘肃: '西北', 青海: '西北', 宁夏: '西北', 新疆: '西北', 辽宁: '东北', 吉林: '东北', 黑龙江: '东北' };
 const FORMS = ['探店实拍', '单品特写', '合集清单', '排队现场', '制作教程', '其他'];
 
-function createBplib({ dataDir, log, cfg, on }) {
+function createBplib({ dataDir, log, cfg, on, notify }) {
   const D = path.join(dataDir, 'bp'); const ND = path.join(D, 'notes'); const ID = path.join(D, 'img'); const THD = path.join(D, 'thumb');
   [D, ND, ID, THD].forEach(d => { try { fs.mkdirSync(d, { recursive: true }); } catch (e) { } });
   const rj = (f, d) => { try { return JSON.parse(fs.readFileSync(f, 'utf8')); } catch (e) { return d; } };
   const wj = (f, v) => { const tmp = f + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(v)); fs.renameSync(tmp, f); };
   const TF = path.join(D, 'taxo.json'), KF = path.join(D, 'kw.json'), SF = path.join(D, 'star.json'), LF = path.join(D, 'log.json');
-  let TX = Object.assign({}, TAXO0, rj(TF, {})); let K = rj(KF, {}); let ST = rj(SF, {}); let LG = rj(LF, []);
+  let TX = (() => { const sv = rj(TF, {}); const base = JSON.parse(JSON.stringify(TAXO0)); if (sv.v !== TAXO0.v) return Object.assign(base, { extra: sv.extra || [] }); return Object.assign(base, sv); })(); /* 分类改版时保留手动词 */ let K = rj(KF, {}); let ST = rj(SF, {}); let LG = rj(LF, []);
   const blog = t => { LG.unshift(new Date(Date.now() + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') + ' ' + t); LG = LG.slice(0, 120); try { wj(LF, LG); } catch (e) { } };
-  const cityRegion = c => { for (const [r, L] of Object.entries(TX.regions)) if (L.includes(c)) return r; return ''; };
+  const cityOf = c => (TX.districts || {})[c] || c; /* 顺德 → 佛山 */
+  const cityRegion = c => { c = cityOf(c); for (const [r, L] of Object.entries(TX.regions)) if (L.includes(c)) return r; return ''; };
   const catOfProd = p => { const c = TX.cats.find(x => x.prods.includes(p)); return c ? c.name : ''; };
   const allCities = () => [].concat(...Object.values(TX.regions));
-
+  const places = () => allCities().concat(Object.keys(TX.districts || {}));
+  const suffixesOf = c => [].concat(...(c.sg || Object.keys(TX.suffixGroups || {})).map(g => ((TX.suffixGroups || {})[g] || []).map(w => ({ w, g }))));
+  const TYPES = { manual: '手动词', cityCat: '城市+品类', focusProd: '重点城市+产品', prodSuf: '产品+后缀' };
   const IDX = new Map();
   function slim(n) { const { desc, topComments, ...r } = n; return Object.assign(r, { descLen: String(desc || '').length }); }
   function load() { IDX.clear(); for (const f of fs.readdirSync(ND)) { if (!f.endsWith('.json')) continue; const n = rj(path.join(ND, f), null); if (n && n.id) IDX.set(n.id, slim(n)); } }
   try { load(); } catch (e) { log('[爆品库] 读取出错：' + e.message); }
 
-  /* ---------- 关键词池：每个词带标签 ---------- */
+  /* ---------- 关键词池：每个词带类型和标签 ---------- */
   function pool() {
-    const L = []; const seen = new Set(); const add = (kw, t, pri) => { if (!kw || seen.has(kw)) return; seen.add(kw); L.push({ kw, t, pri }); };
-    (TX.extra || []).forEach(x => add(x.kw, x.t || {}, 400 + (x.push ? 200 : 0)));
-    TX.cats.forEach(c => c.prods.forEach(p => (TX.suffix || []).forEach((s, si) => add(p + s, { cat: c.name, prod: p }, 120 - si * 15))));
-    const cities = allCities(); cities.forEach((ct, ci) => TX.cats.forEach(c => add(ct + c.w, { region: cityRegion(ct), city: ct, cat: c.name }, 100 - Math.min(ci, 40))));
-    (TX.focusCities || []).forEach(ct => TX.cats.forEach(c => c.prods.forEach(p => add(ct + p, { region: cityRegion(ct), city: ct, cat: c.name, prod: p }, 50))));
+    const L = []; const seen = new Set(); const add = (kw, type, t, pri) => { if (!kw || seen.has(kw)) return; seen.add(kw); L.push({ kw, type, t, pri }); };
+    (TX.extra || []).forEach(x => add(x.kw, 'manual', x.t || {}, 100 + (x.push ? 100 : 0)));
+    places().forEach((ct, ci) => TX.cats.forEach(c => add(ct + c.w, 'cityCat', { region: cityRegion(ct), city: cityOf(ct), place: ct, cat: c.name }, 100 - Math.min(ci, 40))));
+    (TX.focusCities || []).forEach((ct, ci) => TX.cats.forEach(c => c.prods.forEach(p => add(ct + p, 'focusProd', { region: cityRegion(ct), city: cityOf(ct), place: ct, cat: c.name, prod: p }, 100 - ci * 3))));
+    TX.cats.forEach(c => c.prods.forEach(p => suffixesOf(c).forEach((x, si) => add(p + x.w, 'prodSuf', { cat: c.name, prod: p, suf: x.w, sg: x.g }, 100 - si * 5))));
     return L;
   }
-  function pick(n) {
-    const today = bjDay(); const score = x => { const s = K[x.kw]; if (!s) return 1000 + x.pri; if (s.day === today) return -1; const days = (Date.now() - s.last) / DAY; if (days < 20 && x.pri < 400) return -1; return x.pri * 0.3 + Math.min(days, 60) * 3 + (s.runs ? (s.hot / s.runs) * 30 : 0); };
-    const L = pool().filter(x => score(x) >= 0).sort((a, b) => score(b) - score(a)).slice(0, n);
-    L.forEach(x => { const s = K[x.kw] || (K[x.kw] = { runs: 0, found: 0, hot: 0, last: 0 }); s.day = today; s.last = Date.now(); TX.extra.forEach(e => { if (e.kw === x.kw) e.push = 0; }); });
-    if (L.length) { wj(KF, K); wj(TF, TX); blog('本轮爆品词：' + L.map(x => x.kw).join('、')); }
-    return L.map(x => x.kw);
+  const kk = (plat, kw) => plat === 'dy' ? 'dy:' + kw : kw; /* 小红书、抖音各记各的 */
+  /* 按比例交替：每个名额先按 mix 抽一种类型，再在这类里挑最该搜的词（没搜过的先、效果好的先、到了下次搜索时间的才算） */
+  function pick(n, plat) {
+    plat = plat === 'dy' ? 'dy' : 'xhs'; const today = bjDay(); const now = Date.now();
+    const score = x => { const s = K[kk(plat, x.kw)]; if (s && s.day === today) return -1; if (!s || !s.runs) return 1000 + x.pri + Math.random() * 30; if (s.next && now < s.next) return -1; if (!s.next && (now - s.last) / DAY < 20) return -1;
+      return (s.good || s.hot || 0) / s.runs * 40 + Math.min((now - (s.next || s.last)) / DAY, 60) + (s.state === 'low' ? -30 : 0); };
+    const by = {}; pool().forEach(x => { const sc = score(x); if (sc >= 0) (by[x.type] = by[x.type] || []).push(Object.assign(x, { sc })); });
+    Object.values(by).forEach(L => L.sort((a, b) => b.sc - a.sc)); const mix = TX.mix || TAXO0.mix; const out = [];
+    for (let i = 0; i < n; i++) { const ts = Object.keys(TYPES).filter(t => (by[t] || []).length && (mix[t] || 0) > 0); if (!ts.length) break; let r = Math.random() * ts.reduce((a, t) => a + mix[t], 0); let ty = ts[0]; for (const t of ts) { r -= mix[t]; if (r <= 0) { ty = t; break; } } out.push(by[ty].shift()); }
+    out.forEach(x => { const k = kk(plat, x.kw); const s = K[k] || (K[k] = { runs: 0, found: 0, good: 0, dup: 0, added: 0, last: 0 }); s.day = today; s.last = now; s.type = x.type; (TX.extra || []).forEach(e => { if (e.kw === x.kw && e.push) { e.push = 0; TX._dirty = 1; } }); });
+    if (TX._dirty) { delete TX._dirty; wj(TF, TX); }
+    if (out.length) { wj(KF, K); blog(`本轮${plat === 'dy' ? '抖音' : '小红书'}爆品词：` + out.map(x => `${x.kw}（${TYPES[x.type]}）`).join('、')); }
+    return out.map(x => x.kw);
   }
   const tagOf = kw => { const x = pool().find(i => i.kw === kw); return x ? x.t : {}; };
+  /* 每搜一次记效果，并排好下次什么时候再搜：这次有 3 篇以上达标 → 10 天后；有达标 → 20 天；没有 → 30 天；搜过 2 次以上一篇都没有 → 低效，60 天后再看 */
+  function record(plat, kw, r) {
+    const now = Date.now(); const k = kk(plat, kw); const s = K[k] || (K[k] = { runs: 0, found: 0, good: 0, dup: 0, added: 0, last: now });
+    if (s.hot !== undefined && s.good === undefined) { s.good = s.hot; } delete s.hot;
+    s.runs++; s.found += r.found; s.good = (s.good || 0) + r.good; s.dup = (s.dup || 0) + r.dup; s.added = (s.added || 0) + r.added; s.last = now; s.type = s.type || ((pool().find(x => x.kw === kw) || {}).type) || '';
+    s.state = s.runs >= 2 && !s.good ? 'low' : 'ok'; s.next = now + (r.good - r.dup >= 3 ? 10 : r.good > 0 ? 20 : s.state === 'low' ? 60 : 30) * DAY; wj(KF, K);
+  }
+  /* 关键词效果：按类型、按后缀、按平台汇总，再列效果最好和最差的词（给 14 天后复盘用） */
+  function kwStats() {
+    const P = pool(); const agg = {}; const add = (key, s) => { const a = agg[key] || (agg[key] = { runs: 0, kws: 0, found: 0, good: 0, dup: 0, added: 0 }); a.kws++; a.runs += s.runs; a.found += s.found || 0; a.good += s.good || s.hot || 0; a.dup += s.dup || 0; a.added += s.added || 0; };
+    const rows = []; for (const plat of ['xhs', 'dy']) for (const x of P) { const s = K[kk(plat, x.kw)]; if (!s || !s.runs) continue; add(plat + '|type|' + x.type, s); if (x.t.suf) add(plat + '|suf|' + x.t.suf, s); rows.push({ plat, kw: x.kw, type: x.type, runs: s.runs, found: s.found || 0, good: s.good || s.hot || 0, dup: s.dup || 0, added: s.added || 0, state: s.state || 'ok', next: s.next || 0 }); }
+    const tot = { all: P.length }; ['xhs', 'dy'].forEach(pl => { tot[pl] = P.filter(x => K[kk(pl, x.kw)] && K[kk(pl, x.kw)].runs).length; });
+    rows.sort((a, b) => b.good / b.runs - a.good / a.runs || b.runs - a.runs);
+    return { ok: true, tot, types: TYPES, agg: Object.entries(agg).map(([k, v]) => { const [plat, kind, key] = k.split('|'); return Object.assign({ plat, kind, key, name: kind === 'type' ? TYPES[key] : key }, v); }), best: rows.slice(0, 40), worst: rows.filter(r => r.state === 'low').slice(-40).reverse(), low: rows.filter(r => r.state === 'low').length };
+  }
 
   /* ---------- 插件交来的搜索列表 ---------- */
-  function list(b) {
-    const kw = String(b.kw || '').slice(0, 40); const now = Date.now();
+  async function list(b) {
+    const kw = String(b.kw || '').slice(0, 40); const now = Date.now(); const plat = b.plat === 'dy' ? 'dy' : 'xhs';
+    if (plat === 'dy') return listDy(b, kw, now);
     const L = (Array.isArray(b.list) ? b.list : []).filter(x => x && /^[0-9a-f]{24}$/.test(x.id));
     const cands = L.map(x => { const t = x.time || idTime(x.id) || now; const days = Math.max(1, (now - t) / DAY); return Object.assign({}, x, { days, likes: num(x.likes), collects: num(x.collects), daily: (num(x.collects) + num(x.shares)) / days }); })
-      .filter(x => !IDX.has(x.id) && (x.days <= 180 ? (x.likes >= 1000 || x.collects >= 500 || x.daily >= 5) : x.days <= 1100 && (x.likes >= 3000 || x.collects >= 1500)));
+      .filter(x => x.days <= 180 ? (x.likes >= 1000 || x.collects >= 500 || x.daily >= 5) : x.days <= 1100 && (x.likes >= 3000 || x.collects >= 1500));
+    const good = cands.length; const dup = cands.filter(x => IDX.has(x.id)).length; for (let i = cands.length - 1; i >= 0; i--) if (IDX.has(cands[i].id)) cands.splice(i, 1);
     cands.sort((a, c) => (c.likes + c.collects) - (a.likes + a.collects));
     const read = cands.slice(0, Math.max(0, Math.min(+b.left || 4, 4))).map(x => ({ id: x.id, url: x.url, cover: x.cover || '', kind: x.kind || x.type || '' }));
-    const s = K[kw] || (K[kw] = { runs: 0, found: 0, hot: 0, last: now }); s.runs++; s.found += L.length; s.hot += cands.length; s.last = now; wj(KF, K);
+    record('xhs', kw, { found: L.length, good, dup, added: read.length });
     blog(`「${kw}」列表 ${L.length} 篇，达标没收过的 ${cands.length} 篇，读 ${read.length} 篇`);
     return { ok: true, read };
   }
+  /* 抖音：只读搜索列表（点赞/收藏/封面/文案都在列表里），不点进每条视频，对账号更安全；达标的直接入库 */
+  async function listDy(b, kw, now) {
+    const L = (Array.isArray(b.list) ? b.list : []).filter(x => x && /^\d{8,25}$/.test(String(x.id)));
+    const cands = L.map(x => { const t = x.time || now; return Object.assign({}, x, { nid: 'dy' + x.id, days: Math.max(1, (now - t) / DAY), likes: num(x.likes), collects: num(x.collects) }); })
+      .filter(x => x.days <= 180 ? (x.likes >= 5000 || x.collects >= 2000) : x.days <= 1100 && (x.likes >= 30000 || x.collects >= 10000));
+    const good = cands.length; const dup = cands.filter(x => IDX.has(x.nid)).length; for (let i = cands.length - 1; i >= 0; i--) if (IDX.has(cands[i].nid)) cands.splice(i, 1);
+    cands.sort((a, c) => (c.likes + c.collects * 2) - (a.likes + a.collects * 2));
+    let added = 0; for (const x of cands.slice(0, 10)) { try { const r = await ingest({ plat: 'dy', kw, cover: x.cover, kind: x.kind, note: { id: x.nid, title: x.title, desc: x.title, author: x.author, time: x.time, likes: x.likes, collects: x.collects, comments: x.comments, shares: x.shares, poi: x.poi || '', type: x.kind === 'note' ? 'note' : 'video', images: [] }, url: `https://www.douyin.com/${x.kind === 'note' ? 'note' : 'video'}/${x.id}` }); if (r && r.id) added++; } catch (e) { } }
+    record('dy', kw, { found: L.length, good, dup, added });
+    blog(`抖音「${kw}」列表 ${L.length} 条，达标没收过的 ${cands.length} 条，入库 ${added} 条`);
+    return { ok: true, read: [], added };
+  }
   async function getImg(u) {
-    const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', referer: 'https://www.xiaohongshu.com/' }, signal: AbortSignal.timeout(25000) });
+    const r = await fetch(u, { headers: { 'user-agent': 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130 Safari/537.36', referer: /douyin|byteimg|bytecdn/.test(u) ? 'https://www.douyin.com/' : 'https://www.xiaohongshu.com/' }, signal: AbortSignal.timeout(25000) });
     if (!r.ok) throw new Error('HTTP ' + r.status); const ct = (r.headers.get('content-type') || 'image/jpeg').split(';')[0];
     return { buf: Buffer.from(await r.arrayBuffer()), ext: /png/.test(ct) ? 'png' : /webp/.test(ct) ? 'webp' : 'jpg' };
   }
   let q = Promise.resolve();
   function ingest(b) { const p = q.then(() => ingest1(b)); q = p.catch(() => { }); return p; }
   async function ingest1(b) {
-    const x = b.note || {}; const id = String(x.id || ''); if (!/^[0-9a-f]{24}$/.test(id)) throw new Error('缺少笔记ID');
-    const old = IDX.has(id) ? rj(path.join(ND, id + '.json'), {}) : null; const ok = u => /^https?:\/\/[^/]*(xhscdn|xiaohongshu)\.(com|net)\//.test(u);
+    const x = b.note || {}; const id = String(x.id || ''); if (!BID.test(id)) throw new Error('缺少笔记ID'); const dy = id.startsWith('dy');
+    const old = IDX.has(id) ? rj(path.join(ND, id + '.json'), {}) : null; const ok = u => /^https?:\/\/[^/]*(xhscdn|xiaohongshu|douyinpic|douyincdn|byteimg|bytecdn|douyinstatic)\.(com|net|cn)\//.test(u);
     let images = (Array.isArray(x.images) ? x.images : []).filter(ok).slice(0, 9); if (!images.length && ok(String(b.cover || ''))) images = [String(b.cover)];
     const dir = path.join(ID, id); fs.mkdirSync(dir, { recursive: true }); const files = (old && old.files) || [];
     if (!files.length) for (let i = 0; i < images.length; i++) { try { const g = await getImg(images[i]); const f = `${i + 1}.${g.ext}`; fs.writeFileSync(path.join(dir, f), g.buf); files.push(f); } catch (e) { } }
     if (!files.length && !old) { try { fs.rmdirSync(dir); } catch (e) { } blog(`没读到图，不入库：${String(x.title || id).slice(0, 16)}`); return { ok: true, skip: 'noimg', images: 0 }; }
-    const kw = String(b.kw || '').slice(0, 40); const t = x.time || idTime(id);
+    const kw = String(b.kw || '').slice(0, 40); const t = x.time || (dy ? 0 : idTime(id));
     const note = Object.assign(old || { firstAt: Date.now(), kws: [], kt: {} }, {
-      id, platform: 'xhs', url: `https://www.xiaohongshu.com/explore/${id}`, title: String(x.title || '').slice(0, 200), desc: String(x.desc || '').slice(0, 4000), tags: (x.tags || []).map(String).slice(0, 20),
+      id, platform: dy ? 'dy' : 'xhs', url: dy ? String(b.url || `https://www.douyin.com/video/${id.slice(2)}`) : `https://www.xiaohongshu.com/explore/${id}`, poi: String(x.poi || '').slice(0, 40), title: String(x.title || '').slice(0, 200), desc: String(x.desc || '').slice(0, 4000), tags: (x.tags || []).map(String).slice(0, 20),
       author: String(x.author || ''), time: t, ip: x.ip || '', type: x.type === 'video' || /video/.test(String(b.kind || '')) ? 'video' : 'note',
       likes: num(x.likes), collects: num(x.collects), comments: num(x.comments), shares: num(x.shares), files, at: Date.now(),
       topComments: (Array.isArray(b.comments) ? b.comments : []).filter(c => c && c.text).sort((a, c) => num(c.likes) - num(a.likes)).slice(0, 8).map(c => ({ t: String(c.text).slice(0, 150), l: num(c.likes) }))
@@ -131,11 +178,11 @@ function createBplib({ dataDir, log, cfg, on }) {
         const id = TQ.shift(); const f = path.join(ND, id + '.json'); const n = rj(f, null); if (!n || (n.ai && !n.ai.err)) continue;
         try {
           const kt = n.kt || {};
-          const p = `下面是一篇小红书美食笔记。判断它火的是什么吃的，只输出 JSON，不要别的字。
+          const p = `下面是一篇${n.platform === 'dy' ? '抖音' : '小红书'}美食帖子。判断它火的是什么吃的，只输出 JSON，不要别的字。
 标题：${n.title}
 正文：${String(n.desc || '').slice(0, 600)}
 话题：${(n.tags || []).join(' ')}
-发帖 IP 属地：${n.ip || '不知道'}；搜到它用的词：${(n.kws || []).join('、')}${kt.city ? `（词里的城市：${kt.city}）` : ''}
+发帖 IP 属地：${n.ip || '不知道'}${n.poi ? `；带的门店定位：${n.poi}` : ''}；搜到它用的词：${(n.kws || []).join('、')}${kt.city ? `（词里的城市：${kt.city}）` : ''}
 输出：{"城市":"店或产品所在城市，只写城市名如 广州，看不出写空","省份":"如 广东，看不出写空","品类":"从 ${TX.cats.map(c => c.name).join('/')} 里选一个，都不像写 其他","产品":["火的具体吃的，用通用叫法，如 双皮奶、烧鹅、水煎包，最多 3 个"],"店名":"写了就填，没有写空","价格":"如 人均50 或 一份18元，没写就空","形式":"${FORMS.join('|')} 选一个","卖点":"10 个字以内，它为什么火","是美食":true}`;
           const t = await llm(p); const m = String(t).match(/\{[\s\S]*\}/); if (!m) throw new Error('没返回 JSON'); const j = JSON.parse(m[0]);
           const city = String(j['城市'] || kt.city || '').replace(/市$/, '').slice(0, 10); const prods = (Array.isArray(j['产品']) ? j['产品'] : [j['产品']]).map(s => String(s || '').trim().slice(0, 12)).filter(Boolean).slice(0, 3);
@@ -156,6 +203,7 @@ function createBplib({ dataDir, log, cfg, on }) {
   function filtered(f) {
     let L = [...IDX.values()].filter(x => !(x.ai && x.ai.food === false) && !x.hide);
     const T = x => x._t || (x._t = tg(x));
+    if (f.plat) L = L.filter(x => (x.platform || 'xhs') === f.plat);
     if (f.region) L = L.filter(x => T(x).region === f.region);
     if (f.city) L = L.filter(x => T(x).city === f.city);
     if (f.cat) L = L.filter(x => T(x).cat === f.cat);
@@ -175,8 +223,8 @@ function createBplib({ dataDir, log, cfg, on }) {
   /* 按产品汇总：在几个城市火过、火了多久、最近还火不火 */
   function prods(f) {
     f = Object.assign({}, f || {}); const only = f.prod; delete f.prod; IDX.forEach(x => { delete x._t; }); const L = filtered(f); const M = new Map();
-    L.forEach(x => { const t = tg(x); t.prods.forEach(p => { if (only && p !== only) return; const g = M.get(p) || { prod: p, cat: catOfProd(p) || t.cat, n: 0, likes: 0, collects: 0, cities: {}, regions: {}, t0: Infinity, t1: 0, top: null, prices: [], forms: {} }; g.n++; g.likes += x.likes; g.collects += x.collects; if (t.city) g.cities[t.city] = (g.cities[t.city] || 0) + 1; if (t.region) g.regions[t.region] = (g.regions[t.region] || 0) + 1; const tm = x.time || 0; if (tm) { g.t0 = Math.min(g.t0, tm); g.t1 = Math.max(g.t1, tm); } if (!g.top || heat(x) > heat(g.top)) g.top = x; if (x.ai && x.ai.price) g.prices.push(x.ai.price); if (t.form) g.forms[t.form] = (g.forms[t.form] || 0) + 1; M.set(p, g); }); });
-    const now = Date.now(); const out = [...M.values()].map(g => ({ prod: g.prod, cat: g.cat, n: g.n, likes: g.likes, collects: g.collects, cities: Object.entries(g.cities).sort((a, b) => b[1] - a[1]), regions: Object.entries(g.regions).sort((a, b) => b[1] - a[1]), span: g.t1 && g.t0 < Infinity ? Math.round((g.t1 - g.t0) / DAY) : 0, first: g.t0 < Infinity ? g.t0 : 0, last: g.t1, recent: g.t1 >= now - 30 * DAY, longHot: g.t0 < Infinity && (g.t1 - g.t0) >= 180 * DAY, prices: [...new Set(g.prices)].slice(0, 6), forms: Object.entries(g.forms).sort((a, b) => b[1] - a[1]), top: g.top ? { id: g.top.id, title: g.top.title, file: (g.top.files || [])[0] || '' } : null, star: !!ST['p:' + g.prod] }));
+    L.forEach(x => { const t = tg(x); t.prods.forEach(p => { if (only && p !== only) return; const g = M.get(p) || { prod: p, cat: catOfProd(p) || t.cat, n: 0, likes: 0, collects: 0, cities: {}, regions: {}, t0: Infinity, t1: 0, top: null, prices: [], forms: {}, plats: {} }; g.n++; g.plats[x.platform || 'xhs'] = (g.plats[x.platform || 'xhs'] || 0) + 1; g.likes += x.likes; g.collects += x.collects; if (t.city) g.cities[t.city] = (g.cities[t.city] || 0) + 1; if (t.region) g.regions[t.region] = (g.regions[t.region] || 0) + 1; const tm = x.time || 0; if (tm) { g.t0 = Math.min(g.t0, tm); g.t1 = Math.max(g.t1, tm); } if (!g.top || heat(x) > heat(g.top)) g.top = x; if (x.ai && x.ai.price) g.prices.push(x.ai.price); if (t.form) g.forms[t.form] = (g.forms[t.form] || 0) + 1; M.set(p, g); }); });
+    const now = Date.now(); const out = [...M.values()].map(g => ({ prod: g.prod, cat: g.cat, n: g.n, plats: g.plats, likes: g.likes, collects: g.collects, cities: Object.entries(g.cities).sort((a, b) => b[1] - a[1]), regions: Object.entries(g.regions).sort((a, b) => b[1] - a[1]), span: g.t1 && g.t0 < Infinity ? Math.round((g.t1 - g.t0) / DAY) : 0, first: g.t0 < Infinity ? g.t0 : 0, last: g.t1, recent: g.t1 >= now - 30 * DAY, longHot: g.t0 < Infinity && (g.t1 - g.t0) >= 180 * DAY, prices: [...new Set(g.prices)].slice(0, 6), forms: Object.entries(g.forms).sort((a, b) => b[1] - a[1]), top: g.top ? { id: g.top.id, title: g.top.title, file: (g.top.files || [])[0] || '' } : null, star: !!ST['p:' + g.prod] }));
     const key = { n: x => x.n, cities: x => x.cities.length, hot: x => x.likes + x.collects * 2, span: x => x.span, new: x => x.last }[f.sort] || (x => x.n * 1000 + x.likes / 100);
     out.sort((a, b) => key(b) - key(a)); return { ok: true, total: out.length, items: (f.star === 'p' ? out.filter(x => x.star) : out).slice(0, 300) };
   }
@@ -193,18 +241,22 @@ function createBplib({ dataDir, log, cfg, on }) {
   }
 
   /* ---------- 分类和关键词可改 ---------- */
-  function taxoBrief() { return { regions: TX.regions, cats: TX.cats.map(c => ({ name: c.name, w: c.w, prods: c.prods })), suffix: TX.suffix, focusCities: TX.focusCities, extra: (TX.extra || []).map(x => ({ kw: x.kw, push: !!x.push })) }; }
+  function taxoBrief() { return { regions: TX.regions, districts: TX.districts || {}, cats: TX.cats.map(c => ({ name: c.name, w: c.w, sg: c.sg || [], prods: c.prods })), suffixGroups: TX.suffixGroups || {}, mix: TX.mix || TAXO0.mix, types: TYPES, focusCities: TX.focusCities, extra: (TX.extra || []).map(x => ({ kw: x.kw, push: !!x.push })) }; }
   function setTaxo(b) {
     const s = v => String(v || '').trim().slice(0, 16); const arr = v => (Array.isArray(v) ? v : String(v || '').split(/[,，、\s]+/)).map(s).filter(Boolean);
     const op = b.op;
     if (op === 'addProd') { const c = TX.cats.find(x => x.name === s(b.cat)); const p = s(b.prod); if (!c || !p) return { ok: false, error: '品类或产品没写' }; if (!c.prods.includes(p)) c.prods.push(p); }
     else if (op === 'delProd') { TX.cats.forEach(c => { c.prods = c.prods.filter(p => p !== s(b.prod)); }); }
-    else if (op === 'addCat') { const n = s(b.name); if (!n || TX.cats.some(c => c.name === n)) return { ok: false, error: '品类名没写或重复' }; TX.cats.push({ name: n, w: s(b.w) || n, prods: arr(b.prods) }); }
+    else if (op === 'addCat') { const n = s(b.name); if (!n || TX.cats.some(c => c.name === n)) return { ok: false, error: '品类名没写或重复' }; TX.cats.push({ name: n, w: s(b.w) || n, sg: ['热度', '消费'], prods: arr(b.prods) }); }
     else if (op === 'delCat') { TX.cats = TX.cats.filter(c => c.name !== s(b.name)); }
     else if (op === 'addCity') { const r = s(b.region), c = s(b.city); if (!r || !c) return { ok: false, error: '地区或城市没写' }; Object.values(TX.regions).forEach(L => { const i = L.indexOf(c); if (i >= 0) L.splice(i, 1); }); (TX.regions[r] = TX.regions[r] || []).push(c); }
     else if (op === 'delCity') { Object.values(TX.regions).forEach(L => { const i = L.indexOf(s(b.city)); if (i >= 0) L.splice(i, 1); }); }
     else if (op === 'focus') { TX.focusCities = arr(b.cities).slice(0, 30); }
-    else if (op === 'suffix') { TX.suffix = arr(b.words).slice(0, 8); }
+    else if (op === 'sgWords') { const g = s(b.group); if (!g) return { ok: false, error: '后缀组没写' }; TX.suffixGroups = TX.suffixGroups || {}; const w = arr(b.words).slice(0, 8); if (w.length) TX.suffixGroups[g] = w; else delete TX.suffixGroups[g]; }
+    else if (op === 'catSg') { const c = TX.cats.find(x => x.name === s(b.cat)); if (!c) return { ok: false, error: '没这个品类' }; c.sg = arr(b.groups).filter(g => (TX.suffixGroups || {})[g]); }
+    else if (op === 'mix') { const m = {}; Object.keys(TYPES).forEach(t => { m[t] = Math.max(0, Math.min(100, Math.round(+((b.mix || {})[t]) || 0))); }); if (!Object.values(m).some(Boolean)) return { ok: false, error: '比例不能全是 0' }; TX.mix = m; }
+    else if (op === 'addDist') { const d = s(b.name), c = s(b.city); if (!d || !c) return { ok: false, error: '区县或上级城市没写' }; TX.districts = Object.assign(TX.districts || {}, { [d]: c }); }
+    else if (op === 'delDist') { if (TX.districts) delete TX.districts[s(b.name)]; }
     else if (op === 'addKw') { const kw = s(b.kw); if (!kw) return { ok: false, error: '关键词没写' }; TX.extra = (TX.extra || []).filter(x => x.kw !== kw); const t = {}; if (b.city) { t.city = s(b.city); t.region = cityRegion(t.city); } if (b.cat) t.cat = s(b.cat); if (b.prod) t.prod = s(b.prod); TX.extra.unshift({ kw, t, push: b.push !== false ? 1 : 0, at: Date.now() }); TX.extra = TX.extra.slice(0, 200); }
     else if (op === 'delKw') { TX.extra = (TX.extra || []).filter(x => x.kw !== s(b.kw)); }
     else if (op === 'reset') { TX = JSON.parse(JSON.stringify(TAXO0)); }
@@ -212,34 +264,99 @@ function createBplib({ dataDir, log, cfg, on }) {
     wj(TF, TX); return { ok: true, taxo: taxoBrief() };
   }
   function status() {
-    const P = pool(); const run = P.filter(x => K[x.kw]).length; const today = bjDay(); const todayKws = Object.entries(K).filter(([, s]) => s.day === today).map(([k]) => k);
+    const P = pool(); const run = P.filter(x => (K[x.kw] && K[x.kw].runs) || (K['dy:' + x.kw] && K['dy:' + x.kw].runs)).length; const today = bjDay(); const todayKws = Object.entries(K).filter(([, s]) => s.day === today).map(([k]) => k);
     let tagged = 0; IDX.forEach(x => { if (x.ai && !x.ai.err) tagged++; });
-    return { ok: true, total: IDX.size, tagged, tagQ: TQ.length, kwAll: P.length, kwRun: run, today: todayKws, log: LG.slice(0, 40), on: cfg.bpOn !== false && (!on || on()), share: cfg.bpShare || 1 };
+    let xhs = 0, dyN = 0; IDX.forEach(x => { if (x.platform === 'dy') dyN++; else xhs++; });
+    return { ok: true, total: IDX.size, xhs, dy: dyN, devs: devList(), tagged, tagQ: TQ.length, kwAll: P.length, kwRun: run, today: todayKws, log: LG.slice(0, 40), on: cfg.bpOn !== false && (!on || on()), share: cfg.bpShare || 1 };
   }
-  function imgPath(id, f) { if (!/^[0-9a-f]{24}$/.test(id) || !/^\d+\.(jpg|png|webp)$/.test(f)) return null; const p = path.join(ID, id, f); return fs.existsSync(p) ? p : null; }
+  function imgPath(id, f) { if (!BID.test(id) || !/^\d+\.(jpg|png|webp)$/.test(f)) return null; const p = path.join(ID, id, f); return fs.existsSync(p) ? p : null; }
   async function thumb(id, f, w) {
     const src = imgPath(id, f); if (!src) return null; w = Math.max(120, Math.min(+w || 360, 720)); const t = path.join(THD, `${id}-${f.replace(/\W/g, '_')}-${w}.jpg`); if (fs.existsSync(t)) return t;
     try { const C = require('@napi-rs/canvas'); const im = await C.loadImage(fs.readFileSync(src)); if (im.width <= w) return src; const h = Math.round(im.height * w / im.width); const cv = C.createCanvas(w, h); cv.getContext('2d').drawImage(im, 0, 0, w, h); fs.writeFileSync(t, await cv.encode('jpeg', 78)); return t; } catch (e) { return src; }
   }
+
+  /* ---------- 多台电脑 × 小红书/抖音 分别排队（林总 12-03：三台电脑、两个平台一起跑） ----------
+   * 每台电脑的插件有自己的编号（dev），每台电脑的每个平台一条线（lane）：各自算轮次、额度、休息、碰到验证各停各的
+   * 每个号的节奏和原来夜间采集一样慢；电脑多了总量才多。词由服务器统一发，同一天同一平台不会两台搜同一个词
+   * 攻略平台的夜间采集（glib）只给一台电脑（gl=true，第一台来问的那台，一般是林总自己的电脑），其他电脑的小红书只跑爆品
+   */
+  const DVF = path.join(D, 'dev.json'); let DV = rj(DVF, { devs: {} }); const saveDV = () => wj(DVF, DV);
+  const CAPS = { xhs: { n: { kw: 30, detail: 150, per: [2, 3], rest: [20, 40] }, d: { kw: 12, detail: 45, per: [1, 2], rest: [60, 90] } }, dy: { n: { kw: 30, per: [2, 3], rest: [20, 40] }, d: { kw: 15, per: [1, 2], rest: [45, 75] } } };
+  const bjH = () => new Date(Date.now() + 8 * 3600e3).getUTCHours(); const isNight = () => { const h = bjH(); return h >= 22 || h < 7; };
+  const winKey = () => { const d = new Date(Date.now() + 8 * 3600e3); if (isNight()) { if (d.getUTCHours() < 12) d.setUTCDate(d.getUTCDate() - 1); return 'n' + d.toISOString().slice(0, 10); } return 'd' + d.toISOString().slice(0, 10); };
+  const okDev = id => /^[A-Za-z0-9]{6,24}$/.test(String(id || ''));
+  function devOf(id, name) {
+    if (!okDev(id)) return null; let d = DV.devs[id];
+    if (!d) { const first = !Object.values(DV.devs).some(x => x.gl); d = DV.devs[id] = { name: '', first: Date.now(), gl: first, xhs: !first, dy: true, lanes: {}, pause: {} }; blog(`新电脑接入：${name || id}${first ? '（跑攻略平台采集）' : ''}`); }
+    if (name) d.name = String(name).slice(0, 20); d.last = Date.now(); return d;
+  }
+  const lane = (d, plat) => { const k = winKey(); let L = d.lanes[plat]; if (!L || L.key !== k) L = d.lanes[plat] = { key: k, kw: 0, detail: 0, rounds: 0, running: 0, nextAt: L && L.nextAt || 0, blocked: '' }; return L; };
+  /* glib 问：这台电脑跑不跑攻略平台采集（老插件不带 dev，照旧放行） */
+  function glAllowed(id, name) { if (!okDev(id)) return true; const d = devOf(id, name); saveDV(); return !!d.gl; }
+  /* 别的电脑在跑小红书爆品时，攻略那台就不再分词给爆品库（攻略恢复原来的速度） */
+  const otherXhs = () => Object.values(DV.devs).some(d => !d.gl && d.xhs && Date.now() - (d.last || 0) < 6 * 3600e3);
+  function need(id, plat, name) {
+    plat = plat === 'dy' ? 'dy' : 'xhs'; const d = devOf(id, name); if (!d) return { ok: true, task: 'none', why: '插件太旧，没有电脑编号' };
+    saveDV(); if (cfg.bpOn === false || (on && !on())) return { ok: true, task: 'none', why: '爆品库采集已关' };
+    if (!d[plat]) return { ok: true, task: 'none', why: `这台电脑不跑${plat === 'dy' ? '抖音' : '小红书'}爆品` };
+    const now = Date.now(); const pz = (d.pause || {})[plat]; if (pz && now < pz.until) return { ok: true, task: 'none', why: '碰到过验证，' + (pz.hand ? '已停，等人点恢复' : '暂停到 ' + new Date(pz.until + 8 * 3600e3).toISOString().slice(5, 16)) };
+    const L = lane(d, plat); const C = CAPS[plat][isNight() ? 'n' : 'd'];
+    if (L.blocked) return { ok: true, task: 'none', why: '碰到验证，已停' };
+    if (L.kw >= C.kw || (C.detail && L.detail >= C.detail)) return { ok: true, task: 'none', why: (isNight() ? '今晚' : '白天') + '额度用完' };
+    if (L.nextAt && now < L.nextAt) return { ok: true, task: 'none', why: '休息中' };
+    if (L.running && now - L.running < 40 * 60e3) return { ok: true, task: 'none', why: '上一轮还没跑完' };
+    const k = C.per[0] + Math.floor(Math.random() * (C.per[1] - C.per[0] + 1)); const kws = pick(Math.min(k, C.kw - L.kw), plat);
+    if (!kws.length) { saveDV(); return { ok: true, task: 'none', why: '没有可跑的词' }; }
+    L.running = now; L.rounds++; L.kw += kws.length; saveDV(); blog(`${d.name || id} · ${plat === 'dy' ? '抖音' : '小红书'} 第 ${L.rounds} 轮：${kws.join('、')}`);
+    return { ok: true, task: 'round', plat, kws, perKw: 4, detailLeft: C.detail ? C.detail - L.detail : 0 };
+  }
+  function laneLeft(id) { const d = okDev(id) && DV.devs[id]; if (!d) return 0; const L = lane(d, 'xhs'); const C = CAPS.xhs[isNight() ? 'n' : 'd']; return Math.max(0, Math.min(4, C.detail - L.detail)); }
+  function laneSpend(id) { const d = okDev(id) && DV.devs[id]; if (!d) return; lane(d, 'xhs').detail++; saveDV(); }
+  function roundDone(b) { const d = okDev(b.dev) && DV.devs[b.dev]; if (!d) return { ok: true }; const plat = b.plat === 'dy' ? 'dy' : 'xhs'; const L = lane(d, plat); const [a, z] = CAPS[plat][isNight() ? 'n' : 'd'].rest; L.running = 0; L.nextAt = Date.now() + (a + Math.random() * (z - a)) * 60e3; if (b.err) blog(`${d.name || b.dev} 本轮出错：${String(b.err).slice(0, 60)}`); saveDV(); return { ok: true, nextAt: L.nextAt }; }
+  function blockedB(b) {
+    const d = okDev(b.dev) && DV.devs[b.dev]; if (!d) return { ok: true }; const plat = b.plat === 'dy' ? 'dy' : 'xhs'; const L = lane(d, plat); const why = String(b.why || '验证').slice(0, 60);
+    L.blocked = why; L.running = 0; d.pause = d.pause || {}; d.pause[plat] = { until: Date.now() + 365 * DAY, why, at: Date.now(), hand: 1 }; saveDV(); /* 熔断：不自动恢复，要人在页面上点「恢复」 */
+    const msg = `⚠️ 爆品库采集：「${d.name || b.dev}」这台电脑的${plat === 'dy' ? '抖音' : '小红书'}号碰到验证（${why}），这条线已停（其他电脑、其他平台照跑）。请在那台电脑上打开${plat === 'dy' ? '抖音' : '小红书'}看看账号有没有异常、手动过一下验证，没问题了再到攻略平台「爆品库 → 电脑」点「恢复」。`;
+    blog(msg); if (notify) notify(msg).catch(() => { }); return { ok: true };
+  }
+  /* 老板/运营在页面里改：电脑名字、这台跑什么（攻略 / 小红书爆品 / 抖音爆品）、解除暂停 */
+  function setDev(b) {
+    const d = okDev(b.id) && DV.devs[b.id]; if (!d) return { ok: false, error: '没这台电脑' };
+    if (b.name !== undefined) d.name = String(b.name).trim().slice(0, 20);
+    if (b.gl === true) Object.values(DV.devs).forEach(x => { x.gl = false; }); if (b.gl !== undefined) d.gl = !!b.gl;
+    ['xhs', 'dy'].forEach(k => { if (b[k] !== undefined) d[k] = !!b[k]; });
+    if (b.unpause) { d.pause = {}; Object.values(d.lanes || {}).forEach(L => { L.blocked = ''; L.running = 0; L.nextAt = 0; }); }
+    if (b.del) delete DV.devs[b.id]; saveDV(); return { ok: true, devs: devList() };
+  }
+  function devList() {
+    const now = Date.now(); return Object.entries(DV.devs).map(([id, d]) => ({ id, name: d.name, gl: !!d.gl, xhs: !!d.xhs, dy: !!d.dy, last: d.last || 0, online: now - (d.last || 0) < 30 * 60e3,
+      lanes: Object.fromEntries(['xhs', 'dy'].map(p => { const L = (d.lanes || {})[p] || {}; const pz = (d.pause || {})[p]; return [p, { kw: L.key === winKey() ? L.kw || 0 : 0, detail: L.key === winKey() ? L.detail || 0 : 0, nextAt: L.nextAt || 0, blocked: L.blocked || '', pause: pz && pz.until > now ? pz : null }]; })) }));
+  }
+
   /* 网页/插件接口：web.js（插件口令、驾驶舱老板）和 glweb.js（攻略平台老板）共用 */
   async function api(sub, req, res, u, out, glib) {
     const rd = async () => { let b = ''; for await (const c of req) { b += c; if (b.length > 4e6) break; } return JSON.parse(b || '{}'); };
     const J = v => out(res, 200, JSON.stringify(v)); const qs = Object.fromEntries(u.searchParams);
     try {
-      if (sub === 'list' && req.method === 'POST') { const b = await rd(); if (glib) b.left = Math.min(4, glib.detailLeft()); return J(list(b)); }
-      if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (glib) glib.spend(); return J(await ingest(b)); }
+      if (sub === 'list' && req.method === 'POST') { const b = await rd(); b.left = b.lane === 'bp' ? laneLeft(b.dev) : glib ? Math.min(4, glib.detailLeft()) : 4; return J(await list(b)); }
+      if (sub === 'ingest' && req.method === 'POST') { const b = await rd(); if (b.lane === 'bp') laneSpend(b.dev); else if (glib) glib.spend(); return J(await ingest(b)); }
       if (sub === 'q') return J(query(qs));
       if (sub === 'prods') return J(prods(qs));
       if (sub === 'status') return J(status());
+      if (sub === 'need') return J(need(qs.dev, qs.plat, qs.name));
+      if (sub === 'round' && req.method === 'POST') return J(roundDone(await rd()));
+      if (sub === 'blocked' && req.method === 'POST') return J(blockedB(await rd()));
+      if (sub === 'dev' && req.method === 'POST') return J(setDev(await rd()));
+      if (sub === 'kwstats') return J(kwStats());
       if (sub === 'taxo') return J(req.method === 'POST' ? setTaxo(await rd()) : { ok: true, taxo: taxoBrief() });
       if (sub === 'star' && req.method === 'POST') return J(star(await rd()));
       if (sub === 'tag' && req.method === 'POST') return J(retag(await rd()));
       if (sub.startsWith('note/')) { const n = get(sub.slice(5)); return J(n ? { ok: true, note: n } : { ok: false, error: '没这篇' }); }
-      const m = sub.match(/^img\/([0-9a-f]{24})\/(\d+\.(?:jpg|png|webp))$/);
+      const m = sub.match(/^img\/([0-9a-f]{24}|dy\d{8,25})\/(\d+\.(?:jpg|png|webp))$/);
       if (m) { const f = u.searchParams.get('w') ? await thumb(m[1], m[2], u.searchParams.get('w')) : imgPath(m[1], m[2]); if (!f) return out(res, 404, 'not found', 'text/plain'); return out(res, 200, fs.readFileSync(f), /png$/.test(f) ? 'image/png' : /webp$/.test(f) ? 'image/webp' : 'image/jpeg', { 'cache-control': 'private, max-age=2592000' }); }
       return out(res, 404, JSON.stringify({ ok: false, error: '没这个接口' }));
     } catch (e) { return J({ ok: false, error: e.message.slice(0, 200) }); }
   }
-  return { api, on: () => cfg.bpOn !== false && (!on || on()), pick, list, ingest, query, prods, get, star, retag, setTaxo, taxo: taxoBrief, status, imgPath, thumb, count: () => IDX.size, note: blog };
+  return { api, glAllowed, otherXhs, on: () => cfg.bpOn !== false && (!on || on()), pick, list, ingest, kwStats, query, prods, get, star, retag, setTaxo, taxo: taxoBrief, status, imgPath, thumb, count: () => IDX.size, note: blog };
 }
 module.exports = { createBplib, TAXO0 };
