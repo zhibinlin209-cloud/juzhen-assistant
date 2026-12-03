@@ -568,7 +568,7 @@ async function dlPages(b, n) { (await pagesOf(b, n)).forEach((u, i) => { const a
 // ================== 页面 ==================
 let ME = null, LAYOUTS = {}; const ST = { tab: 'dash', lib: { sort: 'heat' }, batch: null, pins: [] }; // pins：爆款库里选来当模板的爆款
 const TABS = [['dash', '大盘'], ['lib', '爆款库'], ['bp', '爆品库'], ['brief', '任务书·范文'], ['gen', 'AI 出稿'], ['oc', '爆款改写'], ['review', 'AI 审稿'], ['|'], ['writers', '写手稿'], ['submit', '写手投稿'], ['|'], ['dispatch', '派发·发布'], ['settle', '结算'], ['stores', '门店池'], ['assets', '素材库'], ['users', '账号']];
-const canTab = k => k === 'cmt' ? false : k === 'bp' ? ME.role === 'boss' : k === '|' ? ME.role === 'boss' || ME.role === 'ops' : ME.role === 'writer' ? k === 'submit' : ME.role === 'review' ? ['review', 'writers'].includes(k) : ME.role === 'boss' || k !== 'users'; // 各角色能开哪些页：导航和按网址里的 #页面 直接打开，用同一份名单
+const canTab = k => k === 'cmt' ? false : k === 'bp' ? ME.role === 'boss' || ME.role === 'ops' : k === '|' ? ME.role === 'boss' || ME.role === 'ops' : ME.role === 'writer' ? k === 'submit' : ME.role === 'review' ? ['review', 'writers'].includes(k) : ME.role === 'boss' || k !== 'users'; // 各角色能开哪些页：导航和按网址里的 #页面 直接打开，用同一份名单
 function nav() { const tabs = TABS.filter(([k]) => canTab(k)); $('#tabs').innerHTML = tabs.map(([k, n, soon]) => k === '|' ? '<span class="tsep"></span>' : `<button class="tab ${ST.tab === k ? 'on' : ''}" data-tab="${k}">${n}${soon ? '<span class="soon">下一步</span>' : ''}</button>`).join(''); }
 document.addEventListener('click', e => { const t = e.target.closest('[data-tab]'); if (t && ME && canTab(t.dataset.tab)) { ST.tab = t.dataset.tab; location.hash = ST.tab; nav(); show(); } });
 // 图片可以拖进来或 Ctrl+V 粘贴（林总 2026-11-27）
@@ -576,7 +576,7 @@ let PASTE = null; document.addEventListener('paste', e => { if (!PASTE) return; 
 function dropImgs(el, fn) { if (!el) return; el.addEventListener('dragover', e => { e.preventDefault(); el.style.outline = '2px dashed var(--accent, #4cc9f0)'; }); el.addEventListener('dragleave', () => { el.style.outline = ''; }); el.addEventListener('drop', e => { e.preventDefault(); el.style.outline = ''; const fs = [...(e.dataTransfer.files || [])].filter(f => /^image\//.test(f.type)); if (fs.length) fn(fs); }); }
 async function show() { PASTE = null; const m = $('#main'); m.onclick = null; clearTimeout(pollT); try { m.innerHTML = '<div class="empty">加载中…</div>'; const f = ME && ME.role === 'writer' ? submitPage : { dash, lib, bp: bpPage, brief, gen, oc: ocPage, submit: submitPage, review, writers, dispatch, cmt, stores, assets: assetsPage, settle, users }[ST.tab] || dash; await f(m); } catch (e) { m.innerHTML = `<div class="empty">出错了：${h(e.message)}<div style="margin-top:10px"><button class="btn" id="retry">再试一次</button></div></div>`; const rb = $('#retry'); if (rb) rb.onclick = () => show(); } }
 
-/* ---------- 爆品库（林总 12-03：全国餐饮爆品，按 地区 → 城市 → 美食品类 → 产品 分好；数据在 bplib.js，先只老板） ---------- */
+/* ---------- 爆品库（林总 12-03：全国餐饮爆品，按 地区 → 城市 → 美食品类 → 产品 分好；数据在 bplib.js，老板和运营能看） ---------- */
 const BPS = { view: 'prod', f: { region: '', city: '', cat: '', prod: '', days: '', sort: '', star: '' }, off: 0, taxo: null, status: null, P: null, Q: null };
 const bpFmt = n => { n = +n || 0; return n >= 1e4 ? (n / 1e4).toFixed(n >= 1e5 ? 0 : 1) + '万' : String(n); };
 const bpAgo = t => { if (!t) return ''; const d = Math.round((Date.now() - t) / 864e5); return d <= 0 ? '今天' : d < 30 ? d + ' 天前' : d < 365 ? Math.round(d / 30) + ' 个月前' : (d / 365).toFixed(1) + ' 年前'; };
