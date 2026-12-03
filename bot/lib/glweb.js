@@ -707,7 +707,8 @@ ${shopLines}
   const CITY_W = /^(深圳|广州|佛山|惠州|珠海|东莞|中山|江门|香港|澳门|南山|福田|罗湖|宝安|龙岗|海珠|天河|越秀|南海|顺德|惠城|香洲|广东)$/;
   function wRows() { const L = briefs().map(b => { const nm = String(b.name || '').split(' · ')[0]; const base = nm.replace(new RegExp('^' + (b.city || '@@')), '').replace(/试点|店$/g, '').trim();
       const inP = (String(b.storeTitle || '').match(/[（(]([^）)]+)[）)]/) || [])[1]; const w = [base, inP && inP.replace(/店$/, ''), ...(b.placeWords || [])].map(x => String(x || '').trim()).filter(x => x.length >= 2 && !CITY_W.test(x));
-      return { key: 'b:' + b.id, id: b.id, name: nm, city: b.city || '其他', words: [...new Set(w)] }; });
+      const o = (META.wNames || {})['b:' + b.id] || {}; /* 看板上改过的名字/城市/认店词（只改看板显示，不动任务书，林总 12-03） */
+      return { key: 'b:' + b.id, id: b.id, name: o.name || nm, city: o.city || b.city || '其他', words: [...new Set([...w, ...(o.words || []), o.name].filter(x => x && x.length >= 2 && !CITY_W.test(x)))] }; });
     wStores().forEach(x => L.push({ key: 's:' + x.id, id: 's:' + x.id, name: x.name, city: x.city || '其他', words: (x.words && x.words.length ? x.words : [x.name]).filter(Boolean), extra: true })); return L; }
   function wKeyOf(b, R) { R = R || wRows(); if (b.wstore && R.some(r => r.key === b.wstore)) return b.wstore; if (b.brief && R.some(r => r.key === 'b:' + b.brief)) return 'b:' + b.brief;
     const n = b.notes[0] || {}; const txt = [n.title, n.body, (n.tags || []).join(' ')].join('\n'); let best = '', bn = 0, tie = false;
@@ -733,7 +734,9 @@ ${shopLines}
     const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n || wk) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function wStoreOp(j) { const L = wStores(); const nm = String(j.name || '').trim().slice(0, 20); const city = String(j.city || '').trim().slice(0, 10); const words = String(j.words || '').split(/[\s、,，]+/).map(x => x.trim()).filter(x => x.length >= 2).slice(0, 10);
     if (j.op === 'addStore') { if (!nm) throw new Error('写一下门店名'); if (wRows().some(r => r.name === nm)) throw new Error('已经有这家店了'); L.push({ id: 'x' + Date.now().toString(36), name: nm, city: city || '其他', words: words.length ? words : [nm] }); }
-    else { const x = L.find(z => z.id === String(j.id || '').replace(/^s:/, '')); if (!x) throw new Error('没有这家店（任务书里的店去「任务书」改）');
+    else if (/^b:/.test(String(j.id || ''))) { if (j.op !== 'renStore') throw new Error('任务书里的店不能从看板去掉'); if (!briefs().some(b => 'b:' + b.id === j.id)) throw new Error('没有这家店');
+      META.wNames = META.wNames || {}; const o = META.wNames[j.id] = META.wNames[j.id] || {}; if (nm) o.name = nm; if (city) o.city = city; if (words.length) o.words = words; saveMeta(); return; }
+    else { const x = L.find(z => z.id === String(j.id || '').replace(/^s:/, '')); if (!x) throw new Error('没有这家店');
       if (j.op === 'delStore') L.splice(L.indexOf(x), 1); else if (j.op === 'renStore') { if (nm) x.name = nm; if (city) x.city = city; if (words.length) x.words = words; } else throw new Error('不认识的操作'); }
     META.wStores = L; saveMeta(); }
   function pubs() { const today = bjDay(); const L = []; for (const b of batches()) for (const n of b.notes) { if (!n.assign) continue; const late = !n.pub && n.assign.date < today ? Math.round((Date.parse(today) - Date.parse(n.assign.date)) / DAY) : 0;
