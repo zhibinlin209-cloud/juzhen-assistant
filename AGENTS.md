@@ -2,7 +2,7 @@
 
 > 这份文件每天晚上 12 点由 Claude 自动更新一次（看当天的代码改动补进来）。
 > 接手的人：先从头读完这份文件，再动代码。有冲突以代码为准，并顺手改正这份文件。
-> 最后更新：2026-12-03
+> 最后更新：2026-12-04
 > 另：仓库根目录 `CLAUDE.md`（12-02 起林总在 Claude Code 里长期开发用）记着开工流程（先 `git pull --rebase`，云端定时任务也在推 main）、改代码的规矩和踩过的坑、林总在对话里定的红线、最近在做的和待办，接手也要一起读。
 
 ## 0. 老板和工作方式
@@ -79,6 +79,7 @@
 - `tuan.js` 团购 Agent：美团/点评团购商品每天每店数据（插件 mtdealrun.js，`/lib/tuan/need|ingest`，存 `data/tuan/mt/`）+ 抖音团购商品，`summary()` 给 AI 驾驶舱用，详见文末「团购 Agent」一节。没有功能开关（待确认要不要加）。
 - `tijian.js` 门店营销体检报告真实数据版（`/cockpit/api/tijian`，只老板）；林总 12-01 说方向跑偏，先不往下做。
 - `zf.js` 桌访（自家「禧聚餐饮桌访 CEM」，workbuddy 托管）：用桌访网页自己的接口（POST `/.cloud/database/rest/rpc/api_*`，头 x-wb-webapp-access-key，钥匙从页面 js/config.js 自动读），林总在经营日报群发「桌访账号 网址 用户名 密码」录入（存 data/zf-app.json，600）；每天 7:30 后拉近 7 天（第一次拉 10-01 以来全部），存 data/zf/日期.json（不存顾客姓名电话）；营业日按凌晨 6 点切。AI 驾驶舱第 6 个「桌访 Agent」+ 早上简报带一段。群指令「桌访状态」「拉桌访」。
+- `bplib.js` 爆品库（2026-12-03）：全国餐饮爆品，按 地区/城市/美食品类/产品 分好，数据 `data/bp/`，和攻略平台爆款库分开；多台电脑插件分平台（小红书/抖音）慢速采集、人工「放一篇好帖子进来」、产品名归一和去重。页面在攻略平台「爆品库」（老板、运营）、插件「爆品库」页（`extension/baopin.js`，通用版不带）、`/cockpit/bp`（`bot/cockpit/bp.html`，只老板）。开关 29 bpLib。详见文末「2026-12-03 爆品库」一节。
 - `opsreport.js` 运营日报/周报/月报（营业额按实收 = 管家「营业收入」ordIncomeAmt，堂食/外卖也按各渠道实收，应收留在 gross 字段；管家优先、门店日报兜底；环比=上周同日，同比=去年同星期几），每天 8:00 私聊运营副总并抄送老板（开关 26 opsDaily）。
 
 ## 2. 怎么改、怎么上线
@@ -124,11 +125,11 @@
 ## 5. 主要接口（都在 `/cockpit/lib/...`，要 `x-rm-key`）
 
 - 给 Codex 的营销数据：`mkt/tables`、`mkt/rows?name=&days=`（行里带 `_files` 图片链接）、`mkt/file?u=`、`mkt/snap?date=`、`mkt/candidates`（写 AI-投放候选）、`mkt/write`（只能写「AI-投放候选」「投放实验记录」，不能写 决定/审批人/追加金额/人工原因 这类审批字段）、`mkt/export?name=`（导 Excel 私聊老板）。私密表、敏感字段（密码、手机、银行、身份证、营收等）被服务器拦截。老板登录驾驶舱后，同一浏览器里 GET `mkt/tables`、`mkt/rows`、`mkt/file`、`mkt/snap`、`log`、`chatmsgs` 不带钥匙也能只读（其他接口仍要钥匙）。
-- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）。
+- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）、`bp/*`（爆品库：list、ingest、need、round、blocked、dev、addq、q、prods、status、kwstats、taxo、star、tag、hide、add、note/<id>、img/<id>/<f>，web.js 里一行 `p.startsWith('/lib/bp/')` 转给 bplib.api）。
 - 评论采集：`comments/send-latest`（POST，把「评论总结」表最新一条再私聊老板一次）、`comments/word?post=帖子ID`（POST，导 Word 私聊老板；不带 post 就是最近总结的那条）。插件里暂时没有按钮调这两个，待确认。都有副作用，别并发调。
 - 聚光：`jg/status`（GET，授权状态，不含令牌）。巨量本地推：`oe/status`（GET，授权状态，不含令牌）。
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
-- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，返回本期 + 上一段同样天数）。
+- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，返回本期 + 上一段同样天数）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`。
 - **有副作用的接口（导出、发消息、写表）不要并发调用**，曾经一次发了 4 份 Excel。
 
@@ -190,6 +191,8 @@
 - 门店目标待老板确认；派稿原稿回填自家内容库（可选）。
 
 ## 10. 更新记录
+
+- 2026-12-04：自动核对 12-03 的代码改动（爆品库、写手稿件进度看板当天已写进文末各节）：第 1 节 bot/lib 列表补 bplib.js，第 5 节补爆品库插件接口 `/lib/bp/*` 和网页接口 `/cockpit/api/bp/*`、`/cockpit/gl/api/bp/*`。
 
 - 2026-12-03：自动核对 12-02 的代码改动（大多当天已写进文末各节）：第 2 节补 update.sh 失败版本最多重试 3 次；第 5 节补驾驶舱 6 个 Agent 详情接口和 api/zf/push；补写手稿页面改版（进行中/已发布文件夹、序号原地改、看大图翻页）、桌访新客渠道和闭店过滤、驾驶舱时段截到昨天、HUD 风格试过已撤回、通用版插件打包再清干净；顶部提一句新加的 CLAUDE.md。
 
