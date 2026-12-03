@@ -113,7 +113,7 @@
 
 群消息（后加）：25 素材群收图(rawUpload)，素材群里发「补漏」也受这个开关控制
 
-群消息/定时（后加）：26 运营日报 08:00(opsDaily) 27 推广通小时数据 只存不发(tgtLive) 28 推广通预算对照 日/周一/1号(tgtBudget)
+群消息/定时（后加）：26 运营日报 08:00(opsDaily) 27 推广通小时数据 只存不发(tgtLive) 28 推广通预算对照 日/周一/1号(tgtBudget) 29 爆品库采集(bpLib)
 
 定时：11 每日简报 09:00(brief) 12 推广通提醒 9/10 点 @刘泽荣(tgtRemind) 13 推广通插件自动拉取 8 点后(tgtAuto) 14 投放周报 周一(adsWeekly) 15 官方号同步 8 点后(officialAuto) 16 插件自动补账号/数据(pluginFill) 17 每日 AI 写稿 08:20(drafts) 18 周一 AI 写稿 10:40(creatorWeekly) 19 周一深度分析(deep) 20 发布进度提醒 20:00/21:30(progress) 21 月度结算草稿 1 号 10:30(settle) 22 链接追踪重读 11:00(campaign) 23 AI 工作台素材(studio) 24 每日数据快照 03:30(snapshot)
 
@@ -384,3 +384,15 @@
 - 接口 /api/biz、/api/content、/api/ads（只给老板，ops 403）。默认改成近 7 天：按自然周会出现「周一到周二 vs 周六周日」这种不公平的比法。
 - 选时段一律截到昨天（index.html 的 dqRange，今天没过完不算）；翻台保留 1 位小数；口碑详情没有评分的平台不显示空格子。
 - 12-02 晚试过把 AI 驾驶舱换成「HUD 全息战甲风」（95b3c7a），林总看了说丑，当晚已反向提交撤回原样。别再自己换风格。
+
+### 2026-12-03 爆品库（林总：从爆款库单独拿出来，改叫「爆品库」，按 城市 / 美食品类 / 产品 / 地区 分好）
+- 服务器 `bot/lib/bplib.js`，数据 `data/bp/`（notes、img、thumb、taxo.json 分类、kw.json、star.json 收藏、log.json）。和攻略平台爆款库（data/gl）分开存。
+- 分类四层：地区（华南/港澳台/华东/华北/华中/西南/西北/东北）→ 城市 → 美食品类（11 个，如 糖水甜品/烧腊卤味/中式小吃）→ 产品（双皮奶/烧鹅/水煎包…），默认值在 TAXO0，可在页面里加删（taxo.json）。
+- 关键词自动组合（约 1600 个）：产品 + 爆款/排队/必吃/老字号；城市 + 品类搜索词；重点城市 × 产品；另可手动加「想先搜的词」（下一轮优先）。搜过的词 20 天内不重复。
+- 采集**不另开**：glib.need() 每轮让 1 个词给爆品库（返回 bpKws，cfg.bpShare 可改 1–2），总词数、详情额度和攻略平台共用，不加量；插件 2.31.0 的 autoGlNight 把 bpKws 交 `/lib/bp/list`、`/lib/bp/ingest`，读详情算进 glib 的详情额度（glib.spend）。功能开关 29 bpLib（或 cfg.bpOn=false）可关。
+- 门槛：180 天内 赞 ≥1000 或 藏 ≥500 或 日均藏+转 ≥5；更老的（3 年内）赞 ≥3000 或 藏 ≥1500（找「火了很久的品」）。视频笔记也收（存封面），图最多存 9 张。
+- 入库后 qwen-plus（cfg.bpModel）只看文字打标签：城市、省份→地区、品类、产品（最多 3 个）、店名、价格、形式、卖点、是不是美食；可人工「改分类」。
+- 看的地方：插件新页「爆品库」（按产品 / 按帖子 / 分类和关键词；图片带口令下载成本地地址显示）；网页版 `https://work.yesyueji.com/cockpit/bp`（驾驶舱老板登录，运营账号 403）。接口：插件 `/cockpit/lib/bp/{list,ingest,q,prods,status,taxo,star,tag,note/<id>,img/<id>/<f>}`（x-rm-key）；网页 `/cockpit/api/bp/*` 同一套（只老板）。
+- 通用版插件不带 baopin.js（build_generic.py 已排除）。
+- 测试：scratchpad bptest/t.js（假图、假模型、起 web.js 走一遍）、ext.js（插件页）。
+

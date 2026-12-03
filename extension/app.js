@@ -207,6 +207,7 @@ ${accs.map((a, i) => `A${i + 1}｜${a.name}｜平台：${C.PLATFORM_LABEL[a.plat
     const tabs = [
       ...(window.Research ? [['research', '调研', window.Research.count()]] : []),
       ...(window.Library ? [['library', '爆款', window.Library.count()]] : []),
+      ...(window.Baopin ? [['baopin', '爆品库', window.Baopin.count()]] : []),
       ...(window.Feishu ? [['feishu', '飞书']] : []), ['templates', '模板'], ['settings', '设置'] // 内容 / 评论 / 账号 / 数据 已精简掉
     ];
     const mode = Store.mode === 'db' ? '团队共享' : Store.mode === 'ext' ? '本机保存' : '仅本浏览器';
@@ -222,6 +223,7 @@ ${accs.map((a, i) => `A${i + 1}｜${a.name}｜平台：${C.PLATFORM_LABEL[a.plat
       case 'research': return window.Research ? window.Research.view() : '';
       case 'comments': return window.Comments ? window.Comments.view() : '';
       case 'library': return window.Library ? window.Library.view() : '';
+      case 'baopin': return window.Baopin ? window.Baopin.view() : '';
       case 'feishu': return window.Feishu ? window.Feishu.view() : '';
       case 'templates': return viewTemplates();
       case 'accounts': return viewAccounts();
@@ -681,6 +683,7 @@ ${accs.map((a, i) => `A${i + 1}｜${a.name}｜平台：${C.PLATFORM_LABEL[a.plat
     if (action.startsWith('cm-')) return window.Comments && window.Comments.act(action, el);
     if (action.startsWith('fs-')) return window.Feishu && window.Feishu.act(action, el);
     if (action.startsWith('lb-')) return window.Library && window.Library.act(action, el);
+    if (action.startsWith('bp-')) return window.Baopin && window.Baopin.act(action, el);
     if (action.startsWith('rs-') || action === 'go-settings') return window.Research && window.Research.act(action, el);
     switch (action) {
       case 'ext-reload': try { chrome.runtime.reload(); } catch (e) { toast('请到 chrome://extensions 点插件的刷新按钮'); } break;
@@ -930,5 +933,6 @@ ${accs.map((a, i) => `A${i + 1}｜${a.name}｜平台：${C.PLATFORM_LABEL[a.plat
   if (window.Research) window.Research.attach(root);
   if (window.Comments) window.Comments.attach(root);
   if (window.Library) window.Library.attach(root);
+  if (window.Baopin) window.Baopin.attach(root);
   if (window.Feishu) window.Feishu.attach(root);
 })();

@@ -7,7 +7,7 @@
 import json, os, re, shutil, sys
 SRC = os.path.join(os.path.dirname(os.path.abspath(__file__)), '..', 'extension')
 OUT = sys.argv[1]
-DROP = {'ingest-key.js', 'ownlib.js', 'gjrun.js', 'jybrun.js', 'dylrun.js', 'mtdealrun.js', 'reviews.js', 'dianping.js', 'feishu.js', 'postsync.js', 'xhsshot.js',
+DROP = {'ingest-key.js', 'ownlib.js', 'baopin.js', 'gjrun.js', 'jybrun.js', 'dylrun.js', 'mtdealrun.js', 'reviews.js', 'dianping.js', 'feishu.js', 'postsync.js', 'xhsshot.js',
         'update.ps1', '安装自动更新.bat', '使用说明.txt', 'comments.js'}
 if os.path.exists(OUT): shutil.rmtree(OUT)
 os.makedirs(OUT)
@@ -17,7 +17,7 @@ for n in os.listdir(SRC):
     (shutil.copytree if os.path.isdir(p) else shutil.copy2)(p, os.path.join(OUT, n))
 # 侧边栏：去掉被删的脚本，飞书页换成评论采集
 sp = open(os.path.join(SRC, 'sidepanel.html'), encoding='utf-8').read()
-for n in ['ingest-key.js', 'ownlib.js', 'postsync.js', 'xhsshot.js', 'reviews.js', 'comments.js']:
+for n in ['ingest-key.js', 'ownlib.js', 'baopin.js', 'postsync.js', 'xhsshot.js', 'reviews.js', 'comments.js']:
     sp = sp.replace(f'  <script src="{n}"></script>\n', '')
 sp = sp.replace('<script src="feishu.js"></script>', '<script src="cmtdirect.js"></script>')
 assert 'cmtdirect.js' in sp and 'ingest-key' not in sp and 'ownlib' not in sp

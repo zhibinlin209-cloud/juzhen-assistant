@@ -32,6 +32,7 @@ const LIST = [
   ['opsDaily', '运营日报', '每天 8:00 私聊运营副总运营日报（抄送老板），周一加周报、1 号加月报；数据来自插件早上查的美团管家', '定时'],
   ['tgtLive', '推广通小时数据', '插件每小时读推广通各计划今日实时数据，先只存不发（试几天看有没有用）；私聊林总：计划设置有变化、17 点后晚市前预算快花完', '定时'],
   ['tgtBudget', '推广通预算对照', '日报表入库后对各店月上限（快超/已超/停投店还在花才私聊林总）；周一周对比+每单成本预警；1 号上月复盘', '定时'],
+  ['bpLib', '爆品库采集', '攻略平台夜间采集每轮让 1 个词给爆品库（全国餐饮爆品，按地区/城市/品类/产品分好），总量不变；插件「爆品库」页和 /cockpit/bp 看', '定时'],
 ];
 function createFeatures({ dataDir, log }) {
   const F = path.join(dataDir, 'features.json'); let off = {}; try { off = JSON.parse(fs.readFileSync(F, 'utf8')); } catch (e) { }

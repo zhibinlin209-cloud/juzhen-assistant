@@ -309,13 +309,14 @@
         else { if (!note.id) note.id = it.id; try { const j = await srv('/lib/gl/ingest', { src: 'night', kw: '模板库导入', note, comments }); gllog(`✓ 模板库《${String(note.title || '').slice(0, 16)}》图 ${j.images}`); } catch (e) { gllog('✗ 入库失败：' + e.message); } }
         await sleep(rand(10000, 20000));
       }
-      outer: for (const kw of need.kws || []) {
+      const jobs = (need.kws || []).map(kw => ({ kw, b: '/lib/gl' })).concat((need.bpKws || []).map(kw => ({ kw, b: '/lib/bp' }))); /* 爆品库的词走 /lib/bp（2.31.0） */
+      outer: for (const { kw, b: bp } of jobs) {
         await nav(xs(kw)); await sleep(rand(2000, 4000));
         const st = await msg({ type: 'rm:status' }, 8000); if (st && st.blocked) { await stopBlocked(st.blocked); break; }
         const res = await msg({ type: 'rm:collectList', limit: 40 }, 240000);
         if (res && res.blocked && !(res.list || []).length) { await stopBlocked(res.blocked); break; }
         const list = ((res && res.list) || []).map(x => ({ id: x.id, type: x.type, kind: x.kind, title: x.title, author: x.author, authorId: x.authorId, likes: x.likes, collects: x.collects, comments: x.comments, shares: x.shares, time: x.time, cover: x.cover, url: x.url }));
-        const pick = await srv('/lib/gl/list', { kw, list }); gllog(`「${kw}」列表 ${list.length} 篇，读 ${(pick.read || []).length} 篇`);
+        const pick = await srv(bp + '/list', { kw, list }); gllog(`${bp === '/lib/bp' ? '爆品 ' : ''}「${kw}」列表 ${list.length} 篇，读 ${(pick.read || []).length} 篇`);
         for (const it of (pick.read || [])) {
           if (left-- <= 0) break outer;
           await nav(it.url); const s2 = await msg({ type: 'rm:status' }, 8000); if (s2 && s2.blocked) { await stopBlocked(s2.blocked); break outer; }
@@ -326,7 +327,7 @@
           if (rp && rp.ok) { comments = (rp.comments || []).map(c => ({ text: c.text, likes: c.likes, author: c.author })); if ((!note || note.none) && rp.post) { const p = rp.post; note = { id: it.id, type: p.type, title: p.title, desc: p.desc, tags: p.tags || [], images: p.images || [], likes: p.likes, collects: p.collects, comments: p.comments, shares: p.shares, author: p.author, time: p.time }; } }
           if (!note || note.none) { gllog('✗ 没读到：' + it.id); continue; }
           if (!note.id) note.id = it.id;
-          try { const j = await srv('/lib/gl/ingest', { src: 'night', kw, note, comments }); gllog(`✓ 《${String(note.title || '').slice(0, 16)}》图 ${j.images}`); } catch (e) { gllog('✗ 入库失败：' + e.message); }
+          try { const j = await srv(bp + '/ingest', { src: 'night', kw, note, comments, cover: it.cover || '', kind: it.kind || '' }); gllog(`✓ ${bp === '/lib/bp' ? '爆品 ' : ''}《${String(note.title || '').slice(0, 16)}》图 ${j.images}`); } catch (e) { gllog('✗ 入库失败：' + e.message); }
           await sleep(rand(8000, 16000));
         }
         await sleep(rand(15000, 30000));

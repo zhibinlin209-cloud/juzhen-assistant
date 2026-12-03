@@ -131,6 +131,9 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
   const kfStat = () => ({ q: KQ.q.length, done: KQ.done, fail: KQ.fail, at: KQ.at });
 
   // ---------- 插件接口 ----------
+  let BP = null; const setBp = b => { BP = b; };
+  /* 爆品库读详情也算进今晚/今天的详情额度 */
+  function spend(t) { const n = cur(); n.detail++; if (t) nlog(t); else saveN(); }
   function need() {
     const now = Date.now(); const n = cur(); const CAP = capOf(); const isNight = inWindow(now);
     if (cfg.glNight === false) return { ok: true, task: 'none', why: '爆款采集已关' };
@@ -143,9 +146,12 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
     let k = CAP.perRound[0] + Math.floor(Math.random() * (CAP.perRound[1] - CAP.perRound[0] + 1));
     // 模板库导入：每轮夹带几篇（晚上 3 篇、白天 1 篇），同时少搜 1 个词，总动作量不变
     const reads = seedPick(Math.min(isNight ? 5 : 1, Math.max(0, CAP.detail - n.detail - 2))); if (reads.length) k = Math.max(isNight ? 1 : 0, k - 1);
-    const kws = k ? pickKws(Math.min(k, CAP.kw - n.kw)) : []; if (!kws.length && !reads.length) return { ok: true, task: 'none', why: '没有可跑的词' };
-    n.running = now; n.rounds++; n.kws.push(...kws); n.kw += kws.length; saveN(); nlog(`第 ${n.rounds} 轮：${kws.join('、') || '（不搜词）'}${reads.length ? `；模板库导入 ${reads.length} 篇` : ''}`);
-    return { ok: true, task: 'round', kws, reads, perKw: CAP.perKw, detailLeft: CAP.detail - n.detail };
+    const kws = k ? pickKws(Math.min(k, CAP.kw - n.kw)) : [];
+    /* 爆品库（bplib.js，林总 2026-12-03）：共用这一轮的额度，每轮让 1 个词给爆品库（cfg.bpShare 可改 1–2），总动作量不变 */
+    let bpKws = []; if (BP && BP.on() && n.kw < CAP.kw) { const lim = Math.max(1, Math.min(k, CAP.kw - n.kw)); bpKws = BP.pick(Math.min(Math.max(1, Math.min(+cfg.bpShare || 1, 2)), lim)); while (bpKws.length && kws.length && kws.length + bpKws.length > lim) kws.pop(); }
+    if (!kws.length && !reads.length && !bpKws.length) return { ok: true, task: 'none', why: '没有可跑的词' };
+    n.running = now; n.rounds++; n.kws.push(...kws, ...bpKws.map(x => '爆品:' + x)); n.kw += kws.length + bpKws.length; saveN(); nlog(`第 ${n.rounds} 轮：${kws.join('、') || '（不搜词）'}${bpKws.length ? `；爆品库 ${bpKws.join('、')}` : ''}${reads.length ? `；模板库导入 ${reads.length} 篇` : ''}`);
+    return { ok: true, task: 'round', kws, bpKws, reads, perKw: CAP.perKw, detailLeft: CAP.detail - n.detail };
   }
   // 插件交来搜索列表：记关键词效果、挑要点进去读的
   function list(b) {
@@ -252,6 +258,6 @@ function createGlib({ dataDir, log, cfg, vision, chat, notify, platformUrl }) {
   function get(id) { const n = rj(path.join(ND, id + '.json'), null); if (!n) return null; const a = AU[n.authorId]; return Object.assign(n, { tplAuthor: !!(a && a.tpl), authorNotes: a ? a.notes.length : 0 }); }
   function imgPath(id, f) { if (!NID.test(id) || !/^\d+\.(jpg|png|webp)$/.test(f)) return null; const p = path.join(ID, id, f); return fs.existsSync(p) ? p : null; }
   function status() { const n = night(), d = dayS(); return { ok: true, night: Object.assign({}, n, { log: n.log.slice(0, 30) }), day: Object.assign({}, d, { log: d.log.slice(0, 20) }), pause: PA.until > Date.now() ? PA : null, window: inWindow(Date.now()), total: IDX.size, seed: seedStat(), authors: Object.values(AU).filter(a => a.tpl).map(a => ({ name: a.name, n: a.notes.length, why: a.why })), caps: CAP }; }
-  return { need, list, ingest, blocked, roundDone, seedFetch, seedFail, setFocus, focus, query, get, imgPath, status, summary, reload: load, count: () => IDX.size, kfFetch, kfStat, readPages, NID };
+  return { setBp, spend, detailLeft: () => Math.max(0, capOf().detail - cur().detail), need, list, ingest, blocked, roundDone, seedFetch, seedFail, setFocus, focus, query, get, imgPath, status, summary, reload: load, count: () => IDX.size, kfFetch, kfStat, readPages, NID };
 }
 module.exports = { createGlib, heatOf };
