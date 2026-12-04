@@ -709,7 +709,7 @@ ${shopLines}
   function areaOf(city, dist) { city = String(city || '').trim(); dist = String(dist || '').trim(); if (!city) return ''; const c = /市$/.test(city) ? city : city + '市'; if (!dist) return c; return c + ' ' + (/[区县市]$/.test(dist) ? dist : dist + '区'); }
   function shopName(nm) { return String(nm || '').replace(/\((.*)\)$/, '（$1）'); }
   function locOpts(bid) { /* 派发弹窗里「定位」的选项：市区（任务书里的城市+区）和我们自己的门店（门店池 ★）；带批次时按这篇的任务书给默认值 */
-    const BS = briefs(); const areas = [...new Set(BS.map(B => areaOf(B.city, B.district)).filter(Boolean))];
+    const BS = briefs(); const areas = [...new Set(BS.flatMap(B => [areaOf(B.city, B.district), areaOf(B.city, '')]).filter(Boolean))].sort((x, y) => x.localeCompare(y, 'zh'));
     const shops = [...new Set(stores().filter(x => x.planted).map(x => shopName(x.name)))];
     let def = {}; const b = bid ? getBatch(bid) : null; if (b) { let B = BS.find(x => x.id === b.brief); if (!B) { try { const k = wKeyOf(b); if (k && k.startsWith('b:')) B = BS.find(x => x.id === k.slice(2)); else if (k && k.startsWith('s:')) { const w = wStores().find(x => 's:' + x.id === k); if (w) def = { area: areaOf(w.city, ''), shop: shops.find(x => x.includes(w.name)) || '' }; } } catch (e) { } }
       if (B) { const st = stores().find(x => x.id === B.store); def = { area: areaOf(B.city, B.district), shop: shopName(B.storeTitle || (st && st.name) || '') }; } }
