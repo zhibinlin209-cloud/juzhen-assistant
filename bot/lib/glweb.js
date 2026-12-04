@@ -1106,6 +1106,11 @@ ${SAMPLE}
       const sub = m[2] || '/';
       if (sub === '/') { const h = page(); return h ? send(res, 200, h, 'text/html; charset=utf-8') : send(res, 503, '页面更新中'); }
       if (sub === '/data') return J(res, { ok: true, briefName: cb.briefName, note: { no: cn.no, title: cn.title, body: cn.body, tags: cn.tags, assign: cn.assign || null, pub: cn.pub || null, pubs: cn.pubs || (cn.pub ? { [cn.pub.plat || 'xhs']: cn.pub } : {}) }, plats: PLATS.map(x => ({ k: x.k, n: x.n })), today: bjDay(), pages: cn.cardPages ? Array.from({ length: cn.cardPages }, (_, i) => `img/${i + 1}.jpg`) : cb.kind === 'manual' ? (cn.images || []).map(f => 'up/' + f) : [] });
+      if (sub === '/all.zip') { /* 电脑上一键下载全部原图（林总 12-04）：服务器存的原图打成一个压缩包 */
+        const fl = cn.cardPages ? Array.from({ length: cn.cardPages }, (_, i) => cardFile(cbid, cno, (i + 1) + '.jpg')) : cb.kind === 'manual' || cb.kind === 'oc' ? (cn.images || []).map(f => upFile(cbid, f)) : [];
+        const files = fl.filter(f => f && fs.existsSync(f)).map((f, i) => ({ name: `${String(i + 1).padStart(2, '0')}.jpg`, data: fs.readFileSync(f) })); if (!files.length) return send(res, 404, '没有图片');
+        const buf = require('./xlsxwrite').zip(files); const nm = String(cn.title || '图片').replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 30) || '图片';
+        res.writeHead(200, { 'content-type': 'application/zip', 'content-length': buf.length, 'content-disposition': `attachment; filename="images.zip"; filename*=UTF-8''${encodeURIComponent(nm + '.zip')}`, 'cache-control': 'private, no-store' }); return res.end(buf); }
       let im = sub.match(/^\/img\/(\d+\.jpg)$/); if (im) return serveJpg(res, cardFile(cbid, cno, im[1]));
       im = sub.match(/^\/up\/(\d+\.jpg)$/); if (im) return serveJpg(res, upFile(cbid, im[1]));
       if (sub === '/pub' && req.method === 'POST') { const j = JSON.parse(await body(req, 4000) || '{}'); try { const r = pub(cbid, cno, j.url, (cn.assign || {}).person || (cn.assign || {}).acct || '发布人'); if (bossDm) bossDm(`✅ ${(cn.assign || {}).person || (cn.assign || {}).acct || ''} 把《${cn.title}》发到了${(PLATS.find(x => x.k === r.plat) || {}).n || ''}：${r.url}`).catch(() => { }); return J(res, { ok: true, pub: r }); } catch (e) { return J(res, { ok: false, error: e.message }); } }
