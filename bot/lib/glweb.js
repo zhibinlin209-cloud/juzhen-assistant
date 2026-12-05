@@ -686,13 +686,16 @@ ${shopLines}
     const locs = {}; PLATS.forEach(x => { const v = String((j.locs || {})[x.k] || '').trim().slice(0, 40); if (v && plats.includes(x.k)) locs[x.k] = v; }); /* 每个平台发布时定位到哪（林总 12-04：小红书/携程定位到市区，点评定位到门店） */
     n.assign = { acct, person, plats: plats.length ? plats : ['xhs'], accts, locs, kind: KINDS.includes(j.kind) ? j.kind : '员工代发', who: person || String(j.who || '').trim().slice(0, 20), fee: Math.max(0, +j.fee || 0), date, by: who, at: Date.now() }; wj(path.join(BD, bid + '.json'), b); return { ok: true, url: cardUrl(bid, n.no, n.assign.at) }; }
   function pub(bid, no, url, who) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +no); if (!n) throw new Error('没有这一篇');
-    const pl = platOf(url); if (!pl) throw new Error('认不出这是哪个平台的链接：在 App 里点「分享 → 复制链接」再粘贴（小红书 / 抖音 / 大众点评 / 携程 / 微信贴图）'); const a = n.assign || {};
+    const pl = platOf(url); if (!pl) throw new Error(/[a-z0-9-]+\.(com|cn|net)/i.test(String(url)) ? '认不出这是哪个平台的链接：在 App 里点「分享 → 复制链接」再粘贴（小红书 / 抖音 / 大众点评 / 携程 / 微信贴图）' : '粘贴的这段文字里没有链接：在 App 里点「分享 → 复制链接」（不是复制标题或文字），再粘贴'); const a = n.assign || {};
     const one = { url: pl.url, at: Date.now(), who, plat: pl.k, acct: (a.accts || {})[pl.k] || (pl.k === 'xhs' ? a.acct : '') || '' };
     n.pubs = n.pubs || {}; n.pubs[pl.k] = one; if (!n.pub) n.pub = one; // n.pub = 第一个发出去的平台：结算按「一篇稿一个价」只认它
     wj(path.join(BD, bid + '.json'), b); log(`[攻略平台] 第 ${n.no} 篇已发布到${pl.n}（${a.person || a.acct || ''}）`);
     if (register) regPub(b, n, pl.k).catch(e => log('[攻略平台] 发布链接写飞书失败：' + e.message)); return one; }
   // 多平台发布（林总 12-01）：小红书 / 抖音 / 大众点评 / 携程 / 微信贴图；按实名派给人，账号挂在人名下；一篇稿发几个平台都算一个价
-  function platOf(url) { const m = String(url || '').match(/https?:\/\/[^\s，。、"'<>]+/); if (!m) return null; const u = m[0].replace(/[.,;:）)】]+$/, ''); const x = PLATS.find(p => p.re.test(u)); return x ? Object.assign({ url: u }, x) : null; }
+  function platOf(url) { /* 12-05 慧琦：小红书「复制链接」带标题的整段分享文字认不出 → 把文字里所有像网址的都找出来（带不带 http 都认），挑能认出平台的那个 */
+    const t = String(url || ''); const all = t.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|cn|net)(?:\/[^\s，。、"'<>（）【】\u4e00-\u9fa5]*)?/gi) || [];
+    for (const raw of all) { let u = raw.replace(/[.,;:）)】]+$/, ''); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; const x = PLATS.find(p => p.re.test(u)); if (x) return Object.assign({ url: u }, x); }
+    if (t.trim()) log('[攻略平台] 认不出的发布链接：' + t.replace(/\s+/g, ' ').slice(0, 160)); return null; }
   function unpub(bid, no, plat) { const b = getBatch(bid); const n = b && b.notes.find(x => x.no === +no); if (!n) return null; if (plat && n.pubs) { delete n.pubs[plat]; const rest = Object.values(n.pubs); if (!n.pub || n.pub.plat === plat || !n.pub.plat) { if (rest.length) n.pub = rest.sort((x, y) => x.at - y.at)[0]; else delete n.pub; } if (!rest.length) delete n.pubs; } else { delete n.pub; delete n.pubs; } wj(path.join(BD, bid + '.json'), b); return null; } // 只撤这里的记录，飞书里已经写进去的那行不删（红线：不删飞书记录）
   async function regPub(b, n, k) { // 回填的链接按原来群里登记的路子写进飞书：抖音进抖音表，其余几个平台的链接合在同一行（小红书矩阵号-数据：小红书链接/点评链接/携程链接/微信贴图）
     const a = n.assign || {}; const P = n.pubs || {}; const head = [`《${n.title}》`, a.person ? `人员：${a.person}` : ''];
