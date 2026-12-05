@@ -1477,9 +1477,9 @@ async function cardPage(m) {
   if (cb) { if (isWx) ch.innerHTML = '在微信里打开的没法一键存：点右上角 <b>···</b> 选 <b>「在浏览器打开」</b>（苹果是「在 Safari 中打开」），再点这个按钮。'; else if (isIOS) { ch.textContent = '点了会弹出分享面板，选「存储 ' + d.pages.length + ' 张图像」就全部进相册了。'; prep().catch(() => { FILES = null; }); } else if (isAnd) ch.textContent = '点了会一张张下载到手机（在相册/下载里能看到），浏览器问「允许下载多个文件」点允许。'; else ch.textContent = '电脑上会下载一个压缩包，解压就是全部原图（按顺序编好号）。';
     cb.onclick = async () => {
       if (isWx) return toast('先点右上角 ··· 用浏览器打开，再点这个按钮');
-      if (!isAnd && !isIOS) { location.href = BASE + '/all.zip'; toast('压缩包开始下载了，在浏览器下载栏里看'); ch.innerHTML = '<b style="color:var(--ok)">压缩包开始下载了（' + d.pages.length + ' 张原图），在浏览器右上角的下载里看。</b>'; return; }
+      if (!isAnd && !isIOS) { location.href = BASE + '/all.zip'; toast('压缩包开始下载了，在浏览器下载栏里看'); ch.innerHTML = '<b style="color:var(--good)">压缩包开始下载了（' + d.pages.length + ' 张原图），在浏览器右上角的下载里看。</b>'; return; }
       try { cb.disabled = true; cb.textContent = '准备图片…'; const fs0 = await prep(); cb.disabled = false; cb.textContent = `📥 一键保存全部 ${d.pages.length} 张图（原图）`;
-        const done = msg => { toast(msg); ch.innerHTML = `<b style="color:var(--ok);font-size:16px">${h(msg)}</b>`; cb.textContent = '✅ ' + msg; setTimeout(() => { cb.textContent = `📥 一键保存全部 ${d.pages.length} 张图（原图）`; }, 6000); }; /* 12-05 慧琦：存完要有个提示 */
+        const done = msg => { toast(msg); ch.innerHTML = `<b style="color:var(--good);font-size:16px">${h(msg)}</b>`; cb.textContent = '✅ ' + msg; setTimeout(() => { cb.textContent = `📥 一键保存全部 ${d.pages.length} 张图（原图）`; }, 6000); }; /* 12-05 慧琦：存完要有个提示 */
         if (isIOS && navigator.canShare && navigator.canShare({ files: fs0 })) { try { await navigator.share({ files: fs0 }); done(`${fs0.length} 张图已保存，去相册看看`); } catch (e) { if (e.name !== 'AbortError') toast('没存成，再点一次'); } return; }
         fs0.forEach((f, i) => setTimeout(() => { const el = document.createElement('a'); el.href = URL.createObjectURL(f); el.download = `${n.title.slice(0, 12)}-${f.name}`; document.body.appendChild(el); el.click(); el.remove(); if (i === fs0.length - 1) setTimeout(() => done(`${fs0.length} 张图已下载完，在相册/下载里看`), 800); }, i * 500)); toast('开始下载，共 ' + fs0.length + ' 张');
       } catch (e) { FILES = null; cb.disabled = false; cb.textContent = `📥 一键保存全部 ${d.pages.length} 张图（原图）`; toast('图片没拿到，网络不好再点一次'); } }; }
