@@ -846,8 +846,11 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
   // 林总 2026-11-27：名单就是营销部这 6 张表里的人和账号（分发名单 + 各平台矩阵号/素人号数据表），合并去重
   const ROSTER_T = [['小红书-笔记-分发名单', '小红书', '分发名单'], ['抖音-视频-分发名单', '抖音', '分发名单'], ['小红书矩阵号-数据', '小红书', '矩阵号'], ['抖音-素人号-数据', '抖音', '素人号'], ['抖音-矩阵号-数据', '抖音', '矩阵号'], ['视频号-矩阵号-数据', '视频号', '矩阵号']];
   const pick = (o, ks) => { for (const k of ks) { const v = String(o[k] === undefined || o[k] === null ? '' : o[k]).trim(); if (v) return v; } return ''; };
+  let roP = null; /* 12-05 林总嫌点「派发给人」要等：名单过期了先给旧的，后台再去飞书读新的（同一时间只读一份） */
   async function roster() {
     if (!rosterSrc) return []; if (Date.now() - RO.at < 10 * 60e3 && RO.list.length) return RO.list;
+    if (!roP) roP = roster0().finally(() => { roP = null; }); if (RO.list.length) { roP.catch(() => { }); return RO.list; } return roP; }
+  async function roster0() {
     const M = new Map(); RO.diag = [];
     for (const [t, plat, kind] of ROSTER_T) {
       let r; try { r = await rosterSrc(t); } catch (e) { RO.diag.push(`${t}：${e.message}`); log(`[攻略平台] 读「${t}」出错：` + e.message); continue; }
@@ -858,6 +861,7 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
         if (!o.name && name) o.name = name; if (!o.kinds.includes(kind)) o.kinds.push(kind); if (!o.home) o.home = pick(x, [plat + '主页链接', '主页链接', '账号主页', '主页']); if (kind !== '分发名单') o.posts++; M.set(k, o);
       }
     }
+    if (!M.size && RO.list.length) return RO.list; /* 飞书没读到：留着旧名单，下次再试 */
     RO = { diag: RO.diag, at: M.size ? Date.now() : 0, list: [...M.values()].sort((a, c) => a.plat.localeCompare(c.plat) || (a.name || '').localeCompare(c.name || '')) }; return RO.list;
   }
 
