@@ -867,7 +867,7 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
   function settle(mon) {
     const R = rates(); const P = new Map(); const add = (key, o, item, amt) => { if (!P.has(key)) P.set(key, Object.assign({ key, n: 0, amt: 0, items: [] }, o)); const x = P.get(key); x.n++; x.amt += amt; x.items.push(item); };
     for (const b of batches()) for (const n of b.notes) {
-      if (b.kind === 'manual' && /ok/.test(n.status) && bjDay(n.okAt || b.firstAt || b.at).slice(0, 7) === mon) add('w:' + b.byId, { role: '写手', name: b.by, unit: R.writer }, { bid: b.id, no: n.no, title: n.title, day: bjDay(n.okAt || b.at) }, R.writer);
+      if (b.kind === 'manual' && /ok/.test(n.status) && bjDay(n.okAt || b.firstAt || b.at).slice(0, 7) === mon) { const wu = (META.wunit || {})['w:' + b.byId]; const u = wu !== undefined ? wu : R.writer; /* 12-05：每个写手可以单独定单价（只老板改），没定的用统一单价 */ add('w:' + b.byId, { role: '写手', name: b.by, unit: u, own: wu !== undefined }, { bid: b.id, no: n.no, title: n.title, day: bjDay(n.okAt || b.at) }, u); }
       if (n.assign && n.pub && bjDay(n.pub.at).slice(0, 7) === mon) { const a = n.assign; const kind = a.kind || '员工代发'; const unit = kind === '外部达人' ? (+a.fee || R.kol) : kind === '自己的号' ? R.self : R.staff;
         add('p:' + kind + ':' + (a.who || a.acct), { role: kind, name: a.who || a.acct, acct: a.acct, unit: kind === '外部达人' ? null : unit }, { bid: b.id, no: n.no, title: n.title, day: bjDay(n.pub.at), url: n.pub.url, acct: a.acct, fee: unit }, unit); }
     }
@@ -1255,6 +1255,7 @@ ${SAMPLE}
       if (p === '/api/settle' && req.method === 'GET') { if (me.role === 'review') return send(res, 403, '{"ok":false,"error":"审稿账号看不了结算"}'); /* 审稿账号的导航里本来就没有结算，接口也拦上 */ const mon = /^\d{4}-\d{2}$/.test(u.searchParams.get('month') || '') ? u.searchParams.get('month') : bjDay().slice(0, 7); return J(res, { ok: true, month: mon, rates: rates(), rows: settle(mon) }); }
       if (p === '/api/settle' && req.method === 'POST' && isBoss) { const j = JSON.parse(await body(req, 20000));
         if (j.rates) { const R = {}; for (const k of Object.keys(RATE0)) if (j.rates[k] !== undefined) R[k] = Math.max(0, Math.round(+j.rates[k] * 100) / 100 || 0); META.rates = Object.assign(rates(), R); }
+        if (j.wunit && /^w:/.test(j.wunit.key || '')) { META.wunit = META.wunit || {}; const v = String(j.wunit.v ?? '').trim(); if (v === '') delete META.wunit[j.wunit.key]; else META.wunit[j.wunit.key] = Math.max(0, Math.round(+v * 100) / 100 || 0); }
         if (j.paid && /^\d{4}-\d{2}$/.test(j.month)) { META.paid = META.paid || {}; const m2 = META.paid[j.month] = META.paid[j.month] || {}; if (j.undo) delete m2[j.paid]; else m2[j.paid] = { at: Date.now(), who: me.name, amt: +j.amt || 0 }; }
         saveMeta(); return J(res, { ok: true }); }
       if (p === '/api/ctask' && req.method === 'GET') { const L = tasks().slice(0, 120).map(t => Object.assign({}, t, { floors: t.floors.map(f => Object.assign({}, f, { shot: f.done ? `${t.id}/${f.seat}.jpg` : '' })) })); return J(res, { ok: true, list: L, hall: canWork ? hallUrl() : '', pubs: pubs().filter(x => x.pub).slice(0, 40).map(x => ({ url: x.pub.url, title: x.title, acct: x.acct })), plays: Object.fromEntries(Object.entries(PLAYS).map(([k, v]) => [k, v[0]])) }); }
