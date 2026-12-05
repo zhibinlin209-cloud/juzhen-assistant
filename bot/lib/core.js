@@ -191,6 +191,7 @@ function createCore({ cfg, api, log, store }) {
     for (const p of posts) {
       let ex = dupOf(p); if (ex && !opt.rewrite) { out.dups.push(p); continue; }
       if (p.xhs && api.fetchXhs) { const info = await api.fetchXhs(p.xhs); Object.assign(p, info || {}); if (info && info.id) p.noteId = info.id; ex = ex || dupOf(p); if (ex && !opt.rewrite) { out.dups.push(p); continue; } }
+      if (opt.extra && posts.length === 1) Object.entries(opt.extra).forEach(([k, v]) => { if (v) p[k] = v; }); /* 攻略平台回填：合作码、城市、门店、笔记类型由平台直接给（12-05 慧琦） */
       let a = (p.uid && st.accts.find(x => x.uid === p.uid)) || (p.nick && st.accts.find(x => x.name === p.nick));
       p.account = a ? a.name : (p.nick || '');
       if (E.acc) { const b = st.accts.find(x => P.norm(x.name) === P.norm(E.acc)); a = b || null; p.account = b ? b.name : E.acc; p.via = '消息里写的账号'; }

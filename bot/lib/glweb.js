@@ -698,7 +698,10 @@ ${shopLines}
     if (!n.reg) { const old = Object.keys(P).filter(k => P[k] && P[k].at < REG_CUT); n.reg = { dy: old.includes('dy') ? 1 : 0, rowKs: old.filter(k => k !== 'dy') }; }
     const ks = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]); const late = []; let doDy = false, doRow = false;
     if (P.dy && !n.reg.dy) { n.reg.dy = Date.now(); doDy = true; }
-    if (ks.length) { if (!(n.reg.rowKs || []).length) { n.reg.rowKs = ks; n.reg.row = Date.now(); doRow = true; } else late.push(...ks.filter(k => !n.reg.rowKs.includes(k))); }
+    if (ks.length) { const newKs = ks.filter(k => !(n.reg.rowKs || []).includes(k)); const newCode = (n.coopCode || '') !== (n.reg.code || '');
+      if (!(n.reg.rowKs || []).length) { n.reg.rowKs = ks; n.reg.row = Date.now(); n.reg.code = n.coopCode || ''; doRow = true; }
+      else if ((newKs.length || newCode) && n.reg.rowKs.includes('xhs')) { n.reg.rowKs = ks; n.reg.code = n.coopCode || ''; doRow = true; } /* 飞书那行有小红书链接：按小红书链接找到同一行更新（补链接、补合作码），不会多出一行 */
+      else late.push(...newKs); }
     wj(path.join(BD, bid + '.json'), b);
     if (doDy) await regPub(b, n, 'dy'); if (doRow) await regPub(b, n, 'xhs'); return late.map(k => (PLATS.find(x => x.k === k) || {}).n || k); }
   // 多平台发布（林总 12-01）：小红书 / 抖音 / 大众点评 / 携程 / 微信贴图；按实名派给人，账号挂在人名下；一篇稿发几个平台都算一个价
@@ -711,7 +714,17 @@ ${shopLines}
     const a = n.assign || {}; const P = n.pubs || {}; const head = [`《${n.title}》`, a.person ? `人员：${a.person}` : ''];
     if (k === 'dy') return register.douyin([...head, (a.accts || {}).dy ? `账号：${a.accts.dy}` : '', P.dy.url].filter(Boolean).join('\n'));
     const links = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]).map(x => P[x].url); if (!links.length) return;
-    return register.text([...head, (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', ...links].filter(Boolean).join('\n')); }
+    return register.text([...head, (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', ...links].filter(Boolean).join('\n'), await noteMeta(b, n)); }
+  /* 12-05 慧琦：飞书「小红书矩阵号-数据」还要填 合作码、笔记城市、笔记门店、笔记类型 → 登记时一起给：
+     城市/门店按派发时的定位（点评定位到哪家店最准），再看任务书和标题；笔记类型让便宜模型看标题正文判（逛吃帖/美食贴/品宣帖/互动帖），判不了按规则 */
+  const PP = require('./postparse'); const NTYPES = ['逛吃帖', '美食贴', '品宣帖', '互动帖'];
+  async function noteType(b, n) { if (n.ptype) return n.ptype; const txt = `${n.title || ''}\n${String(n.body || '').slice(0, 900)}`; let t = '';
+    try { const r = await llm(`下面是一篇小红书笔记，判断它属于哪一类，只能从这四个里选一个：\n逛吃帖：旅游攻略，有几天几夜、行程路线、景点，吃喝穿插在玩里（例：广州3日游路线、来珠海玩这样玩就对了）\n美食贴：好几家店的美食清单/合集，主要讲吃，没有完整的行程（例：广州会一直去的9家店、珠海本地吃了又吃的小店清单）\n品宣帖：主要写一家店（例：深圳白石洲我愿意等的大排档）\n互动帖：提问、求推荐\n只回 JSON：{"type":"四个之一"}\n\n笔记：\n${txt}`, cfg.glTypeModels || ['qwen-plus', 'deepseek-v4.1-flash']); const J = parseJ(r.text) || {}; if (NTYPES.includes(J.type)) t = J.type; } catch (e) { log('[攻略平台] 判笔记类型失败：' + e.message); }
+    if (!t) t = /day\s*\d|第\s*\d\s*天|\d\s*天\s*\d\s*夜|日游|行程|路线|景点/i.test(txt) ? '逛吃帖' : /有无|有没有|求推荐|求问|吗[？?]/.test(n.title || '') ? '互动帖' : '美食贴';
+    n.ptype = t; return t; }
+  async function noteMeta(b, n) { const a = n.assign || {}, L = a.locs || {}; const B = briefs().find(x => x.id === b.brief) || {};
+    const pick = f => [L.dp, L.xhs, L.ctrip, L.dy, L.wx, B.name, B.storeTitle, B.city, b.briefName, n.title].map(x => f(String(x || ''))).find(Boolean) || '';
+    let type = ''; try { type = await noteType(b, n); } catch (e) { } return { code: n.coopCode || '', city: pick(PP.cityOf), store: pick(PP.storeOf), type }; }
   // ---------- 大盘：按门店看本月进度（林总 2026-11-28：学爆文工厂的商单进度；目标可以按城市设，也可以按门店设，如深圳 12 月 600 条）----------
   // 出稿按批次时间、通过按 okAt、派出按 assign.at、发布按 pub.at 落在哪个月算；「还没通过」是现在手上待审/要改的总数，不分月
   const monOf = t => t ? new Date(+t + 8 * 3600e3).toISOString().slice(0, 7) : '';
@@ -1118,7 +1131,7 @@ ${SAMPLE}
       if (!cn) return send(res, 403, shell('链接失效', '<form><h1>卡片链接已失效</h1><p>找发稿的同事重新发一个。</p></form>'), 'text/html; charset=utf-8');
       const sub = m[2] || '/';
       if (sub === '/') { const h = page(); return h ? send(res, 200, h, 'text/html; charset=utf-8') : send(res, 503, '页面更新中'); }
-      if (sub === '/data') return J(res, { ok: true, briefName: cb.briefName, note: { no: cn.no, title: cn.title, body: cn.body, tags: cn.tags, assign: cn.assign || null, pub: cn.pub || null, pubs: cn.pubs || (cn.pub ? { [cn.pub.plat || 'xhs']: cn.pub } : {}) }, plats: PLATS.map(x => ({ k: x.k, n: x.n })), today: bjDay(), pages: cn.cardPages ? Array.from({ length: cn.cardPages }, (_, i) => `img/${i + 1}.jpg`) : cb.kind === 'manual' ? (cn.images || []).map(f => 'up/' + f) : [] });
+      if (sub === '/data') return J(res, { ok: true, briefName: cb.briefName, note: { no: cn.no, title: cn.title, body: cn.body, tags: cn.tags, coopCode: cn.coopCode || '', assign: cn.assign || null, pub: cn.pub || null, pubs: cn.pubs || (cn.pub ? { [cn.pub.plat || 'xhs']: cn.pub } : {}) }, plats: PLATS.map(x => ({ k: x.k, n: x.n })), today: bjDay(), pages: cn.cardPages ? Array.from({ length: cn.cardPages }, (_, i) => `img/${i + 1}.jpg`) : cb.kind === 'manual' ? (cn.images || []).map(f => 'up/' + f) : [] });
       if (sub === '/all.zip') { /* 电脑上一键下载全部原图（林总 12-04）：服务器存的原图打成一个压缩包 */
         const fl = cn.cardPages ? Array.from({ length: cn.cardPages }, (_, i) => cardFile(cbid, cno, (i + 1) + '.jpg')) : cb.kind === 'manual' || cb.kind === 'oc' ? (cn.images || []).map(f => upFile(cbid, f)) : [];
         const files = fl.filter(f => f && fs.existsSync(f)).map((f, i) => ({ name: `${String(i + 1).padStart(2, '0')}.jpg`, data: fs.readFileSync(f) })); if (!files.length) return send(res, 404, '没有图片');
@@ -1127,8 +1140,10 @@ ${SAMPLE}
       let im = sub.match(/^\/img\/(\d+\.jpg)$/); if (im) return serveJpg(res, cardFile(cbid, cno, im[1]));
       im = sub.match(/^\/up\/(\d+\.jpg)$/); if (im) return serveJpg(res, upFile(cbid, im[1]));
       if (sub === '/pubs' && req.method === 'POST') { const j = JSON.parse(await body(req, 12000) || '{}'); const who = (cn.assign || {}).person || (cn.assign || {}).acct || '发布人'; const ok = [], bad = [];
+        const code = String(j.code || '').replace(/\D/g, ''); let codeSet = false; if (j.code !== undefined && String(j.code).trim()) { if (!/^\d{16,20}$/.test(code)) return J(res, { ok: false, error: '合作码是 16–20 位数字，再核对一下' }); if (code !== (cn.coopCode || '')) { const b0 = getBatch(cbid); const n0 = b0.notes.find(x => x.no === +cno); n0.coopCode = code; wj(path.join(BD, cbid + '.json'), b0); codeSet = true; } } /* 小红书合作码（12-05 慧琦） */
         for (const [k, v] of Object.entries(j.urls || {}).slice(0, 8)) { if (!String(v || '').trim()) continue; try { ok.push(pub(cbid, cno, v, who, { noReg: true })); } catch (e) { bad.push({ k, error: e.message }); } }
-        let late = []; if (ok.length && register) { try { late = await regOnce(cbid, cno); } catch (e) { log('[攻略平台] 发布链接写飞书失败：' + e.message); } }
+        let late = []; if ((ok.length || codeSet) && register) { try { late = await regOnce(cbid, cno); } catch (e) { log('[攻略平台] 发布链接写飞书失败：' + e.message); } }
+        if (!ok.length && codeSet && !bad.length) return J(res, { ok: true, pubs: [], bad, late, code: true });
         if (ok.length && bossDm) bossDm(`✅ ${who} 发好了《${cn.title}》：\n` + ok.map(r => `${(PLATS.find(x => x.k === r.plat) || {}).n || ''}：${r.url}`).join('\n')).catch(() => { });
         return J(res, { ok: !bad.length && ok.length > 0, pubs: ok, bad, late }); }
       if (sub === '/pub' && req.method === 'POST') { const j = JSON.parse(await body(req, 4000) || '{}'); try { const r = pub(cbid, cno, j.url, (cn.assign || {}).person || (cn.assign || {}).acct || '发布人'); if (bossDm) bossDm(`✅ ${(cn.assign || {}).person || (cn.assign || {}).acct || ''} 把《${cn.title}》发到了${(PLATS.find(x => x.k === r.plat) || {}).n || ''}：${r.url}`).catch(() => { }); return J(res, { ok: true, pub: r }); } catch (e) { return J(res, { ok: false, error: e.message }); } }
