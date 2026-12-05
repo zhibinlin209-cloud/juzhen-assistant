@@ -45,7 +45,7 @@
       let label = kind === 'xhs' ? xhsTitle(before) : cleanLabel(before);
       if (norm(label).length < 4) { // 本行没有标题：往上找最近一行文字
         const lines = src.slice(0, ls).split('\n').map(x => x.trim()).filter(Boolean);
-        for (let i = lines.length - 1; i >= 0 && i >= lines.length - 2; i--) { const x = lines[i]; if (URL_RE.test(x)) { URL_RE.lastIndex = 0; break; } URL_RE.lastIndex = 0; const c = cleanLabel(x); if (norm(c).length >= 4 && !/^\d+$/.test(c) && c !== '-') { label = c; break; } }
+        for (let i = lines.length - 1; i >= 0 && i >= lines.length - 2; i--) { const x = lines[i]; if (/https?:\/\//i.test(x)) break; /* 12-05：原来用带 g 的 URL_RE.test，位置没归零，上一行是长链接也认不出，把链接当成标题 → 一篇拆成两行 */ if (/^\s*(?:发布)?(?:人员|账号(?:名称|昵称)?)\s*[:：]/.test(x)) continue; const c = cleanLabel(x); if (norm(c).length >= 4 && !/^\d+$/.test(c) && c !== '-') { label = c; break; } }
         URL_RE.lastIndex = m.index + m[0].length;
       }
       // 【标题】来自【x】的分享 这种格式：标题在链接后面

@@ -714,7 +714,7 @@ ${shopLines}
     const a = n.assign || {}; const P = n.pubs || {}; const head = [`《${n.title}》`, a.person ? `人员：${a.person}` : ''];
     if (k === 'dy') return register.douyin([...head, (a.accts || {}).dy ? `账号：${a.accts.dy}` : '', P.dy.url].filter(Boolean).join('\n'));
     const links = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]).map(x => P[x].url); if (!links.length) return;
-    return register.text([...head, (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', ...links].filter(Boolean).join('\n'), await noteMeta(b, n)); }
+    return register.text([head[1], (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', String(n.title || '').replace(/\s+/g, ' ').trim(), ...links].filter(Boolean).join('\n'), await noteMeta(b, n)); } /* 12-05：标题紧挨在链接上面一行，解析才认得出是同一篇（原来标题在最上面，隔着人员/账号认不到） */
   /* 12-05 慧琦：飞书「小红书矩阵号-数据」还要填 合作码、笔记城市、笔记门店、笔记类型 → 登记时一起给：
      城市/门店按派发时的定位（点评定位到哪家店最准），再看任务书和标题；笔记类型让便宜模型看标题正文判（逛吃帖/美食贴/品宣帖/互动帖），判不了按规则 */
   const PP = require('./postparse'); const NTYPES = ['逛吃帖', '美食贴', '品宣帖', '互动帖'];
