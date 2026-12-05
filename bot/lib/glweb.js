@@ -685,12 +685,22 @@ ${shopLines}
     const acct = String(j.acct || accts.xhs || accts.dy || person || '').trim().slice(0, 30); if (!acct) throw new Error('先选发布人'); const date = /^\d{4}-\d{2}-\d{2}$/.test(j.date) ? j.date : bjDay();
     const locs = {}; PLATS.forEach(x => { const v = String((j.locs || {})[x.k] || '').trim().slice(0, 40); if (v && plats.includes(x.k)) locs[x.k] = v; }); /* 每个平台发布时定位到哪（林总 12-04：小红书/携程定位到市区，点评定位到门店） */
     n.assign = { acct, person, plats: plats.length ? plats : ['xhs'], accts, locs, kind: KINDS.includes(j.kind) ? j.kind : '员工代发', who: person || String(j.who || '').trim().slice(0, 20), fee: Math.max(0, +j.fee || 0), date, by: who, at: Date.now() }; wj(path.join(BD, bid + '.json'), b); return { ok: true, url: cardUrl(bid, n.no, n.assign.at) }; }
-  function pub(bid, no, url, who) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +no); if (!n) throw new Error('没有这一篇');
+  function pub(bid, no, url, who, opt) { const b = getBatch(bid); if (!b) throw new Error('没有这个批次'); const n = b.notes.find(x => x.no === +no); if (!n) throw new Error('没有这一篇');
     const pl = platOf(url); if (!pl) throw new Error(/[a-z0-9-]+\.(com|cn|net)/i.test(String(url)) ? '认不出这是哪个平台的链接：在 App 里点「分享 → 复制链接」再粘贴（小红书 / 抖音 / 大众点评 / 携程 / 微信贴图）' : '粘贴的这段文字里没有链接：在 App 里点「分享 → 复制链接」（不是复制标题或文字），再粘贴'); const a = n.assign || {};
     const one = { url: pl.url, at: Date.now(), who, plat: pl.k, acct: (a.accts || {})[pl.k] || (pl.k === 'xhs' ? a.acct : '') || '' };
     n.pubs = n.pubs || {}; n.pubs[pl.k] = one; if (!n.pub) n.pub = one; // n.pub = 第一个发出去的平台：结算按「一篇稿一个价」只认它
     wj(path.join(BD, bid + '.json'), b); log(`[攻略平台] 第 ${n.no} 篇已发布到${pl.n}（${a.person || a.acct || ''}）`);
-    if (register) regPub(b, n, pl.k).catch(e => log('[攻略平台] 发布链接写飞书失败：' + e.message)); return one; }
+    if (register && !(opt && opt.noReg)) regOnce(bid, n.no).catch(e => log('[攻略平台] 发布链接写飞书失败：' + e.message)); return one; }
+  /* 12-05 慧琦：每个平台点一次「我发好了」，飞书就新登记一行（4 个平台变 4 行）→ 改成一篇稿只往飞书写一次：
+     一次提交所有平台的链接（pubMany），抖音进抖音表一次、其余平台合成一行一次；已经写过的不再写，之后补的链接提示手动补到飞书那一行 */
+  const REG_CUT = Date.parse('2026-12-05T03:00:00Z'); /* 这之前发的都已经写过飞书了（当时每次都写），不再写 */
+  async function regOnce(bid, no) { const b = getBatch(bid); const n = b && b.notes.find(x => x.no === +no); if (!n) return []; const P = n.pubs || {};
+    if (!n.reg) { const old = Object.keys(P).filter(k => P[k] && P[k].at < REG_CUT); n.reg = { dy: old.includes('dy') ? 1 : 0, rowKs: old.filter(k => k !== 'dy') }; }
+    const ks = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]); const late = []; let doDy = false, doRow = false;
+    if (P.dy && !n.reg.dy) { n.reg.dy = Date.now(); doDy = true; }
+    if (ks.length) { if (!(n.reg.rowKs || []).length) { n.reg.rowKs = ks; n.reg.row = Date.now(); doRow = true; } else late.push(...ks.filter(k => !n.reg.rowKs.includes(k))); }
+    wj(path.join(BD, bid + '.json'), b);
+    if (doDy) await regPub(b, n, 'dy'); if (doRow) await regPub(b, n, 'xhs'); return late.map(k => (PLATS.find(x => x.k === k) || {}).n || k); }
   // 多平台发布（林总 12-01）：小红书 / 抖音 / 大众点评 / 携程 / 微信贴图；按实名派给人，账号挂在人名下；一篇稿发几个平台都算一个价
   function platOf(url) { /* 12-05 慧琦：小红书「复制链接」带标题的整段分享文字认不出 → 把文字里所有像网址的都找出来（带不带 http 都认），挑能认出平台的那个 */
     const t = String(url || ''); const all = t.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|cn|net)(?:\/[^\s，。、"'<>（）【】\u4e00-\u9fa5]*)?/gi) || [];
@@ -1116,6 +1126,11 @@ ${SAMPLE}
         res.writeHead(200, { 'content-type': 'application/zip', 'content-length': buf.length, 'content-disposition': `attachment; filename="images.zip"; filename*=UTF-8''${encodeURIComponent(nm + '.zip')}`, 'cache-control': 'private, no-store' }); return res.end(buf); }
       let im = sub.match(/^\/img\/(\d+\.jpg)$/); if (im) return serveJpg(res, cardFile(cbid, cno, im[1]));
       im = sub.match(/^\/up\/(\d+\.jpg)$/); if (im) return serveJpg(res, upFile(cbid, im[1]));
+      if (sub === '/pubs' && req.method === 'POST') { const j = JSON.parse(await body(req, 12000) || '{}'); const who = (cn.assign || {}).person || (cn.assign || {}).acct || '发布人'; const ok = [], bad = [];
+        for (const [k, v] of Object.entries(j.urls || {}).slice(0, 8)) { if (!String(v || '').trim()) continue; try { ok.push(pub(cbid, cno, v, who, { noReg: true })); } catch (e) { bad.push({ k, error: e.message }); } }
+        let late = []; if (ok.length && register) { try { late = await regOnce(cbid, cno); } catch (e) { log('[攻略平台] 发布链接写飞书失败：' + e.message); } }
+        if (ok.length && bossDm) bossDm(`✅ ${who} 发好了《${cn.title}》：\n` + ok.map(r => `${(PLATS.find(x => x.k === r.plat) || {}).n || ''}：${r.url}`).join('\n')).catch(() => { });
+        return J(res, { ok: !bad.length && ok.length > 0, pubs: ok, bad, late }); }
       if (sub === '/pub' && req.method === 'POST') { const j = JSON.parse(await body(req, 4000) || '{}'); try { const r = pub(cbid, cno, j.url, (cn.assign || {}).person || (cn.assign || {}).acct || '发布人'); if (bossDm) bossDm(`✅ ${(cn.assign || {}).person || (cn.assign || {}).acct || ''} 把《${cn.title}》发到了${(PLATS.find(x => x.k === r.plat) || {}).n || ''}：${r.url}`).catch(() => { }); return J(res, { ok: true, pub: r }); } catch (e) { return J(res, { ok: false, error: e.message }); } }
       return send(res, 404, '{}');
     }
