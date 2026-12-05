@@ -369,7 +369,7 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
     t = String(t || ''); const u = (t.match(/https?:\/\/[^\s，。！？"'<>（）【】]+/) || [])[0] || ''; if (!u) return null;
     let m = u.match(/xiaohongshu\.com\/(?:explore|discovery\/item|search_result)\/([0-9a-f]{24})/); if (m) return { plat: 'xhs', url: u, nid: m[1] };
     m = u.match(/douyin\.com\/(?:video|note)\/(\d{8,25})/) || u.match(/[?&]modal_id=(\d{8,25})/); if (m) return { plat: 'dy', url: `https://www.douyin.com/video/${m[1]}`, nid: 'dy' + m[1] };
-    if (/xhslink\.com/.test(u)) return { plat: 'xhs', url: u, nid: '' }; if (/v\.douyin\.com|iesdouyin\.com/.test(u)) return { plat: 'dy', url: u, nid: '' };
+    if (/xhslink\.(com|cn)/.test(u)) return { plat: 'xhs', url: u, nid: '' }; if (/v\.douyin\.com|iesdouyin\.com/.test(u)) return { plat: 'dy', url: u, nid: '' };
     return { bad: '只认小红书、抖音的链接' };
   }
   function addLinks(b, who) {

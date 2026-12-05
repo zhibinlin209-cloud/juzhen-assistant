@@ -226,7 +226,7 @@ function createDispatch({ api, core, raw, log }) {
   async function markDone(id, text) {
     const app = await core.appToken(); const tid = await core.ensurePaigao(); const f = {};
     const m = re => (String(text).match(re) || [])[0];
-    const x = m(/https?:\/\/(?:xhslink\.com|www\.xiaohongshu\.com)\/\S+/), d = m(/https?:\/\/(?:v\.douyin\.com|www\.douyin\.com|www\.iesdouyin\.com)\/\S+/), v = m(/https?:\/\/(?:weixin\.qq\.com\/sph|channels\.weixin\.qq\.com)\/\S+/);
+    const x = m(/https?:\/\/(?:xhslink\.(?:com|cn)|www\.xiaohongshu\.com)\/\S+/), d = m(/https?:\/\/(?:v\.douyin\.com|www\.douyin\.com|www\.iesdouyin\.com)\/\S+/), v = m(/https?:\/\/(?:weixin\.qq\.com\/sph|channels\.weixin\.qq\.com)\/\S+/);
     if (x) f['小红书链接'] = { link: x, text: x }; if (d) f['抖音链接'] = { link: d, text: d }; if (v) f['视频号链接'] = { link: v, text: v };
     if (x || d || v) f['状态'] = '已发布';
     if (Object.keys(f).length) await api.call('PUT', `/bitable/v1/apps/${app}/tables/${tid}/records/${id}`, { fields: f });
