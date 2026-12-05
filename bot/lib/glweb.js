@@ -1137,6 +1137,10 @@ ${SAMPLE}
         const files = fl.filter(f => f && fs.existsSync(f)).map((f, i) => ({ name: `${String(i + 1).padStart(2, '0')}.jpg`, data: fs.readFileSync(f) })); if (!files.length) return send(res, 404, '没有图片');
         const buf = require('./xlsxwrite').zip(files); const nm = String(cn.title || '图片').replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 30) || '图片';
         res.writeHead(200, { 'content-type': 'application/zip', 'content-length': buf.length, 'content-disposition': `attachment; filename="images.zip"; filename*=UTF-8''${encodeURIComponent(nm + '.zip')}`, 'cache-control': 'private, no-store' }); return res.end(buf); }
+      let dl = sub.match(/^\/dl\/(\d+)\.jpg$/); if (dl) { /* 安卓一键存图（林总 12-05）：服务器直接按「下载」发每一张，国产手机浏览器不认网页里拼出来的图片下载 */
+        const k = +dl[1], f = cn.cardPages ? (k >= 1 && k <= cn.cardPages ? cardFile(cbid, cno, k + '.jpg') : null) : cb.kind === 'manual' || cb.kind === 'oc' ? ((cn.images || [])[k - 1] ? upFile(cbid, cn.images[k - 1]) : null) : null;
+        if (!f || !fs.existsSync(f)) return send(res, 404, '没有这张图'); const buf = fs.readFileSync(f); const nm = (String(cn.title || '图片').replace(/[\\/:*?"<>|\s]+/g, '').slice(0, 12) || '图片') + '-' + String(k).padStart(2, '0') + '.jpg';
+        res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'content-disposition': `attachment; filename="${String(k).padStart(2, '0')}.jpg"; filename*=UTF-8''${encodeURIComponent(nm)}`, 'cache-control': 'private, no-store' }); return res.end(buf); }
       let im = sub.match(/^\/img\/(\d+\.jpg)$/); if (im) return serveJpg(res, cardFile(cbid, cno, im[1]));
       im = sub.match(/^\/up\/(\d+\.jpg)$/); if (im) return serveJpg(res, upFile(cbid, im[1]));
       if (sub === '/pubs' && req.method === 'POST') { const j = JSON.parse(await body(req, 12000) || '{}'); const who = (cn.assign || {}).person || (cn.assign || {}).acct || '发布人'; const ok = [], bad = [];
