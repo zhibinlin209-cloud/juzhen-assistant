@@ -2,7 +2,7 @@
 
 > 这份文件每天晚上 12 点由 Claude 自动更新一次（看当天的代码改动补进来）。
 > 接手的人：先从头读完这份文件，再动代码。有冲突以代码为准，并顺手改正这份文件。
-> 最后更新：2026-12-06
+> 最后更新：2026-12-08
 > 另：仓库根目录 `CLAUDE.md`（12-02 起林总在 Claude Code 里长期开发用）记着开工流程（先 `git pull --rebase`，云端定时任务也在推 main）、改代码的规矩和踩过的坑、林总在对话里定的红线、最近在做的和待办，接手也要一起读。
 
 ## 0. 老板和工作方式
@@ -129,7 +129,7 @@
 - 评论采集：`comments/send-latest`（POST，把「评论总结」表最新一条再私聊老板一次）、`comments/word?post=帖子ID`（POST，导 Word 私聊老板；不带 post 就是最近总结的那条）。插件里暂时没有按钮调这两个，待确认。都有副作用，别并发调。
 - 聚光：`jg/status`（GET，授权状态，不含令牌）。巨量本地推：`oe/status`（GET，授权状态，不含令牌）。
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
-- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，返回本期 + 上一段同样天数）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。
+- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，返回本期 + 对比期；对比期默认上一段同样天数，12-07 起可带 cf/ct 指定对比起止＝上周同期/上月同期/自定义，最多 120 天；`/api/zf` 还可带 store=店名只看一家店，返回 storeList）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。攻略平台「补登飞书」POST `/cockpit/gl/api/batch/<批次>/rereg {no, type?}`（只老板，12-07）：按链接找到飞书原来那一行补 笔记类型/城市/门店/合作码/后交的小红书链接，找不到那一行就不写。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`。
 - **有副作用的接口（导出、发消息、写表）不要并发调用**，曾经一次发了 4 份 Excel。
 
@@ -191,6 +191,8 @@
 - 门店目标待老板确认；派稿原稿回填自家内容库（可选）。
 
 ## 10. 更新记录
+
+- 2026-12-08：自动核对 12-07 的代码改动（都已当天写进文末各节）：第 5 节补上 6 个 Agent 详情的「和谁比」参数 cf/ct、桌访详情 store 门店筛选、攻略平台「补登飞书」接口 rereg；其余是分发卡片一键带进小红书/抖音、安卓存图、回填写飞书漏登修复（插件 2.33.2）。
 
 - 2026-12-06：自动核对 12-05 的代码改动（都在攻略平台，大多当天已写进文末各节）：补上分发卡片「我发好了」一次提交、飞书一篇只登记一行、小红书合作码和登记时自动填城市/门店/笔记类型、认 xhslink.cn 短链、结算按写手/矩阵号/评论分块、写手单价可单独改。见文末「2026-12-05 分发卡片一次提交、合作码、结算分块」一节。
 
