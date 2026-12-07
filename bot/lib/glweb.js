@@ -695,7 +695,7 @@ ${shopLines}
      一次提交所有平台的链接（pubMany），抖音进抖音表一次、其余平台合成一行一次；已经写过的不再写，之后补的链接提示手动补到飞书那一行 */
   const REG_CUT = Date.parse('2026-12-05T03:00:00Z'); /* 这之前发的都已经写过飞书了（当时每次都写），不再写 */
   async function regOnce(bid, no) { const b = getBatch(bid); const n = b && b.notes.find(x => x.no === +no); if (!n) return []; const P = n.pubs || {};
-    if (!n.reg) { const old = Object.keys(P).filter(k => P[k] && P[k].at < REG_CUT); n.reg = { dy: old.includes('dy') ? 1 : 0, rowKs: old.filter(k => k !== 'dy') }; }
+    if (!n.reg) { const old = Object.keys(P).filter(k => P[k] && P[k].at < REG_CUT); n.reg = { dy: old.includes('dy') ? 1 : 0, rowKs: old.filter(k => k !== 'dy') }; } const P0 = { rowKs: (n.reg.rowKs || []).slice(), code: n.reg.code, row: n.reg.row };
     const ks = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]); const late = []; let doDy = false, doRow = false;
     if (P.dy && !n.reg.dy) { n.reg.dy = Date.now(); doDy = true; }
     if (ks.length) { const newKs = ks.filter(k => !(n.reg.rowKs || []).includes(k)); const newCode = (n.coopCode || '') !== (n.reg.code || '');
@@ -703,7 +703,19 @@ ${shopLines}
       else if ((newKs.length || newCode) && n.reg.rowKs.includes('xhs')) { n.reg.rowKs = ks; n.reg.code = n.coopCode || ''; doRow = true; } /* 飞书那行有小红书链接：按小红书链接找到同一行更新（补链接、补合作码），不会多出一行 */
       else late.push(...newKs); }
     wj(path.join(BD, bid + '.json'), b);
-    if (doDy) await regPub(b, n, 'dy'); if (doRow) await regPub(b, n, 'xhs'); return late.map(k => (PLATS.find(x => x.k === k) || {}).n || k); }
+    /* 12-07 慧琦：小红书链接偶尔没登记上 → 原来写飞书之前就记成「已写」，写失败（飞书限流、网络、链接没认出来）就再也不写了。
+       现在失败了把记号退回去，10 分钟后自动再试，试 3 次还不行私聊林总手动补 */
+    const undo = fn => { const b2 = getBatch(bid); const n2 = b2 && b2.notes.find(x => x.no === +no); if (n2 && n2.reg) { fn(n2.reg); wj(path.join(BD, bid + '.json'), b2); } };
+    let err = null;
+    if (doDy) try { await regPub(b, n, 'dy'); } catch (e) { err = e; undo(R => { R.dy = 0; }); }
+    if (doRow) try { await regPub(b, n, 'xhs'); } catch (e) { err = err || e; undo(R => { R.rowKs = P0.rowKs; R.code = P0.code; if (P0.row) R.row = P0.row; else delete R.row; }); }
+    const rk = bid + '~' + no;
+    if (err) { const t = (regTry[rk] || 0) + 1; regTry[rk] = t;
+      if (t <= 3) setTimeout(() => { regOnce(bid, no).then(() => log(`[攻略平台] 《${n.title}》写飞书重试成功`)).catch(() => { }); }, 10 * 60e3);
+      else { delete regTry[rk]; if (bossDm) bossDm(`⚠️ 《${n.title}》的发布链接试了几次都没写进飞书（${String(err.message).slice(0, 80)}），请手动补到飞书：\n` + Object.values(n.pubs || {}).map(x => x.url).join('\n')).catch(() => { }); }
+      throw err; }
+    delete regTry[rk]; return late.map(k => (PLATS.find(x => x.k === k) || {}).n || k); }
+  const regTry = {};
   // 多平台发布（林总 12-01）：小红书 / 抖音 / 大众点评 / 携程 / 微信贴图；按实名派给人，账号挂在人名下；一篇稿发几个平台都算一个价
   function platOf(url) { /* 12-05 慧琦：小红书「复制链接」带标题的整段分享文字认不出 → 把文字里所有像网址的都找出来（带不带 http 都认），挑能认出平台的那个 */
     const t = String(url || ''); const all = t.match(/(?:https?:\/\/)?(?:[a-z0-9-]+\.)+(?:com|cn|net)(?:\/[^\s，。、"'<>（）【】\u4e00-\u9fa5]*)?/gi) || [];
@@ -714,11 +726,17 @@ ${shopLines}
     const a = n.assign || {}; const P = n.pubs || {}; const head = [`《${n.title}》`, a.person ? `人员：${a.person}` : ''];
     if (k === 'dy') return register.douyin([...head, (a.accts || {}).dy ? `账号：${a.accts.dy}` : '', P.dy.url].filter(Boolean).join('\n'));
     const links = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]).map(x => P[x].url); if (!links.length) return;
-    return register.text([head[1], (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', String(n.title || '').replace(/\s+/g, ' ').trim(), ...links].filter(Boolean).join('\n'), await noteMeta(b, n)); } /* 12-05：标题紧挨在链接上面一行，解析才认得出是同一篇（原来标题在最上面，隔着人员/账号认不到） */
+    const r = await register.text([head[1], (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', String(n.title || '').replace(/\s+/g, ' ').trim(), ...links].filter(Boolean).join('\n'), await noteMeta(b, n));
+    if (!r || !((r.created || []).length + (r.updated || []).length)) throw new Error('飞书没登记上（链接没认出来）：' + links.join(' ')); return r; } /* 12-05：标题紧挨在链接上面一行，解析才认得出是同一篇（原来标题在最上面，隔着人员/账号认不到） */
   /* 12-05 慧琦：飞书「小红书矩阵号-数据」还要填 合作码、笔记城市、笔记门店、笔记类型 → 登记时一起给：
      城市/门店按派发时的定位（点评定位到哪家店最准），再看任务书和标题；笔记类型让便宜模型看标题正文判（逛吃帖/美食贴/品宣帖/互动帖），判不了按规则 */
   const PP = require('./postparse'); const NTYPES = ['逛吃帖', '美食贴', '品宣帖', '互动帖'];
   async function noteType(b, n) { if (n.ptype) return n.ptype; const txt = `${n.title || ''}\n${String(n.body || '').slice(0, 900)}`; let t = '';
+    /* 12-07 慧琦：类型有时认错 → 平台自己出的稿按稿本身定，不让模型猜：爆款改写（聊天截图，写一家店）= 品宣帖；
+       AI 稿清单类版式（只列店）= 美食贴；其余 AI 版式都带行程/住宿/交通 = 逛吃帖。只有写手稿才让模型看正文判 */
+    const lay = n.layout || b.layout;
+    if (b.kind === 'oc') t = '品宣帖'; else if (b.kind !== 'manual' && lay && lay !== 'manual') t = (LAYOUTS[lay] || {}).list ? '美食贴' : '逛吃帖';
+    if (t) { n.ptype = t; return t; }
     try { const r = await llm(`下面是一篇小红书笔记，判断它属于哪一类，只能从这四个里选一个：\n逛吃帖：旅游攻略，有几天几夜、行程路线、景点，吃喝穿插在玩里（例：广州3日游路线、来珠海玩这样玩就对了）\n美食贴：好几家店的美食清单/合集，主要讲吃，没有完整的行程（例：广州会一直去的9家店、珠海本地吃了又吃的小店清单）\n品宣帖：主要写一家店（例：深圳白石洲我愿意等的大排档）\n互动帖：提问、求推荐\n只回 JSON：{"type":"四个之一"}\n\n笔记：\n${txt}`, cfg.glTypeModels || ['qwen-plus', 'deepseek-v4.1-flash']); const J = parseJ(r.text) || {}; if (NTYPES.includes(J.type)) t = J.type; } catch (e) { log('[攻略平台] 判笔记类型失败：' + e.message); }
     if (!t) t = /day\s*\d|第\s*\d\s*天|\d\s*天\s*\d\s*夜|日游|行程|路线|景点/i.test(txt) ? '逛吃帖' : /有无|有没有|求推荐|求问|吗[？?]/.test(n.title || '') ? '互动帖' : '美食贴';
     n.ptype = t; return t; }

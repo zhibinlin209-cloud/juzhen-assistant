@@ -4,7 +4,7 @@
 (function (root) {
   'use strict';
   const URL_RE = /https?:\/\/[^\s<>"'，。！？、；）)】\]]+/g;
-  const kindOf = u => /xhslink\.(cn|com)|xiaohongshu\.com\/(explore|discovery)/i.test(u) ? 'xhs'
+  const kindOf = u => /xhslink\.(cn|com)|xiaohongshu\.com\/(explore|discovery|search_result|user\/profile\/[0-9a-z]+\/[0-9a-f]{24})/i.test(u) ? 'xhs' /* 12-07：电脑上从主页、搜索结果点开笔记复制的链接（user/profile/…/笔记ID、search_result/笔记ID）以前认不出，漏登 */
     : /dpurl\.cn|dianping\.com/i.test(u) ? 'dp'
       : /ctrip\.com|trip\.com/i.test(u) ? 'ctrip'
         : /mp\.weixin\.qq\.com|channels\.weixin|weixin\.qq\.com/i.test(u) ? 'wx' : 'other';
@@ -94,8 +94,8 @@
   const typeOf = t => /有无|有没有|求推荐|求问|吗[？?]?$|哪家|推荐一下|请教|赐教/.test(t) ? '询问帖' : /攻略|合集|清单|路线|\d+家|几家|整理|必吃|逛吃|带路|天\d*夜/.test(t) ? '逛吃帖' : '';
 
   // 在选项里找最接近的（单选字段只写已有选项）
-  function optionFor(hint, options) { if (!hint || !options || !options.length) return ''; const h = norm(hint); return options.find(o => norm(o) === h) || options.find(o => norm(o).includes(h) || h.includes(norm(o))) || ''; }
-  const xhsKey = u => { const s = String(u || ''); const a = s.match(/xhslink\.(?:cn|com)\/(?:o\/|a\/|m\/)?([A-Za-z0-9]+)/i); if (a) return 'l:' + a[1]; const b = s.match(/(?:explore|discovery\/item|item)\/([0-9a-f]{24})/i); return b ? 'n:' + b[1] : ''; };
+  function optionFor(hint, options) { if (!hint || !options || !options.length) return ''; const h = norm(hint); const z = x => x.replace(/贴/g, '帖'); /* 12-07：「美食贴」和表里的「美食帖」当成一样 */ return options.find(o => norm(o) === h) || options.find(o => z(norm(o)) === z(h)) || options.find(o => norm(o).includes(h) || h.includes(norm(o))) || ''; }
+  const xhsKey = u => { const s = String(u || ''); const a = s.match(/xhslink\.(?:cn|com)\/(?:o\/|a\/|m\/)?([A-Za-z0-9]+)/i); if (a) return 'l:' + a[1]; const b = s.match(/(?:explore|discovery\/item|item|search_result|user\/profile\/[0-9a-z]+)\/([0-9a-f]{24})/i); return b ? 'n:' + b[1] : ''; };
 
   const api = { parse, norm, dice, cityOf, storeOf, typeOf, optionFor, xhsKey, kindOf };
   if (typeof module !== 'undefined' && module.exports) module.exports = api;

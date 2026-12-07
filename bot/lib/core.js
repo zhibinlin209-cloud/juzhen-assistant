@@ -88,7 +88,7 @@ function createCore({ cfg, api, log, store }) {
     log(`[表] ${t.name}：${st.rows.length} 条，${st.accts.length} 个账号`);
   }
   const opts = name => ((st.fields || []).find(f => f.name === name) || {}).options || [];
-  const dupOf = p => { const k = P.xhsKey(p.xhs || p.link); const n = P.norm(p.title); return st.rows.find(r => (k && r.key === k) || (p.code && r.code === p.code) || (p.noteId && r.key === 'n:' + p.noteId) || (n.length >= 6 && r.title && P.dice(n, P.norm(r.title)) >= 0.92)); };
+  const dupOf = (p, strict) => { const k = P.xhsKey(p.xhs || p.link); const n = P.norm(p.title); return st.rows.find(r => (k && r.key === k) || (p.code && r.code === p.code) || (p.noteId && r.key === 'n:' + p.noteId) || (!(strict && p.xhs) && n.length >= 6 && r.title && P.dice(n, P.norm(r.title)) >= 0.92)); }; /* strict（攻略平台回填，12-07）：有小红书链接时只按链接/笔记ID/合作码认同一篇，不按标题像不像认——攻略标题都差不多，原来会把新笔记的链接写进飞书里老的那一行，新的那篇就找不到了 */
 
   // 派稿记录（近 45 天、有账号的）按标题找：相似度 ≥ 0.8 认作同一篇
   let pgCache = { at: 0, rows: [] };
@@ -189,8 +189,8 @@ function createCore({ cfg, api, log, store }) {
     const out = { created: [], dups: [], noAcct: [], updated: [] }; const upd = [];
     const rows = [];
     for (const p of posts) {
-      let ex = dupOf(p); if (ex && !opt.rewrite) { out.dups.push(p); continue; }
-      if (p.xhs && api.fetchXhs) { const info = await api.fetchXhs(p.xhs); Object.assign(p, info || {}); if (info && info.id) p.noteId = info.id; ex = ex || dupOf(p); if (ex && !opt.rewrite) { out.dups.push(p); continue; } }
+      let ex = dupOf(p, opt.gl); if (ex && !opt.rewrite) { out.dups.push(p); continue; }
+      if (p.xhs && api.fetchXhs) { const info = await api.fetchXhs(p.xhs); Object.assign(p, info || {}); if (info && info.id) p.noteId = info.id; ex = ex || dupOf(p, opt.gl); if (ex && !opt.rewrite) { out.dups.push(p); continue; } }
       if (opt.extra && (posts.length === 1 || p === posts[0])) Object.entries(opt.extra).forEach(([k, v]) => { if (v) p[k] = v; }); /* 攻略平台回填：合作码、城市、门店、笔记类型由平台直接给（12-05 慧琦） */
       let a = (p.uid && st.accts.find(x => x.uid === p.uid)) || (p.nick && st.accts.find(x => x.name === p.nick));
       p.account = a ? a.name : (p.nick || '');
@@ -206,7 +206,7 @@ function createCore({ cfg, api, log, store }) {
       if (p.account) f['账号昵称'] = p.account; if (a && a.home) f['主页链接'] = a.home; if (person && (opts('人员').includes(person) || person === E.person)) f['人员'] = person;
       if (p.code) f['合作码'] = p.code;
       const c = P.optionFor(p.city, opts('笔记城市')), s = P.optionFor(p.store, opts('笔记门店')), ty = P.optionFor(p.type, opts('笔记类型'));
-      if (c) f['笔记城市'] = c; if (s) f['笔记门店'] = s; if (ty) f['笔记类型'] = ty;
+      if (c) f['笔记城市'] = c; if (s) f['笔记门店'] = s; if (ty) f['笔记类型'] = ty; else if (opt.gl && p.type) log(`[登记] 笔记类型「${p.type}」在飞书选项里没有（${opts('笔记类型').join('/')}），没写`);
       if (p.xhs) f['小红书链接'] = { link: p.xhs, text: p.xhs }; if (p.dp) f['点评链接'] = { link: p.dp, text: p.dp }; if (p.ctrip) f['携程链接'] = p.ctrip; if (p.wx) f['微信贴图'] = { link: p.wx, text: p.wx };
       if (ex) { // 重写：覆盖原来那一行（账号读不出时保留原账号；发布时间读不出时保留原日期）
         if (!p.time) delete f['发布日期']; delete f['投流状态'];
