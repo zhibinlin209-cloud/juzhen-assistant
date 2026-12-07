@@ -700,7 +700,7 @@ ${shopLines}
     if (P.dy && !n.reg.dy) { n.reg.dy = Date.now(); doDy = true; }
     if (ks.length) { const newKs = ks.filter(k => !(n.reg.rowKs || []).includes(k)); const newCode = (n.coopCode || '') !== (n.reg.code || '');
       if (!(n.reg.rowKs || []).length) { n.reg.rowKs = ks; n.reg.row = Date.now(); n.reg.code = n.coopCode || ''; doRow = true; }
-      else if ((newKs.length || newCode) && n.reg.rowKs.includes('xhs')) { n.reg.rowKs = ks; n.reg.code = n.coopCode || ''; doRow = true; } /* 飞书那行有小红书链接：按小红书链接找到同一行更新（补链接、补合作码），不会多出一行 */
+      else if ((newKs.length || newCode) && n.reg.rowKs.some(k => k === 'xhs' || k === 'dp' || k === 'wx')) { n.reg.rowKs = ks; n.reg.code = n.coopCode || ''; doRow = true; } /* 飞书那行有小红书/点评/公众号链接：按这几个链接找到同一行更新（补链接、补合作码），不会多出一行。12-07：原来只认小红书链接，116、117 两篇先交点评/携程/微信、后交小红书，小红书就一直没写进去 */
       else late.push(...newKs); }
     wj(path.join(BD, bid + '.json'), b);
     /* 12-07 慧琦：小红书链接偶尔没登记上 → 原来写飞书之前就记成「已写」，写失败（飞书限流、网络、链接没认出来）就再也不写了。
