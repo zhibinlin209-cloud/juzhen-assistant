@@ -213,6 +213,7 @@ function createCore({ cfg, api, log, store }) {
         if (!p.time) delete f['发布日期']; delete f['投流状态'];
         upd.push({ record_id: ex.id, fields: f }); out.updated.push(Object.assign(p, { person, storeOpt: s, account: p.account || ex.account }));
         if (!p.account && !ex.account) hot.xhs++; continue; }
+      if (opt.extra && opt.extra.onlyUpd) { log(`[登记] 只补不新建：飞书里没找到《${p.title}》那一行，没写`); continue; } /* 攻略平台「补登」：只更新原来那一行 */
       rows.push(f); out.created.push(Object.assign(p, { person, storeOpt: s }));
       if (!p.account) { out.noAcct.push(p); hot.xhs++; }
     }

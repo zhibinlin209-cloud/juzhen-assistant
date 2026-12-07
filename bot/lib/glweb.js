@@ -722,11 +722,11 @@ ${shopLines}
     for (const raw of all) { let u = raw.replace(/[.,;:）)】]+$/, ''); if (!/^https?:\/\//i.test(u)) u = 'https://' + u; const x = PLATS.find(p => p.re.test(u)); if (x) return Object.assign({ url: u }, x); }
     if (t.trim()) log('[攻略平台] 认不出的发布链接：' + t.replace(/\s+/g, ' ').slice(0, 160)); return null; }
   function unpub(bid, no, plat) { const b = getBatch(bid); const n = b && b.notes.find(x => x.no === +no); if (!n) return null; if (plat && n.pubs) { delete n.pubs[plat]; const rest = Object.values(n.pubs); if (!n.pub || n.pub.plat === plat || !n.pub.plat) { if (rest.length) n.pub = rest.sort((x, y) => x.at - y.at)[0]; else delete n.pub; } if (!rest.length) delete n.pubs; } else { delete n.pub; delete n.pubs; } wj(path.join(BD, bid + '.json'), b); return null; } // 只撤这里的记录，飞书里已经写进去的那行不删（红线：不删飞书记录）
-  async function regPub(b, n, k) { // 回填的链接按原来群里登记的路子写进飞书：抖音进抖音表，其余几个平台的链接合在同一行（小红书矩阵号-数据：小红书链接/点评链接/携程链接/微信贴图）
+  async function regPub(b, n, k, o) { // 回填的链接按原来群里登记的路子写进飞书：抖音进抖音表，其余几个平台的链接合在同一行（小红书矩阵号-数据：小红书链接/点评链接/携程链接/微信贴图）
     const a = n.assign || {}; const P = n.pubs || {}; const head = [`《${n.title}》`, a.person ? `人员：${a.person}` : ''];
     if (k === 'dy') return register.douyin([...head, (a.accts || {}).dy ? `账号：${a.accts.dy}` : '', P.dy.url].filter(Boolean).join('\n'));
     const links = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => P[x]).map(x => P[x].url); if (!links.length) return;
-    const r = await register.text([head[1], (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', String(n.title || '').replace(/\s+/g, ' ').trim(), ...links].filter(Boolean).join('\n'), await noteMeta(b, n));
+    const r = await register.text([head[1], (a.accts || {}).xhs ? `账号：${a.accts.xhs}` : '', String(n.title || '').replace(/\s+/g, ' ').trim(), ...links].filter(Boolean).join('\n'), Object.assign(await noteMeta(b, n), o || {}));
     if (!r || !((r.created || []).length + (r.updated || []).length)) throw new Error('飞书没登记上（链接没认出来）：' + links.join(' ')); return r; } /* 12-05：标题紧挨在链接上面一行，解析才认得出是同一篇（原来标题在最上面，隔着人员/账号认不到） */
   /* 12-05 慧琦：飞书「小红书矩阵号-数据」还要填 合作码、笔记城市、笔记门店、笔记类型 → 登记时一起给：
      城市/门店按派发时的定位（点评定位到哪家店最准），再看任务书和标题；笔记类型让便宜模型看标题正文判（逛吃帖/美食贴/品宣帖/互动帖），判不了按规则 */
@@ -1216,6 +1216,11 @@ ${SAMPLE}
         n.check = checkOf(n, B, b); wj(path.join(BD, id + '.json'), b); x.review = id; wj(OCP, L); log(`[爆款改写] ${me.name} 把《${x.title}》放进审稿 ${id}`); return J(res, { ok: true, batch: id }); }
       if (p === '/api/oc/edit' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 20000) || '{}'); const L = rj(OCP, []); const x = L.find(y => y.id === j.id); if (!x) return J(res, { ok: false, error: '没有这篇' }); if (Array.isArray(j.lines)) x.lines = j.lines.map(l => [/^[ymt]$/.test(l[0]) ? l[0] : 'y', String(l[1] || '').slice(0, 120)]).filter(l => l[1]).slice(0, 40); ['title', 'body'].forEach(k => { if (typeof j[k] === 'string') x[k] = j[k].slice(0, k === 'title' ? 30 : 600); }); if (Array.isArray(j.tags)) x.tags = j.tags.slice(0, 8); wj(OCP, L); return J(res, { ok: true }); }
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/seq$/); if (m && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 2000) || '{}'); const b = getBatch(m[1]); if (!b || b.kind !== 'manual') return J(res, { ok: false, error: '只能给写手稿填序号' }); const n = b.notes[0]; n.seq = String(j.seq ?? '').replace(/^[#＃No.\s]+/i, '').trim().slice(0, 20); wj(path.join(BD, b.id + '.json'), b); return J(res, { ok: true, seq: n.seq }); } // 林总 12-02：运营在写手稿上补填/改序号
+      m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/rereg$/); if (m && req.method === 'POST' && isBoss) { /* 12-07 林总：以前登漏的格子（类型/城市/门店/合作码/后交的小红书）补进飞书原来那一行；只更新，找不到那一行就不写，不会多出新行 */
+        const j = JSON.parse(await body(req, 1000) || '{}'); const b = getBatch(m[1]); const n = b && b.notes.find(x => x.no === +j.no); if (!n) throw new Error('没有这一篇');
+        const ks = ['xhs', 'dp', 'ctrip', 'wx'].filter(x => (n.pubs || {})[x]); if (!ks.length) throw new Error('这篇还没有回填链接');
+        if (NTYPES.includes(j.type)) n.ptype = j.type; n.reg = Object.assign(n.reg || {}, { rowKs: ks, code: n.coopCode || '' }); wj(path.join(BD, b.id + '.json'), b);
+        const r = await regPub(b, n, 'xhs', { onlyUpd: 1 }); log(`[攻略平台] 补登飞书《${n.title}》：更新 ${(r.updated || []).length} 行`); return J(res, { ok: true, updated: (r.updated || []).length, type: n.ptype }); }
       m = p.match(/^\/api\/batch\/(g[0-9a-z]+)\/wstore$/); if (m && req.method === 'POST' && canWork) { /* 写手稿手动归到哪家店（写手看板用，林总 12-03）；key 空 = 回到自动认 */
         const b = getBatch(m[1]); if (!b || b.kind !== 'manual') throw new Error('没有这篇写手稿'); const j = JSON.parse(await body(req, 1000)); const k = String(j.key || ''); if (k && !wRows().some(r => r.key === k)) throw new Error('没有这家店');
         if (k) b.wstore = k; else delete b.wstore; wj(path.join(BD, b.id + '.json'), b); return J(res, { ok: true, wkey: wKeyOf(b) }); }
