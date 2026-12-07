@@ -90,9 +90,9 @@ function createOpsReport({ gj, store, chat, log, dyl }) {
     if (best && best.c.total.wow > 0.05) A.push({ lvl: 'good', store: best.store, text: `涨得最好：${S(best)} ${ps(best.c.total.wow)}${best.c.tables.wow != null ? '（开台 ' + ps(best.c.tables.wow) + '）' : ''}` });
     T.alerts = A; return T;
   }
-  function rangeData(from, to, mode) {
+  function rangeData(from, to, mode, cmp) { /* cmp = [对比起, 对比止]：驾驶舱「和谁比」指定的对比时段（12-07），不传照旧 */
     const yday = addDays(ymd(Date.now()), -1); if (to > yday) to = yday; if (from > to) from = to;
-    const P = periods(mode, from, to); const n = span(from, to);
+    const P = periods(mode, from, to); const n = span(from, to); if (cmp && cmp[0] && cmp[1]) { P.prev = [cmp[0], cmp[1]]; P.prevName = '对比期'; }
     const lo = [from, P.prev[0], P.ly[0]].sort()[0]; const R = dailyRows(lo, to);
     const GC = new Map(); const gd = d => { if (!GC.has(d)) GC.set(d, gj.day(d)); return GC.get(d); };
     const days = (f, t) => { const a = []; for (let d = f; d <= t; d = addDays(d, 1)) a.push(d); return a; };

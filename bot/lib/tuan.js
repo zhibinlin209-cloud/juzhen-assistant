@@ -71,7 +71,7 @@ function createTuan({ dataDir, log, dyl, storeOf }) {
     return { last, err: st.err || '', has: cur.H, prevHas: prev.H, y: y.P, w: cur.P, p: prev.P, stores, prods, catalog: st.catalog || [] };
   }
   // 任意时段（驾驶舱选 日/周/月/自定义，林总 12-02）：本期 + 上一期（同样天数），按平台、门店、套餐、每天
-  function range(from, to) {
+  function range(from, to, cmp) {
     const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); if (!ok(from) || !ok(to) || from > to) throw new Error('日期不对');
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) throw new Error('最多选 120 天');
     const z = () => ({ payCnt: 0, payAmt: 0, verCnt: 0, verAmt: 0, refCnt: 0, refAmt: 0 }); const NF = Object.keys(z()); const add = (a, x) => { for (const f of NF) a[f] += +x[f] || 0; };
@@ -80,7 +80,7 @@ function createTuan({ dataDir, log, dyl, storeOf }) {
         for (const [k, o] of Object.entries(A.stores)) for (const p of ['mt', 'dp', 'dy']) for (const x of o[p] || []) { add(P[p], x); dd[p] += +x.payAmt || 0; const s2 = (S[k] = S[k] || { mt: z(), dp: z(), dy: z() }); add(s2[p], x); const gk = p + '|' + String(x.name || '').trim(); const g = G[gk] = G[gk] || Object.assign({ plat: p, name: String(x.name || '').trim(), price: null }, z()); add(g, x); if (x.price) g.price = x.price; }
         D.push(dd); }
       return { P, S, G, H, D }; };
-    const pf = addDays(from, -days), pt = addDays(from, -1); const C = agg(from, to), Pv = agg(pf, pt);
+    const pf = cmp ? cmp[0] : addDays(from, -days), pt = cmp ? cmp[1] : addDays(from, -1); const C = agg(from, to), Pv = agg(pf, pt); /* cmp：驾驶舱「和谁比」指定的对比时段（12-07） */
     const prods = Object.values(C.G).filter(g => g.payCnt || g.verCnt).sort((a, b) => b.payAmt - a.payAmt).slice(0, 40).map(g => Object.assign(g, { prev: (Pv.G[g.plat + '|' + g.name] || {}).payCnt || 0, avg: g.payCnt ? Math.round(g.payAmt / g.payCnt * 10) / 10 : null }));
     const stores = Object.keys(Object.assign({}, C.S, Pv.S)).map(k => ({ store: k, c: C.S[k] || { mt: z(), dp: z(), dy: z() }, p: Pv.S[k] || null })).sort((a, b) => ['mt', 'dp', 'dy'].reduce((t, q) => t + b.c[q].payAmt - a.c[q].payAmt, 0));
     return { from, to, days, pf, pt, P: C.P, PP: Pv.P, has: C.H, phas: Pv.H, stores, prods, daily: C.D, catalog: st.catalog || [], err: st.err || '' };
