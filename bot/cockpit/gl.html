@@ -1496,10 +1496,12 @@ async function cardPage(m) {
       } catch (e) { FILES = null; cb.disabled = false; cb.textContent = `📥 一键保存全部 ${d.pages.length} 张图（原图）`; toast('图片没拿到，网络不好再点一次'); } }; }
   /* 一键带进小红书（林总 12-07 先试小红书）：复制正文＋话题，再把全部图交给系统分享面板，选小红书直接进发笔记页；手机不支持分享图片就不显示 */
   { const xw = $('#cxhsw'), xb = $('#cxhs'); let ok = false; try { ok = !isWx && !!navigator.canShare && navigator.canShare({ files: [new File(['x'], 'a.jpg', { type: 'image/jpeg' })] }) && (isIOS || isAnd); } catch (e) { ok = false; }
-    if (xw && ok && (a.plats || ['xhs']).includes('xhs')) { xw.style.display = 'block'; prep().catch(() => { FILES = null; });
+    if (xw && (isIOS || isAnd) && !isWx && (a.plats || ['xhs']).includes('xhs')) { xw.style.display = 'block'; /* 12-07：手机上都显示，浏览器不支持就点了说清楚（原来直接不显示，林总以为没上） */
+      if (!ok) { xb.style.opacity = '.6'; xb.onclick = () => { toast('这个浏览器不支持把图片分享给小红书'); xb.nextElementSibling.innerHTML = '<b style="color:var(--bad)">这个浏览器不支持一次分享多张图片。</b>换成谷歌浏览器（Chrome）或 Edge 打开这个链接就能用；也可以用上面的按钮存图。'; }; }
+      else { prep().catch(() => { FILES = null; });
       xb.onclick = async () => { let fs0 = null; try { fs0 = await Promise.race([prep(), new Promise(r => setTimeout(() => r(null), 300))]); } catch (e) { FILES = null; }
         if (!fs0) { toast('图片还在准备，等两秒再点一次'); xb.textContent = '⏳ 图片准备中…准备好再点一次'; prep().then(() => { xb.textContent = '📕 一键带进小红书（不用存图）'; }).catch(() => { FILES = null; xb.textContent = '📕 一键带进小红书（不用存图）'; }); return; }
-        copy(text); try { await navigator.share({ files: fs0 }); toast('选了小红书就到发笔记页了：正文长按粘贴'); } catch (e) { if (e.name !== 'AbortError') toast('这个手机分享不了图片，用上面的存图'); } }; } }
+        copy(text); try { await navigator.share({ files: fs0 }); toast('选了小红书就到发笔记页了：正文长按粘贴'); } catch (e) { if (e.name !== 'AbortError') toast('这个手机分享不了图片，用上面的存图'); } }; } } }
   $('#cpall').onclick = async () => { const urls = {}; m.querySelectorAll('[data-cu]').forEach(x => { if (x.value.trim()) urls[x.dataset.cu] = x.value.trim(); }); const cc = $('#ccode') ? $('#ccode').value.trim() : ''; const codeNew = cc && cc !== (n.coopCode || ''); if (!Object.keys(urls).length && !codeNew) return toast('先把链接粘贴到上面的框里'); const miss = (a.plats || ['xhs']).filter(k => !urls[k] && !(n.pubs || {})[k]); if (miss.length && Object.keys(urls).length) return toast('还有 ' + miss.map(k => PLN[k] || k).join('、') + ' 的链接没填：派给你的平台全部发完、链接都贴好，才能提交'); /* 12-05：全部平台填完才能提交 */
     const bt = $('#cpall'); bt.disabled = true; bt.textContent = '提交中…'; const r = await fetch(BASE + '/pubs', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ urls, code: cc }) }).then(r => r.json()).catch(() => ({ error: '网络不好，再试一次' }));
     bt.disabled = false; bt.textContent = '✅ 我发好了，一次提交上面所有链接'; if (r.error && !r.pubs) return toast(r.error);
