@@ -177,11 +177,14 @@ function createZf({ dataDir, log }) {
     sumKey = key; return SUM;
   }
   // 任意时段（驾驶舱右上角选 日/周/月/自定义）：本期 + 紧挨着的上一期（同样天数），林总 12-02
-  function range(from, to, store) {
+  function range(from, to, store, cf, ct) {
     const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); if (!ok(from) || !ok(to) || from > to) throw new Error('日期不对');
     const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) throw new Error('最多选 120 天');
     const closed = n => CLOSED.test(n);
-    const pf = addDays(from, -days), pt = addDays(from, -1); let R = rowsBiz(from, to), RP = rowsBiz(pf, pt);
+    let pf = addDays(from, -days), pt = addDays(from, -1);
+    /* 指定对比时段（上周同期 / 上月同期 / 自定义，林总 12-07）；不传就是紧挨着的上一段同样天数 */
+    if (cf || ct) { if (!ok(cf) || !ok(ct) || cf > ct) throw new Error('对比日期不对'); if (Math.round((Date.parse(ct) - Date.parse(cf)) / 864e5) + 1 > 120) throw new Error('对比时段最多 120 天'); pf = cf; pt = ct; }
+    let R = rowsBiz(from, to), RP = rowsBiz(pf, pt);
     /* 门店下拉：还开着的店（桌访系统里在用的 + 近 60 天和本期上期有记录的），已闭店不出现（林总 12-07） */
     const cnt = {}; for (const r of rowsBiz(addDays(to, -60), to).concat(R, RP)) if (!closed(r.s)) cnt[r.s] = (cnt[r.s] || 0) + 1;
     (st.stores || []).filter(s => s.on && !closed(s.name)).forEach(s => { if (!(s.name in cnt)) cnt[s.name] = 0; });

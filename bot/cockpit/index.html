@@ -235,19 +235,25 @@ function dqRange0(q) {
   if (q.mode === 'month') { const a = a0.slice(0, 8) + '01'; return [a, zD(zD(a, 32).slice(0, 8) + '01', -1)]; }
   return [q.from, q.to];
 }
+/* 对比时段（目前只桌访，林总 12-07）：prev 紧挨着的上一段同样天数 / w 上周同期 / m 上月同期 / c 自定义 */
+const DQC = { prev: '上一段', w: '上周同期', m: '上月同期', c: '对比期' };
+function dqM1(d, end) { const y = +d.slice(0, 4), m = +d.slice(5, 7) - 1, py = m ? y : y - 1, pm = m ? m : 12, last = new Date(Date.UTC(py, pm, 0)).getUTCDate(); const dd = end ? last : Math.min(+d.slice(8, 10), last); return `${py}-${String(pm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; }
+function dqCmp(q) { const c = q.cmp || 'prev'; if (c === 'w') return [zD(q.from, -7), zD(q.to, -7)]; if (c === 'm') return [dqM1(q.from), dqM1(q.to, zD(q.to, 1).slice(8) === '01')]; if (c === 'c' && q.cf && q.ct) return [q.cf, q.ct]; return null; }
 const DSHELL = '<div class="full" id="dBar"></div><div class="full" id="dView" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><div class="empty">正在读取…</div></div>';
 const DV = { biz: { api: 'api/biz', view: D => bizView(D) }, content: { api: 'api/content', view: D => contentView(D) }, ads: { api: 'api/ads', view: D => adsView(D) }, zf: { api: 'api/zf', view: D => zfView(D) }, tuan: { api: 'api/tuan', view: D => tuanView(D) }, rep: { api: 'api/rep', view: D => repView(D) } };
 function dqOpen(k, anchor) { const q = DQ[k] = DQ[k] || { mode: 'r7', anchor }; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); }
 function dqBar(k) {
   const q = DQ[k], b = $('#dBar'); if (!b) return; const M = [['r7', '近7天'], ['r30', '近30天'], ['day', '日'], ['week', '周'], ['month', '月'], ['custom', '自定义']];
   b.innerHTML = `<div class="dbar">${M.map(([m, n]) => `<button class="btn${q.mode === m ? ' on' : ''}" data-zm="${m}">${n}</button>`).join('')}
-    ${q.mode === 'custom' ? `<input type="date" id="dqF" value="${q.from}"> 到 <input type="date" id="dqT" value="${q.to}"><button class="btn" data-zgo>看</button>` : `<button class="btn" data-zs="-1" title="上一段">‹</button><input type="date" id="dqA" value="${q.anchor}" title="点开日历选"><button class="btn" data-zs="1" title="下一段">›</button>`}<span class="dper">${q.from === q.to ? q.from : q.from + ' ~ ' + q.to}</span></div>`;
+    ${q.mode === 'custom' ? `<input type="date" id="dqF" value="${q.from}"> 到 <input type="date" id="dqT" value="${q.to}"><button class="btn" data-zgo>看</button>` : `<button class="btn" data-zs="-1" title="上一段">‹</button><input type="date" id="dqA" value="${q.anchor}" title="点开日历选"><button class="btn" data-zs="1" title="下一段">›</button>`}<span class="dper">${q.from === q.to ? q.from : q.from + ' ~ ' + q.to}</span></div>${k === 'zf' ? (() => { const c = q.cmp || 'prev', r = dqCmp(q); return `<div class="dbar" style="margin-top:6px"><span class="dper">和谁比</span>${Object.entries({ prev: '上一段同样天数', w: '上周同期', m: '上月同期', c: '自定义' }).map(([m, n]) => `<button class="btn${c === m ? ' on' : ''}" data-zc="${m}">${n}</button>`).join('')}${c === 'c' ? `<input type="date" id="dqCF" value="${q.cf || ''}"> 到 <input type="date" id="dqCT" value="${q.ct || ''}"><button class="btn" data-zcgo>比</button>` : ''}<span class="dper">${r ? (r[0] === r[1] ? r[0] : r[0] + ' ~ ' + r[1]) : '紧挨着的前面同样天数'}</span></div>`; })() : ''}`;
   b.onclick = e => { const m = e.target.closest('[data-zm]'); if (m) { q.mode = m.dataset.zm; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); if (q.mode !== 'custom') dqLoad(k); return; }
     const st = e.target.closest('[data-zs]'); if (st) { const n = +st.dataset.zs; q.anchor = q.mode === 'day' ? zD(q.anchor, n) : q.mode === 'week' || q.mode === 'r7' ? zD(q.anchor, 7 * n) : q.mode === 'r30' ? zD(q.anchor, 30 * n) : (n < 0 ? zD(q.from, -1) : zD(q.to, 1)); [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); return; }
+    const zc = e.target.closest('[data-zc]'); if (zc) { q.cmp = zc.dataset.zc; dqBar(k); if (q.cmp !== 'c' || (q.cf && q.ct)) dqLoad(k); return; }
+    if (e.target.closest('[data-zcgo]')) { const f = $('#dqCF').value, t = $('#dqCT').value; if (!f || !t || f > t) return alert('对比日期不对'); q.cf = f; q.ct = t; dqBar(k); dqLoad(k); return; }
     if (e.target.closest('[data-zgo]')) { const f = $('#dqF').value, t = $('#dqT').value; if (!f || !t || f > t) return alert('日期不对'); q.from = f; q.to = t; dqBar(k); dqLoad(k); } };
   const a = $('#dqA'); if (a) a.onchange = () => { if (!a.value) return; q.anchor = a.value; [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); };
 }
-async function dqLoad(k) { const v = $('#dView'), q = DQ[k]; if (!v) return; v.innerHTML = '<div class="empty">正在读取…</div>'; try { const j = await fetch(`${DV[k].api}?from=${q.from}&to=${q.to}${q.store ? '&store=' + encodeURIComponent(q.store) : ''}`, { cache: 'no-store' }).then(r => r.json()); if (!j.ok) throw new Error(j.error || '读不到'); v.innerHTML = DV[k].view(j); } catch (e) { v.innerHTML = `<div class="empty">读取出错：${esc(e.message)}</div>`; } }
+async function dqLoad(k) { const v = $('#dView'), q = DQ[k]; if (!v) return; v.innerHTML = '<div class="empty">正在读取…</div>'; try { const j = await fetch(`${DV[k].api}?from=${q.from}&to=${q.to}${q.store ? '&store=' + encodeURIComponent(q.store) : ''}${dqCmp(q) ? '&cf=' + dqCmp(q)[0] + '&ct=' + dqCmp(q)[1] : ''}`, { cache: 'no-store' }).then(r => r.json()); if (!j.ok) throw new Error(j.error || '读不到'); j.cmpName = DQC[q.cmp || 'prev']; v.innerHTML = DV[k].view(j); } catch (e) { v.innerHTML = `<div class="empty">读取出错：${esc(e.message)}</div>`; } }
 // 共用的小零件：一句话结论、指标卡、横条、涨跌
 const D_md = d => d.slice(5).replace('-', '/'); const D_per = (a, b) => a === b ? D_md(a) : `${D_md(a)} – ${D_md(b)}`;
 const D_sh = n => String(n).replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, '').replace(/店$/, '');
@@ -338,6 +344,7 @@ function repView(D) {
   <div class="blk full"><h3>差评原文 <span>${D.n} 条 · 点一条看全文</span></h3>${D.list.length ? D.list.map(b => `<details class="ad" style="margin-bottom:6px"><summary style="cursor:pointer;list-style:none"><div class="k"><b>${esc(D_sh(b.s))} · ${esc(b.p)}${b.star != null ? ' ' + esc(b.star) + ' 星' : ''}${b.replied === false ? ' <span class="low">未回复</span>' : ''}</b><span class="mono">${esc(b.t || '')}</span></div><div class="why">${esc(b.text.slice(0, 60))}${b.text.length > 60 ? '…' : ''}</div></summary><div class="why" style="white-space:pre-wrap;margin-top:6px;color:var(--text)">${esc(b.text)}</div></details>`).join('') : `<div class="empty">${D.jybOk ? '这段时间点评、美团没有差评原文' : '经营宝这段时间的数据还没有'}</div>`}</div>`;
 }
 function zfView(D) {
+  const cn = esc(D.cmpName || '上一段');
   const md = d => d.slice(5).replace('-', '/'); const sh = n => String(n).replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, '').replace(/店$/, '');
   const per = D.from === D.to ? md(D.from) : `${md(D.from)} – ${md(D.to)}`, pper = D.pf === D.pt ? md(D.pf) : `${md(D.pf)} – ${md(D.pt)}`;
   /* 门店选择（林总 12-07）：放在指标卡下面，选了只算这家店 */
@@ -347,7 +354,7 @@ function zfView(D) {
   const nw = D.T.nw || 0, pnw = D.PT.nw || 0, pp = (a, b) => b ? Math.round(a / b * 100) : 0;
   const ch = D.CH.map(([c, n], i) => { const s1 = pp(n, nw), s0 = pnw ? pp(D.PCH[c] || 0, pnw) : null; return { c, n, s1, d: s0 == null ? null : s1 - s0, col: zcol(c, i) }; });
   const up = ch.filter(x => x.d != null && x.n >= 5).sort((a, b) => b.d - a.d)[0], dn = ch.filter(x => x.d != null && x.n >= 5).sort((a, b) => a.d - b.d)[0];
-  const say = `${per}，${who}桌访 <b>${D.T.n}</b> 桌，其中新客 <b>${nw}</b> 桌。新客最多是从 ${ch.slice(0, 3).map(x => `<b style="color:${x.col}">${esc(x.c)}</b>（${x.s1}%）`).join('、')} 知道我们的。${pnw ? `和上一段（${pper}）比，${up && up.d > 0 ? `涨得最多的是 <b>${esc(up.c)}</b>（多了 ${up.d} 个百分点）` : '各渠道占比没有明显上涨'}${dn && dn.d < 0 ? `，掉得最多的是 <b>${esc(dn.c)}</b>（少了 ${-dn.d} 个百分点）` : ''}。` : ''}`;
+  const say = `${per}，${who}桌访 <b>${D.T.n}</b> 桌，其中新客 <b>${nw}</b> 桌。新客最多是从 ${ch.slice(0, 3).map(x => `<b style="color:${x.col}">${esc(x.c)}</b>（${x.s1}%）`).join('、')} 知道我们的。${pnw ? `和${cn}（${pper}）比，${up && up.d > 0 ? `涨得最多的是 <b>${esc(up.c)}</b>（多了 ${up.d} 个百分点）` : '各渠道占比没有明显上涨'}${dn && dn.d < 0 ? `，掉得最多的是 <b>${esc(dn.c)}</b>（少了 ${-dn.d} 个百分点）` : ''}。` : ''}`;
   const chip = d => d == null || d === 0 ? '<span style="color:var(--faint)">持平</span>' : `<span style="color:${d > 0 ? 'var(--good)' : 'var(--bad)'};font-weight:700">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} 点</span>`;
   const max = Math.max(1, ...ch.map(x => x.s1));
   const bars = ch.map(x => `<div style="display:grid;grid-template-columns:84px 1fr 110px 70px;gap:10px;align-items:center;margin:7px 0"><b style="text-align:right">${esc(x.c)}</b><div style="background:var(--panel);border-radius:6px;height:22px"><div style="width:${x.s1 / max * 100}%;height:100%;background:${x.col};border-radius:6px"></div></div><span class="mono"><b style="font-size:16px">${x.s1}%</b> <small style="color:var(--faint)">${x.n} 桌</small></span>${chip(x.d)}</div>`).join('');
@@ -358,9 +365,9 @@ function zfView(D) {
   const kp = (t, v, s2) => `<div class="kpi"><small>${t}</small><b>${v}</b>${s2 ? `<small>${s2}</small>` : ''}</div>`;
   const maxD = Math.max(1, ...D.daily.map(x => x.n));
   return `<div class="blk full" style="font-size:15px;line-height:1.8">${say}</div>
-  <div class="full kpis">${kp('桌访', D.T.n + ' 桌', D.PT.n ? `上一段 ${D.PT.n} 桌` : '')}${kp('新客占比', pp(nw, D.T.n) + '%', D.PT.n ? `上一段 ${pp(pnw, D.PT.n)}%` : '')}${kp('差评率', bad + '%', pbad != null ? `上一段 ${pbad}%` : '')}${kp('中评', D.T.mid + ' 桌', '')}</div>
+  <div class="full kpis">${kp('桌访', D.T.n + ' 桌', D.PT.n ? `${cn} ${D.PT.n} 桌` : '')}${kp('新客占比', pp(nw, D.T.n) + '%', D.PT.n ? `${cn} ${pp(pnw, D.PT.n)}%` : '')}${kp('差评率', bad + '%', pbad != null ? `${cn} ${pbad}%` : '')}${kp('中评', D.T.mid + ' 桌', '')}</div>
   ${sel}
-  <div class="blk full"><h3>新客从哪知道我们 <span>占这段时间新客的比例 · 箭头是和上一段比</span></h3>${bars}<div class="why" style="margin-top:6px">一桌可以选多个渠道，所以加起来会超过 100%。</div></div>
+  <div class="blk full"><h3>新客从哪知道我们 <span>占这段时间新客的比例 · 箭头是和${cn}比</span></h3>${bars}<div class="why" style="margin-top:6px">一桌可以选多个渠道，所以加起来会超过 100%。</div></div>
   <div class="blk full"><h3>每家店的新客从哪来 <span>色带越长，这个渠道带来的新客越多 · 鼠标放上去看数字</span></h3><div class="why" style="margin-bottom:6px">${legend}</div>${stores || '<div class="empty">—</div>'}</div>
   ${D.daily.length > 1 ? `<div class="blk full"><h3>每天桌访数 <span>红色是差评</span></h3><div style="display:flex;gap:3px;align-items:flex-end;height:110px">${D.daily.map(t => `<div title="${t.d}：${t.n} 桌，新客 ${t.nw}，差评 ${t.bad}" style="flex:1;display:flex;flex-direction:column;justify-content:flex-end;height:100%"><div style="background:var(--bad);height:${t.bad / maxD * 90}px"></div><div style="background:var(--h,#4cc9f0);opacity:.7;height:${(t.n - t.bad) / maxD * 90}px"></div><small style="font-size:10px;color:var(--faint);text-align:center">${D.daily.length <= 31 ? t.d.slice(8) : ''}</small></div>`).join('')}</div></div>` : ''}
   <div class="blk"><h3>中差评里被说得最多的菜</h3>${D.dishes.length ? D.dishes.map(g => `<div class="kid" style="margin-bottom:6px"><i></i><span><b>${esc(g.dish)}</b><br><small>${g.a.map(([a, n]) => esc(a) + (n > 1 ? '×' + n : '')).join('、')} · ${g.st.map(([s2]) => esc(sh(s2))).join('、')}</small></span><span class="mono">${g.n} 次</span></div>`).join('') : '<div class="empty">这段时间中差评没提到具体的菜</div>'}</div>
