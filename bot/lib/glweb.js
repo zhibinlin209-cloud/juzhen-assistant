@@ -792,6 +792,11 @@ ${shopLines}
       if (a && monOf(a.at) === month) for (const p of (a.plats && a.plats.length ? a.plats : ['xhs'])) { const o = get(p); o.out++; if (b.kind === 'manual') o.outW++; if (!pubs[p]) o.todo++; }
       for (const p of Object.keys(pubs)) if (pubs[p] && monOf(pubs[p].at) === month) get(p).pub++; }
     return out; }
+  /* 每个写手这个月交了几篇（初稿）、通过/要改/待审、派发出去、已发布（营销部驾驶舱用，只读，和「写手稿」页 /api/writers 同一个算法） */
+  function writerStat(month) { const W = new Map(); const z = (id, name) => ({ id, name, sub: 0, ok: 0, fix: 0, todo: 0, assigned: 0, pub: 0 });
+    U.users.filter(x => x.role === 'writer' && !x.off).forEach(x => W.set(x.id, z(x.id, x.name)));
+    batches().filter(b => b.kind === 'manual' && bjDay(b.firstAt || b.at).slice(0, 7) === month).forEach(b => { const n = b.notes[0]; if (!n) return; if (!W.has(b.byId)) W.set(b.byId, z(b.byId, b.by)); const w = W.get(b.byId); w.sub++; if (/ok/.test(n.status)) w.ok++; else if (/fix/.test(n.status)) w.fix++; else w.todo++; if (n.assign) w.assigned++; if (n.pub) w.pub++; });
+    return [...W.values()].map(({ id, ...r }) => r).sort((a, c) => c.sub - a.sub); }
   function setTarget(month, key, v) { if (!/^\d{4}-\d{2}$/.test(String(month || ''))) throw new Error('月份不对'); key = String(key || ''); const wk = /^w:/.test(key); const ok = wk ? wRows().some(r => 'w:' + r.key === key) : /^c:/.test(key) ? briefs().some(b => (b.city || '其他') === key.slice(2)) : /^b:/.test(key) ? briefs().some(b => b.id === key.slice(2)) : false; if (!ok) throw new Error('没有这个城市或门店');
     const n = Math.max(0, Math.min(100000, Math.floor(+v || 0))); META.targets = META.targets || {}; const T = META.targets[month] = META.targets[month] || {}; if (n || wk) T[key] = n; else delete T[key]; saveMeta(); return n; }
   function wStoreOp(j) { const L = wStores(); const nm = String(j.name || '').trim().slice(0, 20); const city = String(j.city || '').trim().slice(0, 10); const words = String(j.words || '').split(/[\s、,，]+/).map(x => x.trim()).filter(x => x.length >= 2).slice(0, 10);
@@ -1373,6 +1378,6 @@ ${SAMPLE}
   // 第一次出样稿有几篇失败（模型 JSON 不规范，已修）：把没出满的系统样稿重出一次
   setTimeout(() => { try { if (META.sampled2 || !META.sampled) return; META.sampled2 = Date.now(); saveMeta(); let i = 0; for (const b of batches()) { if (b.by !== '系统样稿' || b.status === 'running' || b.notes.length >= b.n) continue; try { fs.unlinkSync(path.join(BD, b.id + '.json')); } catch (e) { } const l = b.layout; setTimeout(() => generate(b.brief, l, 2, '系统样稿').catch(e => log('[攻略平台] 样稿出错：' + e.message)), (i++) * 20e3); } } catch (e) { log('[攻略平台] 补样稿出错：' + e.message); } }, 60e3);
   setTimeout(() => { try { if (batches().length || !(cfg.qwenKey || cfg.deepseekKey) || META.sampled) return; META.sampled = Date.now(); saveMeta(); const b = briefs()[0]; if (!b) return; ['clean', 'green', 'nav', 'memo'].forEach((l, i) => setTimeout(() => generate(b.id, l, 2, '系统样稿').catch(e => log('[攻略平台] 样稿出错：' + e.message)), i * 20e3)); log('[攻略平台] 开始出样稿'); } catch (e) { log('[攻略平台] 样稿出错：' + e.message); } }, 90e3);
-  return { genCmt, genTasks, handle, generate, LAYOUTS, syncSucai, sucaiFor, _t: { submit, assign, pubs, pub, edit, getBatch, checkManual, makePlans, promptFor, poolOf, briefs, stores, pickLayouts, pinTpl, progress, platStat, setTarget }, bossSetupLink: (h) => setupLink(ensureBoss().id, h || 6) };
+  return { genCmt, genTasks, handle, generate, LAYOUTS, syncSucai, sucaiFor, _t: { submit, assign, pubs, pub, edit, getBatch, checkManual, makePlans, promptFor, poolOf, briefs, stores, pickLayouts, pinTpl, progress, platStat, writerStat, setTarget }, bossSetupLink: (h) => setupLink(ensureBoss().id, h || 6) };
 }
 module.exports = { createGlweb };
