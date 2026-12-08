@@ -32,7 +32,7 @@ async function contentItems(d) {
   loading = (async () => {
     const items = [], errs = [];
     for (const T of TABLES) {
-      let R; try { R = await d.rows(T.name, 40); } catch (e) { errs.push(T.name + '：' + String(e.message || e).slice(0, 60)); continue; }
+      let R; try { R = await d.rows(T.name, 130); /* 130 天：月度总结能看近 4 个月 */ } catch (e) { errs.push(T.name + '：' + String(e.message || e).slice(0, 60)); continue; }
       for (const f of (R && R.rows) || []) {
         if (typeof f['发布日期'] !== 'number') continue;
         const like = maxOf(f, T.like), fav = maxOf(f, T.fav), share = maxOf(f, T.share), cmt = maxOf(f, T.cmt), views = maxOf(f, T.views);
@@ -52,9 +52,58 @@ async function ranks(u, d) {
   return { ok: true, end: to, day: pick(1), week: pick(7), month: pick(30), at: C.at, err: C.err };
 }
 
+/* ---------- 月度账号总结（洛琳 12-08）：每个平台每个号这个月 发了几篇 / 平均曝光 / 平均互动，算「账号权重」和「潜力」 ----------
+ * 都是同一平台里的号互相比（排名百分位，0–100），不是平台官方的权重：
+ *   权重 = 平均曝光 40% + 平均互动 40% + 发布篇数 20%（没有播放数的平台：平均互动 80% + 篇数 20%）
+ *   潜力 = 平均曝光 35% + 平均互动 35% + 比上月的涨势 30%（上月没发的按中间算）；单篇好但发得少 → 多发最划算
+ * 曝光、互动都是现在的累计数，月初发的比月底发的多跑了几天。 */
+const mean = a => a.length ? a.reduce((s, x) => s + x, 0) / a.length : null;
+const pctRank = (v, arr) => { if (v === null || v === undefined) return null; const a = arr.filter(x => x !== null && x !== undefined); if (a.length <= 1) return 0.5; return (a.filter(x => x < v).length + (a.filter(x => x === v).length - 1) / 2) / (a.length - 1); }; /* 同平台里排第几（0 = 最低，1 = 最高，并列取中间） */
+function statOf(L) {
+  const V = L.map(x => x.views).filter(x => x !== null), E = L.map(x => x.eng), sv = V.reduce((s, x) => s + x, 0);
+  const ev = L.filter(x => x.views !== null).reduce((s, x) => s + x.eng, 0);
+  const best = L.slice().sort((p, q) => (q.views || 0) - (p.views || 0) || q.eng - p.eng)[0];
+  return { n: L.length, views: V.length ? sv : null, avgV: V.length ? Math.round(mean(V)) : null, eng: E.reduce((s, x) => s + x, 0), avgE: Math.round(mean(E) || 0), er: sv ? Math.round(ev / sv * 1000) / 10 : null, boosted: L.filter(x => x.boosted).length, best: best ? { title: best.title, ds: best.ds, views: best.views, eng: best.eng } : null };
+}
+async function accounts(u, d) {
+  const y = bjDate(Date.now() - 864e5); let m = String(u.searchParams.get('month') || ''); if (!/^\d{4}-\d{2}$/.test(m) || m > y.slice(0, 7)) m = y.slice(0, 7);
+  const pm = addDay(m + '-01', -1).slice(0, 7), mEnd = m === y.slice(0, 7) ? y : addDay(addDay(m + '-01', 32).slice(0, 7) + '-01', -1);
+  const days = Math.round((Date.parse(mEnd) - Date.parse(m + '-01')) / 864e5) + 1;
+  const C = await contentItems(d), months = [...new Set(C.items.map(x => x.ds.slice(0, 7)))].filter(x => x <= y.slice(0, 7)).sort().reverse().slice(0, 4);
+  const out = {};
+  for (const T of TABLES) {
+    const P = C.items.filter(x => x.plat === T.plat), cur = P.filter(x => x.ds.slice(0, 7) === m && x.ds <= mEnd), prev = P.filter(x => x.ds.slice(0, 7) === pm);
+    const by = (L) => { const g = {}; for (const x of L) (g[x.acc || '没写账号'] = g[x.acc || '没写账号'] || []).push(x); return g; };
+    const G = by(cur), GP = by(prev), hasV = cur.some(x => x.views !== null);
+    const A = Object.keys(G).map(acc => { const s = statOf(G[acc]), p = GP[acc] ? statOf(GP[acc]) : null; const byV = !!(p && s.avgV !== null && p.avgV), base = !p ? null : byV ? s.avgV / p.avgV : (p.avgE ? s.avgE / p.avgE : null); /* 两个月都有曝光才比曝光，不然比互动 */ return Object.assign({ acc, prev: p ? { n: p.n, avgV: p.avgV, avgE: p.avgE } : null, chg: base === null || !isFinite(base) ? null : Math.round((base - 1) * 100), chgBy: byV ? '曝光' : '互动', perWeek: Math.round(s.n / days * 7 * 10) / 10 }, s); });
+    const aV = A.map(x => x.avgV), aE = A.map(x => x.avgE), aN = A.map(x => x.n), aC = A.map(x => x.chg), medN = A.length ? A.map(x => x.n).sort((p, q) => p - q)[Math.floor((A.length - 1) / 2)] : 0;
+    for (const a of A) {
+      const rv = pctRank(a.avgV, aV), re = pctRank(a.avgE, aE), rn = pctRank(a.n, aN), rc = a.chg === null ? 0.5 : pctRank(a.chg, aC);
+      const q = hasV && rv !== null ? (rv + re) / 2 : re; /* 单篇表现 */
+      a.weight = Math.round(100 * (hasV && rv !== null ? 0.4 * rv + 0.4 * re + 0.2 * rn : 0.8 * re + 0.2 * rn));
+      a.potential = Math.round(100 * (0.7 * q + 0.3 * rc)); a.q = Math.round(q * 100);
+      const tags = [], tip = [];
+      if (a.n < 3) tags.push('样本少');
+      if (a.weight >= 70) tags.push('主力');
+      if (a.potential >= 65 && a.n <= medN) { tags.push('潜力大'); tip.push('单篇效果排前面但发得少，多发最划算'); }
+      else if (a.potential >= 65) { tags.push('潜力大'); tip.push('单篇好、发得也勤，可以挑好的投流放大'); }
+      if (a.chg !== null && a.prev && a.prev.n >= 2 && a.chg >= 30) { tags.push('在涨'); tip.push(`单篇${a.chgBy}比上月涨 ${a.chg}%`); }
+      if (a.chg !== null && a.prev && a.prev.n >= 2 && a.chg <= -30) { tags.push('在掉'); tip.push(`单篇${a.chgBy}比上月掉 ${-a.chg}%，看看内容方向`); }
+      if (rn >= 0.7 && q < 0.35 && a.n >= 3) { tags.push('发得多效果弱'); tip.push('发得多但单篇偏弱，先改内容再加量'); }
+      if (!a.prev) tags.push('上月没发');
+      a.tags = tags; a.tip = tip.join('；');
+    }
+    A.sort((p, q) => q.weight - p.weight || q.potential - p.potential);
+    const partial = m === y.slice(0, 7), S = statOf(cur), SP = statOf(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev);
+    out[T.plat] = { hasV, accs: A, sum: { accN: A.length, n: S.n, views: S.views, eng: S.eng, avgV: S.avgV, avgE: S.avgE, er: S.er }, prev: { accN: Object.keys(by(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev)).length, n: SP.n, views: SP.views, eng: SP.eng, avgV: SP.avgV, avgE: SP.avgE }, top: A.filter(x => x.n >= 2).sort((p, q) => q.potential - p.potential).slice(0, 3).map(x => x.acc) };
+  }
+  return { ok: true, month: m, prevMonth: pm, partial: m === y.slice(0, 7), from: m + '-01', to: mEnd, days, months, plats: out, at: C.at, err: C.err };
+}
+
 async function handle(name, u, d) {
   if (name === 'hello') return { ok: true, msg: '营销部接口正常' };
   if (name === 'ranks') return ranks(u, d);
+  if (name === 'accounts') return accounts(u, d);
   return null;
 }
 
