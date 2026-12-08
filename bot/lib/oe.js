@@ -249,8 +249,10 @@ function createOe({ dataDir, log, notify }) {
       for (const [d, o] of Object.entries(DAYS)) { const inC = d >= from && d <= to, inP = d >= pf && d <= pt; if (!inC && !inP) continue; for (const [id, r] of Object.entries(o)) { if (inC) { add(C, r); add(A[id] = A[id] || z(), r); } if (inP) { add(P, r); add(AP[id] = AP[id] || z(), r); } } }
       for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) daily.push(Object.assign({ d }, Object.values(DAYS[d] || {}).reduce(add, z())));
       const PJ = {}; for (const [d, o] of Object.entries(PROJ)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = x.id || x.name; PJ[k] = PJ[k] || Object.assign({ name: x.name || x.id }, z()); add(PJ[k], x); } }
-      let last = '', lastCost = ''; for (const [d, o] of Object.entries(DAYS)) { if (d > last) last = d; if (d > lastCost && Object.values(o).some(r => r.cost > 0)) lastCost = d; }
-      return { last, lastCost, C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (ACC[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
+      let last = '', lastCost = '', first = ''; const MON = {}, lo = bj(-365).slice(0, 7); /* months = 过去一年每个月合计（和选的时间段无关）：本期没花费时驾驶舱直接摆出来，不用自己选日期；first = 存着的最早一天（那个月不满一个月，页面上要写明从哪天起） */
+      for (const [d, o] of Object.entries(DAYS)) { if (!first || d < first) first = d; const m = d.slice(0, 7); if (m >= lo) { const a = MON[m] = MON[m] || Object.assign({ m }, z()); for (const r of Object.values(o)) add(a, r); }
+        if (d > last) last = d; if (d > lastCost && Object.values(o).some(r => r.cost > 0)) lastCost = d; }
+      return { last, lastCost, first, months: Object.values(MON).filter(x => x.cost > 0).sort((a, b) => a.m < b.m ? -1 : 1).map(x => Object.assign(x, { cost: Math.round(x.cost * 100) / 100 })), C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (ACC[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
         daily, proj: Object.values(PJ).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost).slice(0, 15) };
     };
     const today = bj(); const H = []; for (const L of Object.values(D.hours[today] || {})) (L || []).forEach((r, h) => { if (r) H[h] = add(H[h] || z(), r); });

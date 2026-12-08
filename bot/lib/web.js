@@ -117,8 +117,9 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
     const bad = F.stores.reduce((s, r) => s + r.dpBad + r.mtBad + (r.wmBad || 0) + (r.dyBad || 0), 0);
     const C = F.content || {}; const cy = Object.values(C).reduce((s, v) => s + v.yesterday, 0), c7 = Object.values(C).reduce((s, v) => s + v.last7, 0);
     const partial = reported > 0 && known > reported; // 半夜和清晨日报还没收全：数字只是已收到的几家，要说清楚
-    const chan = (fn, none) => { try { const L = fn ? fn() : []; if (L.some(x => x.已授权)) return '已授权，取数在接'; if (L.some(x => x.有密钥)) return '密钥已录，等授权'; } catch (e) { } return none; }; // 原来写死「接口待申请」，早就不是了
-    const chJg = chan(jgStatus, '应用已建，等录密钥授权'), chOe = chan(oeStatus, '应用已通过，等录密钥授权');
+    const chanDay = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 10); /* live()：数据已经拉下来过就写「已接通」（12-08 晚：取数早通了，页面还写着「取数在接」） */
+    const chan = (fn, none, live, liveTxt) => { try { const L = fn ? fn() : []; if (L.some(x => x.已授权)) { let ok = false; try { ok = !!(live && live()); } catch (e) { } return ok ? liveTxt : '已授权，取数在接'; } if (L.some(x => x.有密钥)) return '密钥已录，等授权'; } catch (e) { } return none; }; // 原来写死「接口待申请」，早就不是了
+    const chJg = chan(jgStatus, '应用已建，等录密钥授权', () => jgd && jgd.summary(chanDay, chanDay, chanDay, chanDay).ok, '已接通，每天上午更新，数据在这一页上面「小红书聚光」'), chOe = chan(oeStatus, '应用已通过，等录密钥授权', () => oe && oe.summary(chanDay, chanDay, chanDay, chanDay).ok, '已接通，每小时更新，数据在这一页上面「抖音本地推」');
     // 待拍板：同一家店同一种提醒每天都会新生成一条（美团评分一直 4.4 就天天一条），攒成一大串。「待定」里同店同类的并成一条，页面上点一次按钮整组处理
     const gkey = t => t.type === '投放建议' ? 'ad|' + t.id : t.type + '|' + String(t.title).replace(/[\d.,，%+\-→←\s]+/g, '#');
     const groups = new Map(), shown = []; const dayOf = t => (String(t.detail).match(/\d{1,2}\/\d{1,2}/) || [''])[0];
