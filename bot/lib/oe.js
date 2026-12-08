@@ -108,11 +108,20 @@ function createOe({ dataDir, log, notify }) {
   const dayOf = r => String(r.stat_time_day || r.stat_time_hour || r.stat_datetime || r.date || '').slice(0, 10);
   const hourOf = r => { const m = String(r.stat_time_hour || r.stat_datetime || '').match(/\s(\d{1,2})/); return m ? Number(m[1]) : -1; };
   const bj = (k = 0) => new Date(Date.now() + 8 * 3600e3 + k * 864e5).toISOString().slice(0, 10);
+  const LOCAL0 = ['1854460703331337']; /* 已知的本地推投放账户「YES也是大排档」（AGENTS.md 第 8 节），列不出来时兜底 */
   let pulling = null, lastPull = { at: 0, ok: false, msg: '还没拉过' };
   async function accounts(T) {
     /* 授权时返回的账户号不一定都是本地推账户：挨个试一下账户报表，能查的才算；顺带用 oauth2/advertiser/get 拿名字 */
     const D = rdD(); const ids = (T.advertiser_ids || []).map(String);
     try { const a = apps()[String(T.app_id)]; if (a) { const d = await get('oauth2/advertiser/get/', { access_token: T.access_token, app_id: T.app_id, secret: a.secret }, T.access_token); for (const x of arrOf(d)) { const id = String(x.advertiser_id || x.account_id || ''); if (id) { if (!ids.includes(id)) ids.push(id); if (x.advertiser_name || x.account_name) D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name, role: x.account_role || '' }); } } } } catch (e) { log('[巨量取数] 读账户名没成：' + e.message); }
+    /* 授权给的常是纵横组织（公司级）账号：用 2/customer_center/advertiser/list（account_source=LOCAL）列出下面的本地推投放账户 */
+    for (const cc of (T.advertiser_ids || []).map(String)) {
+      try { for (let page = 1; page <= 5; page++) { const d = await get('2/customer_center/advertiser/list/', { cc_account_id: cc, account_source: 'LOCAL', page, page_size: 100 }, T.access_token); const L = arrOf(d);
+          for (const x of L) { const id = String(x.advertiser_id || x.account_id || ''); if (!id) continue; if (!ids.includes(id)) ids.push(id); D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name || (D.accts[id] || {}).name, cc }); if (D.accts[id].local === false) D.accts[id].chk = 0; }
+          const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break; } }
+      catch (e) { if (!/40002|40001|doesn't exist|无权限/.test(e.message)) log('[巨量取数] 列本地推账户没成：' + e.message); }
+    }
+    for (const id of LOCAL0) if (!ids.includes(id)) ids.push(id);
     const ok = [];
     for (const id of ids) {
       if (D.accts[id] && D.accts[id].local === false && Date.now() - (D.accts[id].chk || 0) < 7 * 864e5) continue;
