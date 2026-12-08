@@ -180,7 +180,8 @@
         await sleep(rand(8000, 15000));
       }
       // 抖音：补账号 + 点赞/评论/转发（服务器读不到抖音）
-      try { const d = await srv('/lib/dy/pending?limit=5'); for (const it of d.items || []) {
+      /* 带上「现在真正在跑」的插件版本（文件自动更新了、但没点重新加载时，这里还是老版本）：服务器只把抖音图文派给 2.33.6 以上的，老版本读图文会把别人视频的数写进飞书 */
+      try { const d = await srv('/lib/dy/pending?limit=5&v=' + encodeURIComponent(chrome.runtime.getManifest().version)); for (const it of d.items || []) {
         await nav(it.link); let st = await msg({ type: 'rm:status' }, 8000); if (st && st.blocked) { if (!(await waitUnblock(st.blocked))) break; await nav(it.link); }
         const rp = await msg({ type: 'rm:readPost', maxComments: 0 }, 45000); const pp = (rp && rp.post) || {};
         if (!(pp.author || pp.likes !== undefined)) { try { await srv('/lib/dy/fill', { table: it.table, rec: it.rec, err: (rp && (rp.error || (rp.blocked ? '被拦：' + rp.blocked : ''))) || '没读到作品' }); } catch (e) { } }

@@ -110,6 +110,8 @@
     d.collects = d.collects ?? num('[data-e2e="video-player-collect"]');
     d.shares = d.shares ?? num('[data-e2e="video-player-share"]');
     d.author = d.author || firstTxt(['[data-e2e="video-author-title"]', '[data-e2e="feed-video-nickname"]', '[data-e2e="user-info"] h1'], scope);
+    /* 图文（/note/ 页）：作者名不在 h1 里，在 note-detail 里 user-info 那块的主页链接上（第一个链接是头像、没有字，取第一个有字的）。12-09 查到：12 月素人号 33 条图文，点赞读到了、账号一直没补上 */
+    if (!d.author) { const nd = $('[data-e2e="note-detail"]'); if (nd) d.author = $$('[data-e2e="user-info"]', nd).flatMap(u => [u].concat($$('a[href*="/user/"]', u))).filter(el => el.tagName === 'A').map(a => (a.innerText || '').trim().split('\n')[0].trim()).find(Boolean) || ''; }
     if (!d.desc) d.desc = (document.title || '').replace(/\s*-\s*抖音\s*$/, '');
     if (!d.tags.length) d.tags = tagsFrom(d.desc);
     d.title = String(d.desc || '').split('\n')[0].replace(/#[^\s#]+/g, '').trim().slice(0, 40);

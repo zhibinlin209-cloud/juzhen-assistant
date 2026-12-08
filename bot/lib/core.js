@@ -129,12 +129,15 @@ function createCore({ cfg, api, log, store }) {
   }
   // 抖音：近 14 天登记的作品，没账号或没点赞数的，交给插件在办公室电脑打开读（服务器读不到抖音）
   const triedDy = {}; let dyFilling = false;
-  async function dyPending(limit) {
-    hot.dy = 0;
+  async function dyPending(limit, opt) {
+    hot.dy = 0; let held = 0;
     const names = cfg.videoTables || ['最新-抖音矩阵号-数据', '抖音素人号-数据']; const out = [], allL = []; const since = Date.now() - 14 * 864e5; const app = await appToken();
     for (const n of names) { const T = await loadT(n); if (!T || !T.linkCol) continue; let pt = ''; const recs = [];
       do { const d = await api.call('POST', `/bitable/v1/apps/${app}/tables/${T.id}/records/search`, { filter: { conjunction: 'and', conditions: [{ field_name: '发布日期', operator: 'isGreater', value: ['ExactDate', String(since)] }] } }, Object.assign({ page_size: 500 }, pt ? { page_token: pt } : {})); recs.push(...(d.items || [])); pt = d.has_more ? d.page_token : ''; } while (pt);
-      recs.forEach(r => { const f = r.fields || {}; const link = (String(val(f[T.linkCol]) || '').match(/https?:\/\/\S+/) || [])[0]; if (!link) return; allL.push(link); const acc = String(val(f[T.accCol]) || '').trim(); const day = Math.floor(Date.now() / 864e5);
+      recs.forEach(r => { const f = r.fields || {}; const link = (String(val(f[T.linkCol]) || '').match(/https?:\/\/\S+/) || [])[0]; if (!link) return; allL.push(link);
+        /* 没更新的插件（2.33.6 之前）读抖音图文会出错：网页版打不开的图文，页面会自动放别人的视频，老插件把那条视频的作者、点赞写进这一行（12-09 查到飞书里已有好几行，当晚还在新增）。所以图文、以及没写「发布内容」认不出是不是图文的行，只派给更新过的插件 */
+        const kind = String(val(f['发布内容']) || ''); if (!(opt && opt.notes) && (!kind || /图文/.test(kind))) { held++; return; }
+        const acc = String(val(f[T.accCol]) || '').trim(); const day = Math.floor(Date.now() / 864e5);
         // 缺账号：最多试 3 次；只缺数据：每天读一次（数据会涨，14 天内每天更新）
         const n0 = triedDy[r.record_id] || 0; const ok = !acc ? n0 < 3 : triedDy[r.record_id + ':' + day] === undefined;
         if (ok) out.push({ table: T.name, rec: r.record_id, link, needAcc: !acc, date: f['发布日期'] || 0 }); });
@@ -144,7 +147,8 @@ function createCore({ cfg, api, log, store }) {
       if (todo.length) { dyFilling = true; (async () => { let n = 0; for (const l of todo) { try { const i = await api.fetchDouyin(l); if (i && i.id) { rememberDy(dyKey(l), i.id); n++; } } catch (e) { } await new Promise(r => setTimeout(r, 1500)); } dyFilling = false; if (n) { log(`[抖音登记] 旧短链解析出作品 ID ${n} 条`); names.forEach(x => { vt[x] = null; }); } })(); } }
     out.sort((a, b) => (b.needAcc - a.needAcc) || (b.date - a.date));
     const pick = out.slice(0, limit || 5); const day = Math.floor(Date.now() / 864e5); pick.forEach(x => { triedDy[x.rec] = (triedDy[x.rec] || 0) + 1; triedDy[x.rec + ':' + day] = 1; });
-    if (pick.length) log(`[抖音登记] 插件来取待补 ${pick.length} 条（共 ${out.length} 条待补）`);
+    if (pick.length) log(`[抖音登记] 插件来取待补 ${pick.length} 条（共 ${out.length} 条待补）${held ? `；这个插件还没更新到 2.33.6，${held} 条图文（含没写发布内容的）先不派给它` : ''}`);
+    else if (held && Date.now() - (dyPending.heldAt || 0) > 3600e3) { dyPending.heldAt = Date.now(); log(`[抖音登记] 来取待补的插件还没更新到 2.33.6，${held} 条图文（含没写发布内容的）先不派给它（每小时记一次）`); }
     return pick;
   }
   async function dyFill(table, rec, info) {
