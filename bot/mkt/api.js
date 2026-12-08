@@ -164,12 +164,39 @@ function xhskw(u, d) {
   return { ok: true, unit, last, cur: { from: cur.from, to: cur.to, label: cur.label, v: C.t }, prev: Pv.n ? { from: pf, to: pt, v: Pv.t } : null, periods: per, words, monthAt: st.monthAt, err: st.err };
 }
 
+/* 团购·单店页（洛琳 12-08：团购页要有总览 + 每家店一页）：和总览同样的字段，只算这一家店；
+ * 另返回 storeList（这段时间和对比期有团购的店，按卖出金额排）给页面做门店切换 */
+function tuanStore(u, d) {
+  const T = d.tuan; if (!T || !T.dayAll) return { ok: false, error: '团购数据没接上' };
+  const ok = x => /^\d{4}-\d{2}-\d{2}$/.test(x), from = String(u.searchParams.get('from') || ''), to = String(u.searchParams.get('to') || ''), store = String(u.searchParams.get('store') || '');
+  if (!ok(from) || !ok(to) || from > to) return { ok: false, error: '日期不对' };
+  const add1 = (x, k) => new Date(Date.parse(x + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) return { ok: false, error: '最多选 120 天' };
+  let pf = add1(from, -days), pt = add1(from, -1); const cf = String(u.searchParams.get('cf') || ''), ct = String(u.searchParams.get('ct') || '');
+  if (cf || ct) { if (!ok(cf) || !ok(ct) || cf > ct) return { ok: false, error: '对比日期不对' }; pf = cf; pt = ct; }
+  const PL = ['mt', 'dp', 'dy'], z = () => ({ payCnt: 0, payAmt: 0, verCnt: 0, verAmt: 0, refCnt: 0, refAmt: 0 }), NF = Object.keys(z()), ad = (a, x) => { for (const f of NF) a[f] += +x[f] || 0; };
+  const agg = (f, t) => { const P = { mt: z(), dp: z(), dy: z() }, G = {}, H = { mt: 0, dy: 0 }, D = [], ALL = {};
+    for (let x = f; x <= t; x = add1(x, 1)) { const Y = T.dayAll(x); if (Y.has.mt) H.mt++; if (Y.has.dy) H.dy++; const dd = { d: x, mt: 0, dp: 0, dy: 0 };
+      for (const [k, o] of Object.entries(Y.stores)) for (const p of PL) for (const it of o[p] || []) { ALL[k] = (ALL[k] || 0) + (+it.payAmt || 0); if (k !== store) continue; ad(P[p], it); dd[p] += +it.payAmt || 0; const gk = p + '|' + String(it.name || '').trim(); const g = G[gk] = G[gk] || Object.assign({ plat: p, name: String(it.name || '').trim(), price: null }, z()); ad(g, it); if (it.price) g.price = it.price; }
+      D.push(dd); }
+    return { P, G, H, D, ALL }; };
+  const C = agg(from, to), Pv = agg(pf, pt);
+  const prods = Object.values(C.G).filter(g => g.payCnt || g.verCnt || g.refCnt).sort((a, b) => b.payAmt - a.payAmt).map(g => Object.assign(g, { prev: (Pv.G[g.plat + '|' + g.name] || {}).payCnt || 0, avg: g.payCnt ? Math.round(g.payAmt / g.payCnt * 10) / 10 : null }));
+  const storeList = Object.keys(Object.assign({}, C.ALL, Pv.ALL)).sort((a, b) => (C.ALL[b] || 0) - (C.ALL[a] || 0));
+  /* 门店页访问（洛琳 12-08）：抖音 = 生意经门店日报（访问次数/人数、点团购商品）；美团/点评 = 经营宝核心指标（曝光/访问/购买人数，只取这三个） */
+  const dyP = (f, t) => { if (!d.dyl) return null; const r = d.dyl.range(f, t), o = r.stores[store]; return o ? { pv: o.pv || 0, uv: o.uv || 0, click: o.click || 0, n: o.days || 0 } : (r.n ? { pv: 0, uv: 0, click: 0, n: 0 } : null); };
+  const mtP = (f, t) => { if (!d.jybDay) return null; const o = { view: 0, visit: 0, buy: 0, n: 0 }; for (let x = f; x <= t; x = add1(x, 1)) { const j = d.jybDay(x), c = j && j.stores && j.stores[store] && j.stores[store].core; if (!c) continue; o.n++; o.view += (c['曝光人数'] || {}).v || 0; o.visit += (c['访问人数'] || {}).v || 0; o.buy += (c['购买人数'] || {}).v || 0; } return o.n ? o : null; };
+  const poi = { dy: dyP(from, to), dyp: dyP(pf, pt), mt: mtP(from, to), mtp: mtP(pf, pt) };
+  return { ok: true, store, from, to, days, pf, pt, P: C.P, PP: Pv.P, has: C.H, phas: Pv.H, stores: [], prods, daily: C.D, storeList, poi };
+}
+
 async function handle(name, u, d) {
   if (name === 'hello') return { ok: true, msg: '营销部接口正常' };
   if (name === 'ranks') return ranks(u, d);
   if (name === 'accounts') return accounts(u, d);
   if (name === 'dyvisit') return dyvisit(u, d);
   if (name === 'xhskw') return xhskw(u, d);
+  if (name === 'tuan') return tuanStore(u, d);
   return null;
 }
 

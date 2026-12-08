@@ -239,7 +239,7 @@ const DQC = { prev: '上一段', w: '上周同期', m: '上月同期', c: '对�
 function dqM1(d, end) { const y = +d.slice(0, 4), m = +d.slice(5, 7) - 1, py = m ? y : y - 1, pm = m ? m : 12, last = new Date(Date.UTC(py, pm, 0)).getUTCDate(); const dd = end ? last : Math.min(+d.slice(8, 10), last); return `${py}-${String(pm).padStart(2, '0')}-${String(dd).padStart(2, '0')}`; }
 function dqCmp(q) { const c = q.cmp || 'prev'; if (c === 'w') return [zD(q.from, -7), zD(q.to, -7)]; if (c === 'm') return [dqM1(q.from), dqM1(q.to, zD(q.to, 1).slice(8) === '01')]; if (c === 'c' && q.cf && q.ct) return [q.cf, q.ct]; return null; }
 const DSHELL = '<div class="full" id="dBar"></div><div class="full" id="dView" style="display:grid;gap:16px;grid-template-columns:repeat(auto-fit,minmax(min(100%,420px),1fr))"><div class="empty">正在读取…</div></div>';
-const DV = { biz: { api: 'api/biz', view: D => bizView(D) }, content: { api: 'api/content', view: D => contentView(D) }, ads: { api: 'api/ads', view: D => adsView(D) }, zf: { api: 'api/zf', view: D => zfView(D) }, tuan: { api: 'api/tuan', view: D => tuanView(D) }, rep: { api: 'api/rep', view: D => repView(D) } };
+const DV = { biz: { api: 'api/biz', view: D => bizView(D) }, content: { api: 'api/content', view: D => contentView(D) }, ads: { api: 'api/ads', view: D => adsView(D) }, zf: { api: 'api/zf', view: D => zfView(D) }, tuan: { api: 'api/tuan', view: D => tuTabs(D) + (D.store ? tuanStoreView(D) : tuanView(D)) }, rep: { api: 'api/rep', view: D => repView(D) } };
 function dqOpen(k, anchor) { const q = DQ[k] = DQ[k] || { mode: 'r7', anchor }; if (q.mode !== 'custom') [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); }
 function dqBar(k) {
   const q = DQ[k], b = $('#dBar'); if (!b) return; const M = [['r7', '近7天'], ['r30', '近30天'], ['day', '日'], ['week', '周'], ['month', '月'], ['custom', '自定义']];
@@ -252,7 +252,7 @@ function dqBar(k) {
     if (e.target.closest('[data-zgo]')) { const f = $('#dqF').value, t = $('#dqT').value; if (!f || !t || f > t) return alert('日期不对'); q.from = f; q.to = t; dqBar(k); dqLoad(k); } };
   const a = $('#dqA'); if (a) a.onchange = () => { if (!a.value) return; q.anchor = a.value; [q.from, q.to] = dqRange(q); dqBar(k); dqLoad(k); };
 }
-async function dqLoad(k) { const v = $('#dView'), q = DQ[k]; if (!v) return; v.innerHTML = '<div class="empty">正在读取…</div>'; try { const j = await fetch(`${DV[k].api}?from=${q.from}&to=${q.to}${q.store ? '&store=' + encodeURIComponent(q.store) : ''}${dqCmp(q) ? '&cf=' + dqCmp(q)[0] + '&ct=' + dqCmp(q)[1] : ''}`, { cache: 'no-store' }).then(r => r.json()); if (!j.ok) throw new Error(j.error || '读不到'); j.cmpName = DQC[q.cmp || 'prev']; if (dqCmp(q)) j.prevName = j.cmpName; v.innerHTML = DV[k].view(j); } catch (e) { v.innerHTML = `<div class="empty">读取出错：${esc(e.message)}</div>`; } }
+async function dqLoad(k) { const v = $('#dView'), q = DQ[k]; if (!v) return; v.innerHTML = '<div class="empty">正在读取…</div>'; try { const j = await fetch(`${k === 'tuan' && q.store ? 'api/m/tuan' : DV[k].api}?from=${q.from}&to=${q.to}${q.store ? '&store=' + encodeURIComponent(q.store) : ''}${dqCmp(q) ? '&cf=' + dqCmp(q)[0] + '&ct=' + dqCmp(q)[1] : ''}`, { cache: 'no-store' }).then(r => r.json()); if (!j.ok) throw new Error(j.error || '读不到'); j.cmpName = DQC[q.cmp || 'prev']; if (dqCmp(q)) j.prevName = j.cmpName; v.innerHTML = DV[k].view(j); } catch (e) { v.innerHTML = `<div class="empty">读取出错：${esc(e.message)}</div>`; } }
 // 共用的小零件：一句话结论、指标卡、横条、涨跌
 const D_md = d => d.slice(5).replace('-', '/'); const D_per = (a, b) => a === b ? D_md(a) : `${D_md(a)} – ${D_md(b)}`;
 const D_sh = n => String(n).replace(/^(深圳|广州|佛山|珠海|东莞|惠州)/, '').replace(/店$/, '');
@@ -265,6 +265,38 @@ const D_bar = (label, val, max, col, right, extra) => `<div class="dbr"><b>${lab
 const D_days = (daily, keys, cols, fmtTip) => { const tot = x => keys.reduce((t, k2) => t + (x[k2] || 0), 0); const mx = Math.max(1, ...daily.map(tot)); return `<div class="dday">${daily.map(x => `<div title="${esc(fmtTip(x))}"><div class="stk">${keys.map((k2, i) => `<i style="height:${(x[k2] || 0) / mx * 100}%;background:${cols[i]}"></i>`).reverse().join('')}</div><small>${daily.length <= 31 ? x.d.slice(8) : ''}</small></div>`).join('')}</div>`; };
 // 团购（林总 12-02 改版）
 const PLC = { mt: '#ffc300', dp: '#ff8a3d', dy: '#e83e8c' }, PLN = { mt: '美团', dp: '点评', dy: '抖音' };
+/* 团购页：总览 + 每家店一页（洛琳 12-08） */
+let TUL = [];
+function tuTabs(D) { const L = D.storeList || (D.stores || []).map(x => x.store); if (L.length) TUL = L; const cur = (DQ.tuan || {}).store || ''; return `<div class="full rkp" id="tuTabs"><button class="rkt${!cur ? ' on' : ''}" data-tus="" style="--c:#a78bfa">📋 总览</button>${TUL.map(s => `<button class="rkt${cur === s ? ' on' : ''}" data-tus="${esc(s)}" style="--c:#a78bfa">${esc(D_sh(s))}</button>`).join('')}</div>`; }
+document.addEventListener('click', e => { const b = e.target.closest('[data-tus]'); if (!b || !DQ.tuan) return; e.preventDefault(); DQ.tuan.store = b.dataset.tus; dqLoad('tuan'); });
+function tuanStoreView(D) {
+  const cn = esc(D.cmpName || '上一段'), PL = ['mt', 'dp', 'dy'], per = D_per(D.from, D.to), nm = esc(D_sh(D.store));
+  const pdays = Math.round((Date.parse(D.pt) - Date.parse(D.pf)) / 864e5) + 1, prevOk = D.phas.mt >= pdays * 0.8 && D.phas.dy >= pdays * 0.8;
+  const sum = (P, ks, f) => ks.reduce((t, k2) => t + ((P && P[k2]) ? P[k2][f] : 0), 0);
+  const miss = []; if (D.has.mt < D.days) miss.push(`美团/点评只拉到 ${D.has.mt}/${D.days} 天`); if (D.has.dy < D.days) miss.push(`抖音只拉到 ${D.has.dy}/${D.days} 天`);
+  const O = D.poi || {}, pc2 = (a, b) => b ? D_chg(D_pc(a, b)) : '';
+  const kp = (t, ks, f, u) => { const v = sum(D.P, ks, f), w = sum(D.PP, ks, f); return D_kp(t, D_f(v) + u, prevOk ? `${cn} ${D_f(w)}${u} ${D_chg(D_pc(v, w))}` : ''); };
+  const kpP = (t, c, pv, f) => D_kp(t, c ? D_f(c[f]) : '—', c && pv ? `${cn} ${D_f(pv[f])} ${pc2(c[f], pv[f])}` : '');
+  /* 一个平台一块：卖出金额、卖出数量、核销金额、核销数量 + 门店页（POI）访问量、点击量 */
+  const card = (title, col, ks, poi) => `<div class="blk full"><h3 style="color:${col}">${title} <span>团购 · 箭头和${cn}比</span></h3>
+    <div class="kpis">${kp('卖出金额', ks, 'payAmt', ' 元')}${kp('卖出数量', ks, 'payCnt', ' 张')}${kp('核销金额', ks, 'verAmt', ' 元')}${kp('核销数量', ks, 'verCnt', ' 张')}</div>
+    ${ks.length > 1 ? `<div class="why" style="margin:6px 0 0;font-size:13px">${ks.map(k2 => `${PLN[k2]}：卖 ${D_f(D.P[k2].payCnt)} 张 / ${D_f(D.P[k2].payAmt)} 元，核销 ${D_f(D.P[k2].verCnt)} 张 / ${D_f(D.P[k2].verAmt)} 元`).join('；')}</div>` : ''}
+    ${sum(D.P, ks, 'refAmt') ? `<div class="why" style="margin:4px 0 0;font-size:13px">退款 ${D_f(sum(D.P, ks, 'refCnt'))} 张、${D_f(sum(D.P, ks, 'refAmt'))} 元</div>` : ''}
+    <div class="sec" style="margin-top:10px">门店页流量（POI）</div>${poi}</div>`;
+  const dyPoi = O.dy ? `<div class="kpis">${kpP('访问次数', O.dy, O.dyp, 'pv')}${kpP('访问人数', O.dy, O.dyp, 'uv')}${kpP('点击团购商品', O.dy, O.dyp, 'click')}</div><div class="why" style="font-size:12px;color:var(--faint)">抖音来客·生意经门店日报 · ${O.dy.n} 天有数</div>` : '<div class="why">这段时间没有这家店的抖音门店页数据。</div>';
+  const mtPoi = O.mt ? `<div class="kpis">${kpP('曝光人数', O.mt, O.mtp, 'view')}${kpP('访问人数', O.mt, O.mtp, 'visit')}${kpP('购买人数', O.mt, O.mtp, 'buy')}</div><div class="why" style="font-size:12px;color:var(--faint)">美团经营宝（美团 + 点评合在一起）· ${O.mt.n} 天有数 · 经营宝只给人数，没有访问次数和点击次数</div>` : '<div class="why">这段时间没有这家店的美团经营宝数据。</div>';
+  const all = f => sum(D.P, PL, f), allP = f => sum(D.PP, PL, f);
+  const say = `${per}，<b>${nm}</b> 团购一共卖出 <b>${D_f(all('payCnt'))}</b> 张、<b>${D_f(all('payAmt'))}</b> 元，核销 <b>${D_f(all('verCnt'))}</b> 张、<b>${D_f(all('verAmt'))}</b> 元${prevOk && allP('payAmt') ? `，卖出金额比${cn}${D_chg(D_pc(all('payAmt'), allP('payAmt')))}` : ''}。美团·点评卖 ${D_f(sum(D.P, ['mt', 'dp'], 'payAmt'))} 元，抖音卖 ${D_f(D.P.dy.payAmt)} 元。${miss.length ? `<br><small style="color:var(--faint)">注意：${miss.join('，')}，数字偏少。</small>` : ''}`;
+  const mxG = Math.max(...D.prods.map(g => g.payAmt), 1);
+  return `${D_say(say)}
+  <div class="full kpis">${kp('卖出金额（合计）', PL, 'payAmt', ' 元')}${kp('卖出数量（合计）', PL, 'payCnt', ' 张')}${kp('核销金额（合计）', PL, 'verAmt', ' 元')}${kp('核销数量（合计）', PL, 'verCnt', ' 张')}</div>
+  ${card('🟡 美团 · 点评', PLC.mt, ['mt', 'dp'], mtPoi)}
+  ${card('🎵 抖音', PLC.dy, ['dy'], dyPoi)}
+  <div class="blk full"><h3>每天卖出 <span>${PL.map(k2 => `<i class="dlg" style="background:${PLC[k2]}"></i>${PLN[k2]}`).join(' ')}</span></h3>${D_days(D.daily, PL, PL.map(k2 => PLC[k2]), x => `${x.d}：美团 ${D_f(x.mt)}、点评 ${D_f(x.dp)}、抖音 ${D_f(x.dy)} 元`)}</div>
+  ${(() => { const tc = D.prods.reduce((t, g) => t + g.payCnt, 0), ta = D.prods.reduce((t, g) => t + g.payAmt, 0); if (!tc) return ''; const L = D.prods.filter(g => g.payCnt).sort((a, b) => b.payCnt - a.payCnt), pct = (a, b) => b ? Math.round(a / b * 1000) / 10 : 0;
+    return `<div class="blk full"><h3>各套餐卖出占比 <span>按卖出张数算占比（共 ${D_f(tc)} 张），后面是金额占比</span></h3><div style="display:flex;height:14px;border-radius:7px;overflow:hidden;margin:4px 0 10px">${L.map(g => `<div title="${esc(PLN[g.plat] + ' ' + g.name)} ${pct(g.payCnt, tc)}%" style="width:${g.payCnt / tc * 100}%;background:${PLC[g.plat]};border-right:1px solid var(--bg,#111)"></div>`).join('')}</div>${L.map(g => D_bar(`<span style="color:${PLC[g.plat]}">${PLN[g.plat]}</span>`, g.payCnt, L[0].payCnt, PLC[g.plat], `${pct(g.payCnt, tc)}% <small>${D_f(g.payCnt)} 张 · 金额占 ${pct(g.payAmt, ta)}%</small>`, `<span class="dnm">${esc(g.name)}</span>`)).join('')}</div>`; })()}
+  <div class="blk full"><h3>这家店的套餐 <span>${D.prods.length} 个 · 价格：美团/点评是售价，抖音是平均成交价 · 箭头是卖出张数和${cn}比</span></h3>${D.prods.length ? `<table class="dtb" style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left">平台</th><th style="text-align:left">套餐</th><th>价格</th><th>卖出</th><th>卖出金额</th><th>核销</th><th>核销金额</th></tr>${D.prods.map(g => `<tr><td style="text-align:left;color:${PLC[g.plat]}">${PLN[g.plat]}</td><td style="text-align:left">${esc(g.name)}<div class="dbt" style="height:4px;margin-top:3px"><div style="width:${Math.max(1, g.payAmt / mxG * 100)}%;background:${PLC[g.plat]}"></div></div></td><td class="mono">${g.price ? '¥' + g.price : g.avg ? '均 ¥' + g.avg : '—'}</td><td class="mono">${D_f(g.payCnt)} 张 ${prevOk && g.prev ? D_chg(D_pc(g.payCnt, g.prev)) : ''}</td><td class="mono">${D_f(g.payAmt)}</td><td class="mono">${D_f(g.verCnt)} 张</td><td class="mono">${D_f(g.verAmt)}</td></tr>`).join('')}</table>` : '<div class="empty">这段时间没有卖出的套餐</div>'}</div>`;
+}
 function tuanView(D) {
   const cn = esc(D.cmpName || '上一段');
   const PL = ['mt', 'dp', 'dy'], tot = (P, f) => PL.reduce((t, k2) => t + ((P && P[k2]) ? P[k2][f] : 0), 0); const per = D_per(D.from, D.to), pper = D_per(D.pf, D.pt);
