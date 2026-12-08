@@ -145,7 +145,7 @@ function createBi({ dataDir, log, gj }) {
   const day = d => rd(file(d));
   // 对照：BI 营业额 vs 管家实收（同一天同一家店）
   function compare(from, to) {
-    if (!hasApp()) return null; const rows = [];
+    if (!hasApp() && !hasMt()) return { rows: [], mt: false, none: true, lastOk: 0, err: '' }; /* 还没录密钥：页面上写明白，不是悄悄不显示（12-09） */ const rows = [];
     for (let d = from; d <= to; d = addDays(d, 1)) { const M = mday(d), B = M ? { stores: Object.fromEntries(Object.entries(M.stores || {}).map(([s, v]) => [s, { total: v.total, dine: v.dine, takeout: v.takeout, group: r2(v.tuan.mt + v.tuan.dy), src: 'mt' }])) } : day(d); if (!B) continue; let G = null; try { G = gj && gj.has && !gj.has(d) ? null : gj.day(d); } catch (e) { }
       const gs = {}; for (const [k, v] of Object.entries((G && G.stores) || {})) { const c = canon(k); if (c) gs[c] = v; }
       for (const [s, b] of Object.entries(B.stores || {})) { const g = gs[s]; rows.push({ d, store: s, bi: b.total, biDine: b.dine, biTake: b.takeout, biGroup: b.group, src: b.src === 'mt' ? 'mt' : 'bi', gj: g ? r2(g.total) : null, gjDine: g && g.dine != null ? r2(g.dine) : null, gjTake: g && g.takeout != null ? r2(g.takeout) : null, diff: g ? r2(b.total - g.total) : null, pct: g && g.total ? Math.round((b.total - g.total) / g.total * 1000) / 10 : null }); } }
@@ -161,6 +161,13 @@ function createBi({ dataDir, log, gj }) {
   function status() { const ls = dir => { try { return fs.readdirSync(dir).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort(); } catch (e) { return []; } }; const files = ls(DIR), mf = ls(MDIR);
     return { acct: hasApp(), days: files.length, first: (files[0] || '').slice(0, 10), last: (files[files.length - 1] || '').slice(0, 10), lastOk: st.lastOk || 0, err: st.err || '',
       mt: hasMt(), mtDays: mf.length, mtFirst: (mf[0] || '').slice(0, 10), mtLast: (mf[mf.length - 1] || '').slice(0, 10), mtOk: st.mtOk || 0, mtErr: st.mtErr || '', orgs: st.orgs ? st.orgs.list.length : 0 }; }
-  return { setApp, test, pull, tick, day, compare, status, hasApp, hasMt, mtPull, mday, tuanPos };
+  /* 读完之后自己和管家实收对一遍，给群里回一句（只说对上几个、差多少个百分点，不带营业额） */
+  function checkText(from, to) {
+    try { const R = ((compare(from, to) || {}).rows || []).filter(x => x.pct != null); if (!R.length) return '管家那边这几天还没有数，暂时对不了。';
+      const bad = R.filter(x => Math.abs(x.pct) > 1); const w = bad.slice().sort((a, b) => Math.abs(b.pct) - Math.abs(a.pct))[0];
+      return `和管家实收对了 ${R.length} 店次：${R.length - bad.length} 个差在 1% 以内` + (bad.length ? `，${bad.length} 个差得多（最多的是 ${w.d.slice(5)} ${w.store.replace(/^(深圳|广州|珠海|惠州|佛山)/, '')}，差 ${w.pct}%）` : '，都对得上') + '。明细在 AI 驾驶舱「经营」详情最下面。';
+    } catch (e) { return ''; }
+  }
+  return { setApp, test, pull, tick, day, compare, status, hasApp, hasMt, mtPull, mday, tuanPos, checkText };
 }
 module.exports = { createBi, canon };

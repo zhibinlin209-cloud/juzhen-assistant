@@ -508,14 +508,14 @@ async function setup() {
         else ls.push('没带 extsync_ 同步凭证，只能看 BI 自己同步的那几家店。');
         await reply(m.message_id, ls.join('\n'));
         const y = new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y7 = new Date(Date.now() - 7 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
-        if (sync) bi.mtPull(y7, y).then(r => reply(m.message_id, r.ok ? `✅ 美团直连读完：${r.days.length} 天、${r.n} 店次${r.errs ? `（${r.errs} 处没读到，发「BI状态」看）` : ''}` : '⚠️ 美团直连没读到：' + r.err).catch(() => { })).catch(() => { });
+        if (sync) bi.mtPull(y7, y).then(r => reply(m.message_id, r.ok ? `✅ 美团直连读完：${r.days.length} 天、${r.n} 店次${r.errs ? `（${r.errs} 处没读到，发「BI状态」看）` : ''}\n${bi.checkText(y7, y)}` : '⚠️ 美团直连没读到：' + r.err).catch(() => { })).catch(() => { });
         else if (tok) bi.pull(new Date(Date.now() - 3 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y).catch(() => { });
       } catch (e) { await reply(m.message_id, '⚠️ BI 密钥没录进去：' + String(e.message).slice(0, 120) + '\n格式：BI密钥 wbpk_开头的应用Key extro_开头的只读Token extsync_开头的同步凭证（空格隔开，发完撤回）'); }
       return; }
     if (text && /^\s*(BI状态|拉BI)\s*$/i.test(text) && m.chat_id === dailyChatNow()) {
-      const st = bi.status(); if (!st.acct) { await reply(m.message_id, '还没录 BI 账号。在这个群发：BI密钥 应用Key 只读Token 同步凭证（发完撤回）'); return; }
+      const st = bi.status(); if (!st.acct && !st.mt) { await reply(m.message_id, '还没录 BI 账号。在这个群发：BI密钥 应用Key 只读Token 同步凭证（发完撤回）'); return; }
       const y = new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y7 = new Date(Date.now() - 7 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
-      if (/拉/.test(text)) { const r = st.mt ? await bi.mtPull(y7, y) : await bi.pull(y7, y); await reply(m.message_id, r.ok ? `✅ 拉到 ${r.days.length} 天、${r.n} 店次${r.errs ? `（${r.errs} 处没读到）` : ''}` : '⚠️ 没拉到：' + r.err); return; }
+      if (/拉/.test(text)) { const r = st.mt ? await bi.mtPull(y7, y) : await bi.pull(y7, y); await reply(m.message_id, r.ok ? `✅ 拉到 ${r.days.length} 天、${r.n} 店次${r.errs ? `（${r.errs} 处没读到）` : ''}\n${bi.checkText(y7, y)}` : '⚠️ 没拉到：' + r.err); return; }
       const tm = t => t ? new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '没有';
       await reply(m.message_id, (st.mt ? `美团直连：${st.orgs} 个门店号，存了 ${st.mtDays} 天（${st.mtFirst || '-'} ~ ${st.mtLast || '-'}），上次成功 ${tm(st.mtOk)}${st.mtErr ? '，最近出错：' + st.mtErr : ''}\n` : '美团直连：没录同步凭证\n') + `BI 自己同步的：存了 ${st.days} 天（${st.first || '-'} ~ ${st.last || '-'}），上次成功 ${tm(st.lastOk)}${st.err ? '，最近出错：' + st.err : ''}`); return; }
     if (text && /^\s*桌访账号\s/.test(text) && m.chat_id === dailyChatNow() && sid === boss) { // 林总录入桌访驾驶舱专用账号（只存服务器）；认得「网址… 用户名… 密码…」这种带字样的写法
@@ -959,9 +959,11 @@ async function setup() {
     } catch (e) { log('[领稿] 定时提醒出错：' + e.message); }
   }, 60e3);
   setTimeout(async () => { // 自检：经营日报群昨晚到现在的消息（谁发的、是不是日报）和群成员
+    /* 群里会发「巨量密钥 …」「BI密钥 …」「桌访账号 … 密码」这类消息：日志里只留到「密钥/密码/账号」这个词为止，后面一个字不记；别的长串字母数字也遮掉（12-09：12-08 那条巨量密钥的头 12 位被记进过日志） */
+    const logSafe = t => { t = String(t || '').replace(/\s+/g, ' '); const k = t.match(/密钥|密码|账号|用户名|口令|凭证|token|secret|wbpk_|extro_|extsync_/i); if (k) t = t.slice(0, k.index + (/_$/.test(k[0]) ? 0 : k[0].length)) + '（后面不记）'; return t.replace(/[A-Za-z0-9_\-]{12,}/g, '[…]').slice(0, 48); };
     try { const chat = dailyChatNow(); if (!chat) return; const start = Math.floor(Date.now() / 1000) - 16 * 3600; const ms = []; let pt = '';
       do { const d = await call('GET', '/im/v1/messages', null, Object.assign({ container_id_type: 'chat', container_id: chat, start_time: String(start), sort_type: 'ByCreateTimeAsc', page_size: 50 }, pt ? { page_token: pt } : {})); ms.push(...(d.items || [])); pt = d.has_more ? d.page_token : ''; } while (pt);
-      log(`[自检·日报群] 近 16 小时 ${ms.length} 条消息：` + ms.map(x => { const f = flatten(x.msg_type, (x.body || {}).content); return `${new Date(+x.create_time + 8 * 3600e3).toISOString().slice(5, 16)} ${(x.sender || {}).sender_type}/${String((x.sender || {}).id || '').slice(-6)} ${x.msg_type} ${(f.text || '').replace(/\s+/g, ' ').slice(0, 40)}`; }).join(' | '));
+      log(`[自检·日报群] 近 16 小时 ${ms.length} 条消息：` + ms.map(x => { const f = flatten(x.msg_type, (x.body || {}).content); return `${new Date(+x.create_time + 8 * 3600e3).toISOString().slice(5, 16)} ${(x.sender || {}).sender_type}/${String((x.sender || {}).id || '').slice(-6)} ${x.msg_type} ${logSafe(f.text)}`; }).join(' | '));
       ms.filter(x => (x.sender || {}).sender_type === 'app' && !String((x.sender || {}).id || '').endsWith('badd00')).slice(-2).forEach(x => log('[自检·日报群] 其他机器人原始消息：' + String((x.body || {}).content || '').slice(0, 900)));
       const mm = await call('GET', `/im/v1/chats/${chat}/members`, null, { member_id_type: 'open_id', page_size: 100 }); log(`[自检·日报群] 成员：${(mm.items || []).map(x => x.name).join('、')}`);
       const ci = await call('GET', `/im/v1/chats/${chat}`, null, {}); log(`[自检·日报群] 群信息：人数 ${ci.user_count}，机器人数 ${ci.bot_count}，外部群 ${ci.external}`);
