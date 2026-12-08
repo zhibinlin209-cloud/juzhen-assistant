@@ -48,7 +48,7 @@ async function contentItems(d) {
 async function ranks(u, d) {
   const y = bjDate(Date.now() - 864e5); let to = String(u.searchParams.get('to') || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || to > y) to = y;
   const C = await contentItems(d);
-  const pick = n => { const a = addDay(to, -(n - 1)); const L = C.items.filter(x => x.ds >= a && x.ds <= to); return { views: L.filter(x => x.views !== null).sort((p, q) => q.views - p.views).slice(0, 60), eng: L.filter(x => x.eng > 0).sort((p, q) => q.eng - p.eng).slice(0, 60) }; };
+  const pick = n => { const a = addDay(to, -(n - 1)); const L = C.items.filter(x => x.ds >= a && x.ds <= to && (x.views !== null || x.eng > 0)); return TABLES.flatMap(T => { const P = L.filter(x => x.plat === T.plat), mv = Math.max(0, ...P.map(x => x.views || 0)), me = Math.max(0, ...P.map(x => x.eng)); /* 综合分 = 播放占这个榜最高的比例 × 50 + 互动占最高的比例 × 50；整张表没播放数（素人号）就只看互动 */ return P.map(x => Object.assign({}, x, { score: Math.round(mv ? (x.views || 0) / mv * 50 + (me ? x.eng / me * 50 : 0) : (me ? x.eng / me * 100 : 0)) })).sort((p, q) => q.score - p.score || (q.views || 0) - (p.views || 0)).slice(0, 30); }); };
   return { ok: true, end: to, day: pick(1), week: pick(7), month: pick(30), at: C.at, err: C.err };
 }
 
@@ -97,7 +97,8 @@ async function accounts(u, d) {
     const partial = m === y.slice(0, 7), S = statOf(cur), SP = statOf(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev);
     out[T.plat] = { hasV, accs: A, sum: { accN: A.length, n: S.n, views: S.views, eng: S.eng, avgV: S.avgV, avgE: S.avgE, er: S.er }, prev: { accN: Object.keys(by(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev)).length, n: SP.n, views: SP.views, eng: SP.eng, avgV: SP.avgV, avgE: SP.avgE }, top: A.filter(x => x.n >= 2).sort((p, q) => q.potential - p.potential).slice(0, 3).map(x => x.acc) };
   }
-  return { ok: true, month: m, prevMonth: pm, partial: m === y.slice(0, 7), from: m + '-01', to: mEnd, days, months, plats: out, at: C.at, err: C.err };
+  let gl = null; try { const sum = P => { const o = { target: 0, made: 0, ok: 0, out: 0, pub: 0, wait: 0 }; for (const c of (P && P.cities) || []) for (const k of Object.keys(o)) o[k] += +c[k] || 0; o.need = Math.max(0, o.target - o.pub); return o; }; const G = d.gl ? d.gl(m) : null; if (G) gl = { w: sum(G.w), ai: sum(G.ai), left: G.w ? G.w.left : 0, stores: ((G.w && G.w.cities) || []).flatMap(c => c.stores || []).filter(s => s.target || s.made || s.pub).map(s => ({ name: s.name, city: s.city, target: s.target, made: s.made, ok: s.ok, out: s.out, pub: s.pub, wait: s.wait })) }; } catch (e) { gl = { err: String(e.message || e).slice(0, 80) }; }
+  return { ok: true, month: m, prevMonth: pm, partial: m === y.slice(0, 7), gl, from: m + '-01', to: mEnd, days, months, plats: out, at: C.at, err: C.err };
 }
 
 async function handle(name, u, d) {
