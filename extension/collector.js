@@ -275,6 +275,8 @@
     if (b && all) { try { chrome.runtime.sendMessage({ type: 'rm:verify', on: true, why: b, url: location.href }); } catch (e) { } const t0 = Date.now(); while (blocked() && Date.now() - t0 < 20 * 60e3) await sleep(3000); try { chrome.runtime.sendMessage({ type: 'rm:verify', on: false, ok: !blocked() }); } catch (e) { } if (blocked()) return { ok: false, blocked: blocked() }; await sleep(2000); }
     if (xhs && /笔记不存在|无法浏览|已被删除|内容已删除/.test((document.body.innerText || '').slice(0, 2000)) && !$('#detail-title')) return { ok: false, error: '笔记已删除或无法查看' };
     const id = postId();
+    /* 抖音：这条作品网页版打不开时（「你要观看的图文不存在」），页面会自动放别人的视频，不能把那条的数当成这条的。等一下，看是这条作品的数据先到、还是「不存在」先出来 */
+    if (!xhs) { const gone = () => /你要观看的.{0,8}不存在/.test((document.body && document.body.innerText || '').slice(0, 4000)); await waitFor(() => D.detail[id] || gone(), 4000); if (gone() && !D.detail[id]) return { ok: false, error: '抖音网页版打不开这条（作品不存在，或只能在 App 里看），没读数' }; }
     const base = window.__rmRead ? window.__rmRead() : { ok: false };
     const post = Object.assign({ url: location.href }, base.ok ? base.data : {});
     if (!post.time) post.time = parseTime(post.publishedText) || idTime(id) || null;

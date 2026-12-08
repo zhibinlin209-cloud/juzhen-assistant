@@ -118,6 +118,8 @@
 
   function read() {
     const host = location.hostname;
+    /* 抖音网页版打不开的作品（图文居多）：页面写「你要观看的图文不存在」，下面自动放一条别人的视频。以前会把那条视频的作者、点赞当成这一条的（12-09 查到飞书里 6 行这样的错数），现在直接说没读到 */
+    if (/douyin\.com$/.test(host) && /你要观看的.{0,8}不存在/.test((document.body && document.body.innerText || '').slice(0, 4000))) return { ok: false, error: '抖音网页版打不开这条（作品不存在，或只能在 App 里看），没读数' };
     const d = /xiaohongshu\.com$/.test(host) ? readXhs() : /douyin\.com$/.test(host) ? readDouyin() : null;
     if (!d) return { ok: false, error: '这个页面不是小红书或抖音' };
     d.url = location.href;
