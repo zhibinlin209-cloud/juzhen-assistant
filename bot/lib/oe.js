@@ -21,8 +21,10 @@ function createOe({ dataDir, log, notify }) {
 
   function setSecret(appId, secret) { const a = rd(APP_F); a.apps = a.apps || {}; a.apps[String(appId)] = { secret: String(secret), at: Date.now() }; wr(APP_F, a); log(`[巨量授权] 应用 ${appId} 的密钥已录入`); }
 
+  /* 巨量的账户号有 19 位，超过 JS 数字精度（7481248322653521956 会变成 …522000）：解析前把 16 位以上的整数改成字符串 */
+  const bigStr = t => String(t).replace(/([:\[,]\s*)(-?\d{16,})(?=\s*[,\]}])/g, '$1"$2"');
   async function post(kind, body) {
-    const r = await fetch(API + kind + '/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }).then(x => x.json());
+    const r = await fetch(API + kind + '/', { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body), signal: AbortSignal.timeout(20000) }).then(x => x.text()).then(t => JSON.parse(bigStr(t)));
     if (!r || r.code !== 0 || !r.data || !r.data.access_token) throw new Error(`${kind} 失败：${(r && (r.message || r.code)) || '无返回'}`);
     return r.data;
   }
@@ -82,7 +84,7 @@ function createOe({ dataDir, log, notify }) {
     const qs = Object.entries(q).filter(([, v]) => v != null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : v)).join('&');
     let err = null;
     for (const b of BASES) {
-      try { const r = await fetch(b + gw + (qs ? '?' + qs : ''), { headers: { 'Access-Token': tk }, signal: AbortSignal.timeout(30000) }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { }
+      try { const r = await fetch(b + gw + (qs ? '?' + qs : ''), { headers: { 'Access-Token': tk }, signal: AbortSignal.timeout(30000) }); const t = await r.text(); let j = null; try { j = JSON.parse(bigStr(t)); } catch (e) { }
         if (!j) { err = new Error(`${gw} 返回不是 JSON（HTTP ${r.status}）`); continue; }
         if (j.code !== 0) { const e = new Error(`${gw} ${j.code} ${String(j.message || '').slice(0, 80)}`); e.code = j.code; throw e; }
         return j.data || {};
@@ -112,7 +114,7 @@ function createOe({ dataDir, log, notify }) {
   let pulling = null, lastPull = { at: 0, ok: false, msg: '还没拉过' };
   async function accounts(T) {
     /* 授权时返回的账户号不一定都是本地推账户：挨个试一下账户报表，能查的才算；顺带用 oauth2/advertiser/get 拿名字 */
-    const D = rdD(); const ids = (T.advertiser_ids || []).map(String);
+    const D = rdD(); const ids = (T.advertiser_ids || []).map(String).filter(id => !(id.length >= 17 && /000$/.test(id))); /* 以前存坏了精度的号去掉，靠下面 oauth2/advertiser/get 拿准的 */
     try { const a = apps()[String(T.app_id)]; if (a) { const d = await get('oauth2/advertiser/get/', { access_token: T.access_token, app_id: T.app_id, secret: a.secret }, T.access_token); for (const x of arrOf(d)) { const id = String(x.advertiser_id || x.account_id || ''); if (id) { if (!ids.includes(id)) ids.push(id); if (x.advertiser_name || x.account_name) D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name, role: x.account_role || '' }); } } } } catch (e) { log('[巨量取数] 读账户名没成：' + e.message); }
     /* 授权给的常是纵横组织（公司级）账号：用 2/customer_center/advertiser/list（account_source=LOCAL）列出下面的本地推投放账户 */
     for (const cc of (T.advertiser_ids || []).map(String)) {
@@ -124,7 +126,6 @@ function createOe({ dataDir, log, notify }) {
     for (const id of LOCAL0) if (!ids.includes(id)) ids.push(id);
     const ok = [];
     for (const id of ids) {
-      if (D.accts[id] && D.accts[id].local === false && Date.now() - (D.accts[id].chk || 0) < 3600e3) continue;
       try { await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(-1), bj(-1)); D.accts[id] = Object.assign(D.accts[id] || {}, { local: true, chk: Date.now() }); ok.push(id); }
       catch (e) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, chk: Date.now(), why: e.message.slice(0, 120) }); log(`[巨量取数] 账户 ${id}${D.accts[id].name ? '（' + D.accts[id].name + '）' : ''} 查不了本地推报表：` + e.message.replace(/v3\.0\/local\/report\/account\/get\/ /, '')); }
     }
