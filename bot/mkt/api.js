@@ -65,6 +65,19 @@ function statOf(L) {
   const best = L.slice().sort((p, q) => (q.views || 0) - (p.views || 0) || q.eng - p.eng)[0];
   return { n: L.length, views: V.length ? sv : null, avgV: V.length ? Math.round(mean(V)) : null, eng: E.reduce((s, x) => s + x, 0), avgE: Math.round(mean(E) || 0), er: sv ? Math.round(ev / sv * 1000) / 10 : null, boosted: L.filter(x => x.boosted).length, best: best ? { title: best.title, ds: best.ds, views: best.views, eng: best.eng } : null };
 }
+/* 抖音矩阵号「发了几批」（洛琳 12-08）：一批 = 所有矩阵号在一两天内各发一条（24 个号左右就是 24 条左右）。
+ * 按发布日期从早到晚走：一批最多跨 2 天；同一个号在这批里已经发过了，就算下一批开始。
+ * 一批里的号 ≥ 号总数的 60% 算「完整一批」，不够的算「零散」。号总数 = 近两个月发过内容的矩阵号。 */
+function batchesOf(L, poolN) {
+  const out = []; let cur = null;
+  for (const x of L.slice().sort((p, q) => p.ds < q.ds ? -1 : p.ds > q.ds ? 1 : 0)) {
+    const acc = x.acc || '没写账号';
+    if (!cur || x.ds > addDay(cur.from, 1) || cur.accs.has(acc)) { cur = { from: x.ds, to: x.ds, n: 0, accs: new Set(), eng: 0, views: 0, hasV: false }; out.push(cur); }
+    cur.to = x.ds; cur.n++; cur.accs.add(acc); cur.eng += x.eng; if (x.views !== null) { cur.views += x.views; cur.hasV = true; }
+  }
+  const need = Math.max(1, Math.ceil(poolN * 0.6));
+  return out.map(b => ({ from: b.from, to: b.to, n: b.n, accN: b.accs.size, full: b.accs.size >= need, views: b.hasV ? b.views : null, eng: b.eng, avgV: b.hasV ? Math.round(b.views / b.n) : null, avgE: Math.round(b.eng / b.n) }));
+}
 async function accounts(u, d) {
   const y = bjDate(Date.now() - 864e5); let m = String(u.searchParams.get('month') || ''); if (!/^\d{4}-\d{2}$/.test(m) || m > y.slice(0, 7)) m = y.slice(0, 7);
   const pm = addDay(m + '-01', -1).slice(0, 7), mEnd = m === y.slice(0, 7) ? y : addDay(addDay(m + '-01', 32).slice(0, 7) + '-01', -1);
@@ -95,7 +108,8 @@ async function accounts(u, d) {
     }
     A.sort((p, q) => q.weight - p.weight || q.potential - p.potential);
     const partial = m === y.slice(0, 7), S = statOf(cur), SP = statOf(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev);
-    out[T.plat] = { hasV, accs: A, sum: { accN: A.length, n: S.n, views: S.views, eng: S.eng, avgV: S.avgV, avgE: S.avgE, er: S.er }, prev: { accN: Object.keys(by(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev)).length, n: SP.n, views: SP.views, eng: SP.eng, avgV: SP.avgV, avgE: SP.avgE }, top: A.filter(x => x.n >= 2).sort((p, q) => q.potential - p.potential).slice(0, 3).map(x => x.acc) };
+    let batches = null; if (T.plat === '抖音矩阵号') { const poolN = new Set(P.filter(x => x.ds >= addDay(m + '-01', -31) && x.ds <= mEnd).map(x => x.acc || '没写账号')).size; const B = batchesOf(cur, poolN), BP = batchesOf(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev, poolN); batches = { poolN, need: Math.max(1, Math.ceil(poolN * 0.6)), list: B, n: B.length, full: B.filter(b => b.full).length, prevN: BP.length, prevFull: BP.filter(b => b.full).length }; }
+    out[T.plat] = { hasV, batches, accs: A, sum: { accN: A.length, n: S.n, views: S.views, eng: S.eng, avgV: S.avgV, avgE: S.avgE, er: S.er }, prev: { accN: Object.keys(by(partial ? prev.filter(x => +x.ds.slice(8) <= days) : prev)).length, n: SP.n, views: SP.views, eng: SP.eng, avgV: SP.avgV, avgE: SP.avgE }, top: A.filter(x => x.n >= 2).sort((p, q) => q.potential - p.potential).slice(0, 3).map(x => x.acc) };
   }
   let gl = null; try { const sum = P => { const o = { target: 0, made: 0, ok: 0, out: 0, pub: 0, wait: 0 }; for (const c of (P && P.cities) || []) for (const k of Object.keys(o)) o[k] += +c[k] || 0; o.need = Math.max(0, o.target - o.pub); return o; }; const G = d.gl ? d.gl(m) : null; if (G) gl = { w: sum(G.w), ai: sum(G.ai), plat: G.plat || null, writers: G.writers || null, left: G.w ? G.w.left : 0, stores: ((G.w && G.w.cities) || []).flatMap(c => c.stores || []).filter(s => s.target || s.made || s.pub).map(s => ({ name: s.name, city: s.city, target: s.target, made: s.made, ok: s.ok, out: s.out, pub: s.pub, wait: s.wait })) }; } catch (e) { gl = { err: String(e.message || e).slice(0, 80) }; }
   return { ok: true, month: m, prevMonth: pm, partial: m === y.slice(0, 7), gl, from: m + '-01', to: mEnd, days, months, plats: out, at: C.at, err: C.err };
