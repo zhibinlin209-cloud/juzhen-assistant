@@ -307,6 +307,26 @@ const PCOL = { '小红书': '#ff2442', '抖音矩阵号': '#4cc9f0', '抖音素�
  * 总览 = 原来的内容汇总 + 本月各平台发布和写手安排；平台页 = 本月概况（小红书带攻略平台写手安排）+ 日/周/月榜（播放和互动并排）+ 本月每个号的权重和潜力。
  * 数据：/cockpit/api/m/ranks、/cockpit/api/m/accounts（bot/mkt/api.js）。互动量 = 点赞 + 收藏 + 分享 + 评论 */
 /* 抖音本地推页：「也是大排档」抖音门店页访问量（洛琳 12-08），数据 /cockpit/api/m/dyvisit（抖音来客·生意经门店日报，不含金额） */
+/* 小红书聚光页：也是大排档品牌词在小红书的搜索量（聚光关键词工具，/cockpit/api/m/xhskw），按日 / 周 / 月看 */
+let XKU = 'day', XKJ = null; const XKN = { day: '日', week: '周', month: '月' };
+async function xkLoad() { const box = document.getElementById('xkBox'); if (!box) return; try { const r = await fetch('api/m/xhskw?unit=' + XKU, { cache: 'no-store' }); XKJ = await r.json(); if (!XKJ.ok) throw new Error(XKJ.error || 'HTTP ' + r.status); } catch (e) { XKJ = { ok: false, error: e.message }; } xkRender(); }
+function xkRender() {
+  const box = document.getElementById('xkBox'); if (!box) return; const J = XKJ;
+  const sw = `<span style="float:right">${['day', 'week', 'month'].map(k => `<button class="rkt${XKU === k ? ' on' : ''}" data-xku="${k}" style="font-size:13px;padding:3px 10px;margin-left:6px">按${XKN[k]}</button>`).join('')}</span>`;
+  const head = `<h3>🔍 也是大排档 · 小红书搜索量 ${sw}<span>聚光关键词工具 · 各叫法每天的搜索次数${J && J.last ? ' · 数据到 ' + D_md(J.last) : ''}</span></h3>`;
+  if (!J) { box.innerHTML = head + '<div class="empty">正在读取…</div>'; return; }
+  if (!J.ok || J.none) { box.innerHTML = head + `<div class="empty">${J.none ? '还没读到数据：插件每天 9 点后在聚光里读一次（要那台电脑的谷歌浏览器登录着聚光），第一次补近一年' + (J.err ? '。上次：' + esc(J.err) : '') : '没读到：' + esc(J.error || '')}</div>`; return; }
+  const u = XKN[J.unit], C = J.cur, P = J.prev, cmp = J.unit === 'month' ? '上月同期' : '前一' + u;
+  const say = `${esc(C.label)}，小红书上搜「也是大排档 / yes大排档」这些词一共 <b>${D_f(C.v)}</b> 次${P ? `，${cmp} ${D_f(P.v)} 次，${D_chg(D_pc(C.v, P.v))}` : ''}。${J.words[0] && J.words[0].v ? `搜得最多的是「<b>${esc(J.words[0].q)}</b>」（${D_f(J.words[0].v)} 次）。` : ''}`;
+  const mx = Math.max(1, ...J.words.map(w => w.v)); let xkI = 0;
+  const ps = J.periods.map(p => ({ d: p.label, s: J.unit === 'day' ? p.from.slice(8) : J.unit === 'week' ? p.from.slice(5).replace('-', '/') : +p.from.slice(5, 7) + '月', v: p.v }));
+  box.innerHTML = head + `<div class="why" style="margin:4px 0 10px;line-height:1.7">${say}</div>
+    ${ps.length > 1 ? `<div class="sec">每${u}搜索量（品牌词合计）</div>${D_days(ps, ['v'], ['#ff4d6d'], x => `${x.d}：${D_f(x.v)} 次`).replace(/<small>[^<]*<\/small>/g, () => '<small>' + esc(ps[xkI++].s) + '</small>')}` : ''}
+    <div class="sec" style="margin-top:12px">各关键词搜索量排名 <small style="color:var(--faint)">${esc(C.label)} · 箭头和${cmp}比 · 后面是聚光给的月搜索指数</small></div>
+    ${J.words.map((w, i) => D_bar(`${i + 1}. ${esc(w.q)}`, w.v, mx, '#ff4d6d', `${D_f(w.v)} 次${w.month != null ? ` <small>月指数 ${D_f(w.month)}</small>` : ''}`, w.p != null && w.p ? D_chg(D_pc(w.v, w.p)) : '')).join('') || '<div class="empty">—</div>'}
+    <div class="why" style="margin-top:6px;font-size:12px;color:var(--faint)">数据来自聚光「关键词规划工具」，每天插件读一次。品牌词名单也是每天从聚光的关键词推荐里找（带「也是大排档 / yes大排档」的都算）。</div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-xku]'); if (!b) return; e.preventDefault(); XKU = b.dataset.xku; XKJ = null; xkRender(); xkLoad(); });
 let DVD = 7, DVJ = null;
 async function dvLoad() { const box = document.getElementById('dvBox'); if (!box) return; try { const r = await fetch('api/m/dyvisit?days=' + DVD, { cache: 'no-store' }); DVJ = await r.json(); if (!DVJ.ok) throw new Error(DVJ.error || 'HTTP ' + r.status); } catch (e) { DVJ = { ok: false, error: e.message }; } dvRender(); }
 /* 也是大排档 · 抖音搜索（生意经搜索词榜单，品牌词合计） */
@@ -587,7 +607,7 @@ function openAgent(k) {
     body = adTabs()
       + pane('tgt', (S.sample ? '' : DSHELL) + `<div class="blk full"><h3>推广通近 7 天 · 每家店</h3>${S.tgt ? `<div class="ad"><div class="k"><b>推广通（大众点评）近 7 天</b><span class="mono">${fmt(S.tgt.spend7)} 元 · ${S.tgt.orders7} 单 · 单笔 ${S.tgt.cpo ?? '—'} 元</span></div><div class="why">环比再前 7 天：花费 ${esc(S.tgt.dSpend || '—')}，订单 ${esc(S.tgt.dOrders || '—')}，单笔成本 ${esc(S.tgt.dCpo || '—')}（${S.tgt.cpoPrev ?? '—'} → ${S.tgt.cpo ?? '—'}），点击率 ${S.tgt.ctr ?? '—'}%（${esc(S.tgt.dCtr || '—')}）· 数据到 ${esc(S.tgt.last)}${S.tgt.stale > 0 ? `（已经 ${S.tgt.stale} 天没更新）` : ''}</div></div>${(S.ads ? [] : (S.tgt.stores || [])).filter(o => o.verdict && o.verdict !== '维持').map(o => `<div class="ad"><div class="k"><b>${esc(o.verdict === '可加投' ? '✅ 可加投' : o.verdict === '要调整' ? '🔧 要调整' : '⚠️ 检查')} · ${esc(o.store)}</b><span class="mono">${o.cpo ?? '—'} 元/单</span></div><div class="why">${esc(o.why)}<br>👉 ${esc(o.todo)}</div></div>`).join('')}<details style="margin-top:8px"><summary style="cursor:pointer;color:var(--mute,#8b95a7)">📋 推广通明细数据（点开看每家店的环比）</summary><div class="tbl"><table><thead><tr><th>门店</th><th>结论</th><th>花费</th><th>环比</th><th>订单</th><th>环比</th><th>单笔成本</th><th>环比</th><th>点击率</th><th>转化</th></tr></thead><tbody>${(S.tgt.stores || []).map(o => `<tr><td>${esc(o.store)}</td><td>${esc(o.verdict || '')}</td><td class="mono">${fmt(o.spend7)}</td><td class="mono">${esc(o.dSpend || '')}</td><td class="mono">${o.orders7}</td><td class="mono">${esc(o.dOrders || '')}</td><td class="mono">${o.cpo ?? '—'}</td><td class="mono">${esc(o.dCpo || '')}</td><td class="mono">${o.ctr ?? '—'}%</td><td class="mono">${o.cvr ?? '—'}%</td></tr>`).join('')}</tbody></table></div><div class="why" style="margin-top:6px;font-size:12px;color:var(--mute,#8b95a7)">判断标准：${esc(S.tgt.rule || '')}（全店单笔成本中位 ${S.tgt.medCpo ?? '—'} 元）</div></details>` : '<div class="ad"><div class="k"><b>推广通（大众点评）</b><span>等报表接入</span></div><div class="why">Debbie 每天把门店报表发到群里后，自动算每家店的花费、团购订单和单笔成本。</div></div>'}${S.ads ? `<div class="ad" style="border-left:3px solid var(--ok,#4ade80);padding-left:12px"><div class="k"><b>🤖 AI 投放分析</b><span class="mono">${esc(new Date(S.ads.at + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' '))}${S.ads.by !== 'AI' ? ' · ' + esc(S.ads.by) : ''}</span></div><div style="white-space:pre-wrap;line-height:1.75;font-size:14px;margin-top:6px">${esc(S.ads.text.replace(/^📈[^\n]*\n+/, ''))}</div></div>` : ''}</div>`)
       + pane('oe', pend('抖音本地推', ch.oe || '接口待接入', '巨量「粤迹投放数据助手」已经审核通过。等林总录好密钥、点授权之后，这里会显示本地推每天的花费、曝光、点击和带来的团购单，和推广通一样按门店看。') + '<div class="blk full" id="dvBox"><div class="empty">正在读取抖音门店访问…</div></div>' + (setTimeout(() => dvLoad(), 0), ''))
-      + pane('jg', pend('小红书聚光', ch.jg || '接口待接入', '聚光授权完成后，这里会显示每天的花费、曝光、点击和互动。现在先看下面的小红书内容建议，挑适合投聚光的笔记。') + cont(SX.filter(isX), NR.filter(isX), '投聚光'))
+      + pane('jg', pend('小红书聚光', ch.jg || '接口待接入', '聚光授权完成后，这里会显示每天的花费、曝光、点击和互动。现在先看下面的小红书内容建议，挑适合投聚光的笔记。') + '<div class="blk full" id="xkBox"><div class="empty">正在读取小红书品牌词搜索量…</div></div>' + (setTimeout(() => xkLoad(), 0), '') + cont(SX.filter(isX), NR.filter(isX), '投聚光'))
       + pane('dou', pend('抖音抖加（DOU+）', '人工投', '抖加没有开放接口，读不到花费数据。按下面的抖音内容建议人工投；投完在飞书表里标「已投流」，这里就不再推荐。') + cont(SX.filter(isD), NR.filter(isD), '投抖加'));
   } else if (k === 'zf') {
     title = '桌访 Agent'; const D = S.zf; sub = D && !D.none ? `桌访 CEM · 营业日按凌晨 6 点切 · 数据到 ${D.last}` : '桌访 CEM 系统';

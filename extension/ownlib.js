@@ -489,6 +489,26 @@
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TU.busy = false; forceRender(); }
   }
   setTimeout(() => autoTuan(), 2 * 60e3); setInterval(() => autoTuan(), 10 * 60e3); // 服务器按北京时间 8 点起放行
+  // ---------- 小红书品牌词搜索量：聚光「关键词规划工具」里读也是大排档各叫法每天的搜索量（洛琳 12-08，林总同意每天读一次） ----------
+  const XK = { busy: false };
+  async function autoXhsKw(force) {
+    if (XK.busy || DY.busy || TU.busy || JY.busy || GJ.busy || TG.busy) return; let need; try { need = await srv('/lib/xhskw/need' + (force ? '?force=1' : '')); } catch (e) { if (force) gjlog('✗ 小红书品牌词：' + e.message); return; }
+    if (!need.need) { if (force) gjlog('小红书品牌词：' + (need.why || '已经拿过了')); return; }
+    XK.busy = true; forceRender(); let w = null;
+    try {
+      gjlog(`打开聚光·关键词规划工具，读也是大排档品牌词 ${need.from}～${need.to} 每天的搜索量…`);
+      w = await chrome.windows.create({ url: 'https://ad.xiaohongshu.com/aurora/ad/tools/newKeywordTool', focused: false, width: 1200, height: 860, type: 'normal' });
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!/^https:\/\/ad\.xiaohongshu\.com\/aurora\//.test(tb.url || '')) { const er = '没登录聚光（页面跳到了登录页）：请在这个浏览器打开 ad.xiaohongshu.com 登录'; gjlog('✗ ' + er); try { await srv('/lib/xhskw/ingest', { err: er }); } catch (e) { } return; }
+      await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['xhskwrun.js'] });
+      const [r] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to, need.seeds], func: async (f, t, s) => { try { return await window.__rmXhsKwRun(f, t, s); } catch (e) { return { error: String(e && e.message || e) }; } } });
+      const d = (r && r.result) || { error: '页面没响应' };
+      if (d.error) { gjlog('✗ 小红书品牌词：' + d.error); try { await srv('/lib/xhskw/ingest', { err: d.error }); } catch (e) { } return; }
+      const j = await srv('/lib/xhskw/ingest', d); gjlog(j.ok ? `✓ 小红书品牌词已交给机器人：${j.text}` : '✗ 小红书品牌词：' + (j.error || '没存进去'));
+    } catch (e) { gjlog('✗ 小红书品牌词：' + e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } XK.busy = false; forceRender(); }
+  }
+  setTimeout(() => autoXhsKw(), 8 * 60e3); setInterval(() => autoXhsKw(), 10 * 60e3); // 服务器按北京时间 9 点起放行，昨天的有了就不再读
   setTimeout(() => autoDyl(), 6 * 60e3); setInterval(() => autoDyl(), 10 * 60e3); // 服务器按北京时间 9 点起放行，一天最多建 3 个任务
 
   // ---------- 同类爆款调研：在小红书搜同类关键词，读回近期高赞笔记 ----------

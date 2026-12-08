@@ -123,7 +123,7 @@ const BRAND = /也是大排档|yes\s*大排档/i;
 function brandSearch(d, from, to, pf, pt) {
   if (!d.dyl || !d.dyl.searchDay) return null;
   const F = ['pv', 'uv', 'click', 'pay'], z = () => ({ pv: 0, uv: 0, click: 0, pay: 0 });
-  const run = (a, b) => { const t = z(), W = {}, daily = []; let n = 0; for (let x = a; x <= b; x = d.dyl.addDays(x, 1)) { const S = d.dyl.searchDay(x); if (!S) continue; n++; const dt = z(); for (const w of S.words || []) { if (!BRAND.test(w.q)) continue; const o = W[w.q] = W[w.q] || Object.assign({ q: w.q, days: 0 }, z()); o.days++; for (const f of F) { o[f] += w[f] || 0; t[f] += w[f] || 0; dt[f] += w[f] || 0; } } daily.push(Object.assign({ d: x.slice(5).replace('-', '/') }, dt)); } return { n, t, W, daily }; };
+  const run = (a, b) => { const t = z(), W = {}, daily = []; let n = 0; for (let x = a; x <= b; x = d.dyl.addDays(x, 1)) { const S = d.dyl.searchDay(x); if (!S) continue; n++; const dt = z(); for (const w of S.words || []) { if (!BRAND.test(w.q)) continue; const o = W[w.q] = W[w.q] || Object.assign({ q: w.q, days: 0 }, z()); o.days++; for (const f of F) { o[f] += w[f] || 0; t[f] += w[f] || 0; dt[f] += w[f] || 0; } } daily.push(Object.assign({ d: x }, dt)); } return { n, t, W, daily }; };
   const A = run(from, to), B = run(pf, pt); if (!A.n) return { none: true };
   const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
   const words = Object.values(A.W).sort((a, b) => b.pv - a.pv).map(o => Object.assign(o, { p: B.W[o.q] ? B.W[o.q].pv : 0 }));
@@ -137,9 +137,31 @@ function dyvisit(u, d) {
   const pick = o => Object.fromEntries(FL.map(f => [f, (o && o[f]) || 0]));
   const tot = R => { const t = pick(null); for (const o of Object.values(R.stores)) for (const f of FL) t[f] += o[f] || 0; return t; };
   const A = d.dyl.range(from, to), B = d.dyl.range(pf, pt);
-  const daily = []; for (let x = from; x <= to; x = d.dyl.addDays(x, 1)) { const r = d.dyl.range(x, x); if (r.n) daily.push(Object.assign({ d: x.slice(5).replace('-', '/') }, tot(r))); }
+  const daily = []; for (let x = from; x <= to; x = d.dyl.addDays(x, 1)) { const r = d.dyl.range(x, x); if (r.n) daily.push(Object.assign({ d: x }, tot(r))); }
   const stores = Object.keys(A.stores).map(k => ({ store: k, c: pick(A.stores[k]), p: B.n ? pick(B.stores[k]) : null })).sort((a, b) => b.c.pv - a.c.pv);
   return { ok: true, from, to, pf, pt, days, n: A.n, pn: B.n, C: tot(A), P: B.n >= Math.ceil(days * 0.7) ? tot(B) : null, daily, stores, search: brandSearch(d, from, to, pf, pt) };
+}
+
+/* 小红书品牌词搜索量（洛琳 12-08，投放页「小红书聚光」）：聚光关键词工具每个品牌词每天的搜索量（bot/lib/xhskw.js）。
+ * unit=day 近 30 天每天 / week 近 12 周（截到最新一天的 7 天一段）/ month 近 12 个自然月（本月到最新一天，和上月同样天数比）；
+ * 排行 = 最新一段里各词的搜索量，和前一段比 */
+function xhskw(u, d) {
+  const X = d.xhskw; if (!X) return { ok: false, error: '小红书品牌词数据没接上' };
+  const st = X.status(); if (!st.last) return { ok: true, none: true, err: st.err };
+  const unit = ['day', 'week', 'month'].includes(u.searchParams.get('unit')) ? u.searchParams.get('unit') : 'day', last = st.last, A = X.addDays;
+  const sum = (a, b) => { const W = {}; let t = 0, n = 0; for (let x = a; x <= b; x = A(x, 1)) { const D = X.day(x); if (!D) continue; n++; for (const [q, v] of Object.entries(D.words || {})) { W[q] = (W[q] || 0) + v; t += v; } } return { t, W, n }; };
+  const md = x => x.slice(5).replace('-', '/');
+  const P = [];
+  if (unit === 'day') for (let i = 29; i >= 0; i--) { const x = A(last, -i); P.push({ from: x, to: x, label: md(x) }); }
+  else if (unit === 'week') for (let i = 11; i >= 0; i--) { const b = A(last, -7 * i), a = A(b, -6); P.push({ from: a, to: b, label: md(a) + '–' + md(b) }); }
+  else { const [y0, m0] = last.split('-').map(Number); for (let i = 11; i >= 0; i--) { let y = y0, m = m0 - i; while (m < 1) { m += 12; y--; } const a = `${y}-${String(m).padStart(2, '0')}-01`, end = A(`${m === 12 ? y + 1 : y}-${String(m === 12 ? 1 : m + 1).padStart(2, '0')}-01`, -1); P.push({ from: a, to: end < last ? end : last, label: `${y !== y0 ? y + '年' : ''}${m}月${end > last ? '（到 ' + +last.slice(8) + ' 日）' : ''}` }); } }
+  const per = P.map(p => { const s = sum(p.from, p.to); return { from: p.from, to: p.to, label: p.label, v: s.t, n: s.n }; }).filter(p => p.n);
+  const cur = P[P.length - 1]; let pf, pt;
+  if (unit === 'month') { const ds = +cur.to.slice(8); const pm = A(cur.from, -1).slice(0, 8); pf = pm + '01'; pt = A(pm + '01', ds - 1); if (pt.slice(0, 7) !== pm.slice(0, 7)) pt = A(cur.from, -1); }
+  else { const len = Math.round((Date.parse(cur.to) - Date.parse(cur.from)) / 864e5) + 1; pt = A(cur.from, -1); pf = A(pt, -(len - 1)); }
+  const C = sum(cur.from, cur.to), Pv = sum(pf, pt);
+  const words = Object.keys(Object.assign({}, C.W, st.month)).map(q => ({ q, v: C.W[q] || 0, p: Pv.n ? (Pv.W[q] || 0) : null, month: st.month[q] ?? null })).sort((a, b) => b.v - a.v || (b.month || 0) - (a.month || 0));
+  return { ok: true, unit, last, cur: { from: cur.from, to: cur.to, label: cur.label, v: C.t }, prev: Pv.n ? { from: pf, to: pt, v: Pv.t } : null, periods: per, words, monthAt: st.monthAt, err: st.err };
 }
 
 async function handle(name, u, d) {
@@ -147,6 +169,7 @@ async function handle(name, u, d) {
   if (name === 'ranks') return ranks(u, d);
   if (name === 'accounts') return accounts(u, d);
   if (name === 'dyvisit') return dyvisit(u, d);
+  if (name === 'xhskw') return xhskw(u, d);
   return null;
 }
 
