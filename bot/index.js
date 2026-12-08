@@ -496,7 +496,7 @@ async function setup() {
       await reply(m.message_id, r.ok ? `✅ 聚光数据已拉好：${r.msg}。近 7 天花费 ${Math.round(S.C.cost)} 元、展现 ${S.C.show}、点击 ${S.C.click}、互动 ${S.C.inter}。驾驶舱「投放」详情里能看。` : '⚠️ 聚光数据没拉到：' + r.msg); return; }
     if (text && /^(拉巨量|拉本地推)$/.test(kt) && m.chat_id === dailyChatNow()) { /* 手动拉一次本地推报表（只读） */
       const r = await oe.pull(true); const S = r.ok ? oe.summary(new Date(Date.now() + 8 * 3600e3 - 7 * 864e5).toISOString().slice(0, 10), new Date(Date.now() + 8 * 3600e3 - 864e5).toISOString().slice(0, 10), '0000', '0000') : null;
-      await reply(m.message_id, r.ok ? `✅ 本地推数据已拉好：${r.msg}。近 7 天花费 ${Math.round(S.C.cost)} 元、展示 ${S.C.show}、点击 ${S.C.click}、转化 ${S.C.conv}。驾驶舱「投放」详情里能看。` : '⚠️ 本地推数据没拉到：' + r.msg); return; }
+      await reply(m.message_id, r.ok ? `✅ 本地推数据已拉好：${r.msg}。近 7 天花费 ${Math.round(S.C.cost)} 元、展示 ${S.C.show}、点击 ${S.C.click}、转化 ${S.C.conv}。${S.ad && S.ad.ok ? `巨量营销账户近 7 天花费 ${Math.round(S.ad.C.cost)} 元。` : ''}驾驶舱「投放」详情里能看。` : '⚠️ 本地推数据没拉到：' + r.msg); return; }
     if (text && /^(巨量授权|巨量状态)$/.test(kt) && m.chat_id === dailyChatNow()) {
       const st = oe.status(), lp = oe.lastPull(); await reply(m.message_id, (lp.at ? `本地推取数：${lp.ok ? '正常' : '没成'}（${lp.msg}，${new Date(lp.at + 8 * 3600e3).toISOString().slice(11, 16)}）
 ` : '') + (st.length ? st.map(x => `应用 ${x.app_id}：${x.已授权 ? `已授权，账户 ${x.账户.join('、') || '-'}，令牌到期 ${x.令牌到期}，续期截止 ${x.续期截止}` : x.有密钥 ? '密钥已录入，还没授权' : '没有密钥'}`).join('\n') : '还没有录入巨量应用。应用审核通过后，在开发者后台复制 APP_ID 和 Secret，在这个群发「巨量密钥 应用ID 密钥」。')); return; }

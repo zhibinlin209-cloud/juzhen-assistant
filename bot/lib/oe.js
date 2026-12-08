@@ -37,13 +37,19 @@ function createOe({ dataDir, log, notify }) {
     wr(TOK_F, T); return T[String(appId)];
   }
 
+  /* 换成功过的授权码记一下（只存哈希，data/oe-codes.json）：授权成功的结果页被浏览器重新打开时（12-08 晚碰到过：旧标签页自己刷新了一下），
+   * 同一个码会再来一次，平台回「授权码无效」，机器人就私聊林总「授权没成功」，其实早就成功了。同一个码再来直接当成功，不再换、不再发消息。 */
+  const CODE_F = path.join(dataDir, 'oe-codes.json');
+  const codeH = c => require('crypto').createHash('sha256').update(String(c)).digest('hex').slice(0, 16);
   // 回调：state 里放应用 ID；没有就挨个试已录入的应用
   async function onCallback({ code, state }) {
+    const h = codeH(code); if ((rd(CODE_F).used || []).includes(h)) { log('[巨量授权] 这个授权码之前已经换成功过（多半是授权结果页被重新打开了），不再处理'); return { ok: true, dup: true }; }
     const A = apps(); const ids = A[state] ? [state] : Object.keys(A);
     if (!ids.length) { log('[巨量授权] 收到授权码，但还没录入应用密钥'); await notify('⚠️ 有巨量账号点了授权，但机器人还没有应用密钥，换不了令牌。请在巨量引擎开放平台 → 开发者后台 → 应用管理 里复制 APP_ID 和 Secret，在经营日报群发「巨量密钥 应用ID 密钥」，再重新点一次授权（授权码只有 10 分钟）。'); return { ok: false }; }
     let lastErr = null;
     for (const id of ids) {
       try { const t = save(id, await post('access_token', { app_id: Number(id), secret: A[id].secret, auth_code: code })); t.authAt = Date.now();
+        try { const c = rd(CODE_F); c.used = (c.used || []).concat(h).slice(-20); wr(CODE_F, c); } catch (e) { }
         log(`[巨量授权] 应用 ${id} 授权成功，账户 ${t.advertiser_ids.length} 个`); setTimeout(() => pull(true).catch(() => { }), 5000);
         await notify(`✅ 巨量本地推授权成功：应用 ${id}，可操作账户 ${t.advertiser_ids.length} 个（${t.advertiser_ids.join('、') || '没返回账户号'}）。令牌会自动续期。`); return { ok: true, app: id };
       } catch (e) { lastErr = e; }
@@ -77,7 +83,7 @@ function createOe({ dataDir, log, notify }) {
    * 只读报表，不动任何计划/预算。存 data/oe/data.json：accts（账户名）、days[日期][账户] 合计、hours[日期][账户][小时]、proj[日期][账户][项目]。
    * 每小时拉一次（北京时间 7–24 点）：账户按天近 3 天（第一次 90 天）、账户按小时今天、项目按天近 3 天（第一次 30 天）。 */
   const DATA_F = path.join(dataDir, 'oe', 'data.json');
-  const rdD = () => { const o = rd(DATA_F); o.accts = o.accts || {}; o.days = o.days || {}; o.hours = o.hours || {}; o.proj = o.proj || {}; return o; };
+  const rdD = () => { const o = rd(DATA_F); o.accts = o.accts || {}; o.days = o.days || {}; o.hours = o.hours || {}; o.proj = o.proj || {}; o.ad = o.ad || {}; o.ad.accts = o.ad.accts || {}; o.ad.days = o.ad.days || {}; o.ad.proj = o.ad.proj || {}; return o; };
   const wrD = o => { try { fs.mkdirSync(path.dirname(DATA_F), { recursive: true }); } catch (e) { } const tmp = DATA_F + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(o)); fs.renameSync(tmp, DATA_F); };
   const BASES = ['https://api.oceanengine.com/open_api/', 'https://ad.oceanengine.com/open_api/'];
   async function get(gw, q, tk) {
@@ -110,7 +116,6 @@ function createOe({ dataDir, log, notify }) {
   const dayOf = r => String(r.stat_time_day || r.stat_time_hour || r.stat_datetime || r.date || '').slice(0, 10);
   const hourOf = r => { const m = String(r.stat_time_hour || r.stat_datetime || '').match(/\s(\d{1,2})/); return m ? Number(m[1]) : -1; };
   const bj = (k = 0) => new Date(Date.now() + 8 * 3600e3 + k * 864e5).toISOString().slice(0, 10);
-  const LOCAL0 = ['1854460703331337']; /* 已知的本地推投放账户「YES也是大排档」（AGENTS.md 第 8 节），列不出来时兜底 */
   let pulling = null, lastPull = { at: 0, ok: false, msg: '还没拉过' };
   async function accounts(T) {
     /* 授权时返回的账户号不一定都是本地推账户：挨个试一下账户报表，能查的才算；顺带用 oauth2/advertiser/get 拿名字 */
@@ -127,7 +132,6 @@ function createOe({ dataDir, log, notify }) {
     /* 投放账户的名字：2/advertiser/public_info/（不用另外的权限） */
     const noName = ids.filter(id => !(D.accts[id] || {}).name);
     if (noName.length) { try { const d = await get('2/advertiser/public_info/', { advertiser_ids: noName }, T.access_token); for (const x of arrOf(d)) { const id = String(x.id || ''); if (id && x.name) D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.name }); } } catch (e) { log('[巨量取数] 读投放账户名没成：' + e.message); } }
-    for (const id of LOCAL0) if (!ids.includes(id)) ids.push(id);
     const ok = [];
     const CO = /^(CUSTOMER_ADMIN|CUSTOMER_OPERATOR|PLATFORM_ROLE_STAR|PLATFORM_ROLE_LIFE)$/; /* 公司级账号，不是投放账户，不用试 */
     for (const id of ids) {
@@ -137,6 +141,66 @@ function createOe({ dataDir, log, notify }) {
       catch (e) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, chk: Date.now(), why: e.message.slice(0, 120) }); log(`[巨量取数] 账户 ${id}${D.accts[id].name ? '（' + D.accts[id].name + '）' : ''} 查不了本地推报表：` + e.message.replace(/v3\.0\/local\/report\/account\/get\/ /, '')); }
     }
     wrD(D); return Object.keys(D.accts).filter(id => D.accts[id].local);
+  }
+  /* ===== 巨量营销账户取数（12-08 晚：林总说「加上」，应用多勾了 获取投放账户数据、自定义报表、获取巨量引擎工作台下投放账户列表 三项只读权限，并重新授权）=====
+   * 巨量工作台下面的投放账户（不是本地推）：
+   *   列账户 GET 2/customer_center/advertiser/list/（cc_account_id=工作台账号，account_source=AD）→ data.list[{advertiser_id, advertiser_name, advertiser_type}]
+   *   报表   GET v3.0/report/custom/get/（advertiser_id、dimensions、metrics、filters、start_time、end_time、order_by、data_topic=BASIC_DATA，一次最多 30 天）
+   *          → data.rows[{dimensions:{stat_time_day…}, metrics:{stat_cost…（都是字符串）}}]，没投放的日子不返回行
+   * 12-08 晚线上试过：工作台下只列出一个「YES也是大排档」1854460703331337，advertiser_type 是 DOU+（抖+ 账户），报表接口能调通，但过去一年一行数据都没有
+   * （在抖音 App 里投的抖+ 不走这份报表，要另建「仅Dou+」应用、用抖音号授权后调 v3.0/duoplus/order/report/ 才有，这个没做）。
+   * 老的 2/report/advertiser/get/ 不在我们应用的白名单里（40118），不用它。
+   * 只读报表，不动计划和预算。存 data/oe/data.json 的 ad：accts（名字、能不能查、历史补没补完）、days[日期][账户]、proj[日期][账户][项目]。
+   * 每小时跟本地推一起拉近 4 天；第一次往前补一年（30 天一段，哪段没成下个小时接着补）。 */
+  const adWhy = m => /grant|permission|权限/i.test(m) ? '这个账户还没把看报表的权限给到我们的应用（重新打开授权链接点一次确认就行）' : m;
+  async function adReport(tk, id, dims, sd, ed) {
+    const out = [];
+    for (let page = 1; page <= 20; page++) {
+      const d = await get('v3.0/report/custom/get/', { advertiser_id: id, dimensions: dims, metrics: M_BASE, filters: [], start_time: sd, end_time: ed, order_by: [], data_topic: 'BASIC_DATA', page, page_size: 200 }, tk);
+      const L = Array.isArray(d.rows) ? d.rows : []; out.push(...L); const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break;
+      await new Promise(r => setTimeout(r, 400));
+    }
+    return out;
+  }
+  const adPick = r => pick(r.metrics || {});
+  const addDay = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10);
+  async function pullAd(T, D) {
+    const A = D.ad, ids = Object.keys(A.accts), tk = T.access_token; /* 以前列到过的账户接着拉，这次新列到的加进来 */
+    for (const [cc, a] of Object.entries(D.accts)) { if (!/^CUSTOMER_(ADMIN|OPERATOR)$/.test(a.role || '')) continue; /* 工作台账号 */
+      try { for (let page = 1; page <= 5; page++) { const d = await get('2/customer_center/advertiser/list/', { cc_account_id: cc, account_source: 'AD', page, page_size: 100 }, tk); const L = arrOf(d);
+          for (const x of L) { const id = String(x.advertiser_id || x.account_id || ''); if (!id) continue; if (!ids.includes(id)) ids.push(id); const nm = x.advertiser_name || x.account_name; A.accts[id] = Object.assign(A.accts[id] || {}, nm ? { name: nm } : {}, { type: String(x.advertiser_type || x.account_type || '') }); }
+          const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break; } }
+      catch (e) { log(`[巨量取数] 列工作台 ${cc} 下面的巨量营销账户没成：` + e.message); }
+    }
+    const noName = ids.filter(id => !(A.accts[id] || {}).name);
+    if (noName.length) { try { for (const x of arrOf(await get('2/advertiser/public_info/', { advertiser_ids: noName }, tk))) { const id = String(x.id || ''); if (id && x.name) A.accts[id] = Object.assign(A.accts[id] || {}, { name: x.name }); } } catch (e) { } }
+    const today = bj(); let okN = 0;
+    for (const id of ids) {
+      const a = A.accts[id] = A.accts[id] || {};
+      if (a.ok === false && Date.now() - (a.chk || 0) < 6 * 3600e3) continue; /* 查不了的 6 小时后再试，免得每小时记一行 */
+      const spans = [[bj(-3), today]]; if (!a.back) for (let k = 0; k < 13; k++) spans.push([bj(-30 * (k + 1) - 3), bj(-30 * k - 4)]); /* 往前补一年：一次最多查 30 天 */
+      let allOk = true;
+      for (const [s, e] of spans) {
+        try {
+          const rows = await adReport(tk, id, ['stat_time_day'], s, e); const got = {};
+          for (const r of rows) { const d = String((r.dimensions || {}).stat_time_day || '').slice(0, 10); if (d) got[d] = adPick(r); }
+          for (let d = s; d <= e; d = addDay(d, 1)) (A.days[d] = A.days[d] || {})[id] = got[d] || { cost: 0, show: 0, click: 0, conv: 0, clue: 0 }; /* 没投的日子接口不返回，补成 0 */
+          Object.assign(a, { ok: true, chk: Date.now(), why: '' });
+          if (Object.values(got).some(x => x.cost > 0 || x.show > 0)) { /* 这段有投放才去拉项目明细 */
+            try { const byDay = {};
+              for (const r of await adReport(tk, id, ['stat_time_day', 'cdp_project_id', 'cdp_project_name'], s, e)) { const m = r.dimensions || {}; const d = String(m.stat_time_day || '').slice(0, 10); if (!d) continue; (byDay[d] = byDay[d] || []).push(Object.assign({ id: String(m.cdp_project_id || ''), name: m.cdp_project_name || '' }, adPick(r))); }
+              for (const [d, L] of Object.entries(byDay)) (A.proj[d] = A.proj[d] || {})[id] = L.filter(x => x.cost || x.show); }
+            catch (e3) { allOk = false; log('[巨量取数] 巨量营销账户 ' + s + '~' + e + ' 的项目明细没拉成（' + id + '）：' + e3.message.slice(0, 100)); }
+          }
+        } catch (e2) { allOk = false;
+          if (s === spans[0][0]) { if (!a.ok || /grant|permission|权限|allow list|exist/i.test(e2.message)) Object.assign(a, { ok: false, chk: Date.now(), why: e2.message.slice(0, 120) }); /* 以前能查、这次只是频控/网络这类临时错误的，不标成查不了，下个小时照常再拉 */
+            log(`[巨量取数] 巨量营销账户 ${id}${a.name ? '（' + a.name + '）' : ''} 查不了报表：` + e2.message.slice(0, 120)); break; }
+          log('[巨量取数] 巨量营销账户补 ' + s + '~' + e + ' 的历史没成（' + id + '）：' + e2.message.slice(0, 100)); }
+        await new Promise(r => setTimeout(r, 400));
+      }
+      if (a.ok) { okN++; if (allOk && !a.back) { a.back = Date.now(); log(`[巨量取数] 巨量营销账户 ${a.name || id} 过去一年的历史已补齐`); } }
+    }
+    return okN ? `巨量营销 ${okN} 个账户` : '';
   }
   async function pull(force) {
     if (pulling) return pulling;
@@ -164,27 +228,35 @@ function createOe({ dataDir, log, notify }) {
           }
           if (okAll) { D.back365 = Date.now(); log('[巨量取数] 过去一年的历史已补齐'); }
         }
+        let adMsg = ''; try { adMsg = await pullAd(T, D); } catch (e) { log('[巨量取数] 巨量营销账户没拉成：' + e.message.slice(0, 120)); } /* 巨量营销账户（只读），没成不影响本地推 */
         const cut = bj(-400), hcut = bj(-14); for (const k of Object.keys(D.days)) if (k < cut) delete D.days[k]; for (const k of Object.keys(D.hours)) if (k < hcut) delete D.hours[k]; for (const k of Object.keys(D.proj)) if (k < cut) delete D.proj[k];
+        for (const o of [D.ad.days, D.ad.proj]) for (const k of Object.keys(o)) if (k < cut) delete o[k];
         D.at = Date.now(); wrD(D);
-        lastPull = { at: Date.now(), ok: true, msg: `${ids.length} 个账户，${n} 天数据` + (metrics === M_BASE ? '（团购线索数这个指标不给，已去掉）' : '') };
+        lastPull = { at: Date.now(), ok: true, msg: `${ids.length} 个账户，${n} 天数据` + (adMsg ? '，' + adMsg : '') + (metrics === M_BASE ? '（团购线索数这个指标不给，已去掉）' : '') };
         if (first || force) log('[巨量取数] ' + lastPull.msg);
       } catch (e) { lastPull = { at: Date.now(), ok: false, msg: e.message.slice(0, 200) }; log('[巨量取数] 没成：' + lastPull.msg); }
       return lastPull;
     })().finally(() => { pulling = null; });
     return pulling;
   }
-  /* 给驾驶舱：本期 from–to 和对比期 pf–pt 的合计、每个账户、每天、项目排行、今天每小时 */
+  /* 给驾驶舱：本期 from–to 和对比期 pf–pt 的合计、每个账户、每天、项目排行、今天每小时；ad = 巨量营销账户的同一套（没有每小时） */
   function summary(from, to, pf, pt) {
     const D = rdD(); if (!D.at) return { ok: false, msg: lastPull.msg, at: 0 };
     const z = () => ({ cost: 0, show: 0, click: 0, conv: 0, clue: 0 }); const add = (a, r) => { for (const k of ['cost', 'show', 'click', 'conv', 'clue']) a[k] += r[k] || 0; return a; };
-    const C = z(), P = z(), A = {}, AP = {}, daily = [];
-    for (const [d, o] of Object.entries(D.days)) { const inC = d >= from && d <= to, inP = d >= pf && d <= pt; if (!inC && !inP) continue; for (const [id, r] of Object.entries(o)) { if (inC) { add(C, r); add(A[id] = A[id] || z(), r); } if (inP) { add(P, r); add(AP[id] = AP[id] || z(), r); } } }
-    for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) daily.push(Object.assign({ d }, Object.values(D.days[d] || {}).reduce(add, z())));
-    const PJ = {}; for (const [d, o] of Object.entries(D.proj)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = x.id || x.name; PJ[k] = PJ[k] || Object.assign({ name: x.name || x.id }, z()); add(PJ[k], x); } }
+    const agg = (DAYS, PROJ, ACC) => { /* 本地推、巨量营销共用的合计算法 */
+      const C = z(), P = z(), A = {}, AP = {}, daily = [];
+      for (const [d, o] of Object.entries(DAYS)) { const inC = d >= from && d <= to, inP = d >= pf && d <= pt; if (!inC && !inP) continue; for (const [id, r] of Object.entries(o)) { if (inC) { add(C, r); add(A[id] = A[id] || z(), r); } if (inP) { add(P, r); add(AP[id] = AP[id] || z(), r); } } }
+      for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) daily.push(Object.assign({ d }, Object.values(DAYS[d] || {}).reduce(add, z())));
+      const PJ = {}; for (const [d, o] of Object.entries(PROJ)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = x.id || x.name; PJ[k] = PJ[k] || Object.assign({ name: x.name || x.id }, z()); add(PJ[k], x); } }
+      let last = '', lastCost = ''; for (const [d, o] of Object.entries(DAYS)) { if (d > last) last = d; if (d > lastCost && Object.values(o).some(r => r.cost > 0)) lastCost = d; }
+      return { last, lastCost, C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (ACC[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
+        daily, proj: Object.values(PJ).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost).slice(0, 15) };
+    };
     const today = bj(); const H = []; for (const L of Object.values(D.hours[today] || {})) (L || []).forEach((r, h) => { if (r) H[h] = add(H[h] || z(), r); });
-    let last = '', lastCost = ''; for (const [d, o] of Object.entries(D.days)) { if (d > last) last = d; if (d > lastCost && Object.values(o).some(r => r.cost > 0)) lastCost = d; }
-    return { ok: true, at: D.at, last, lastCost, C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (D.accts[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
-      daily, proj: Object.values(PJ).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost).slice(0, 15), hours: Array.from({ length: 24 }, (_, h) => H[h] || null), today, pull: lastPull };
+    /* 巨量营销账户：有能查的就给同一套合计；一个都查不了就给原因；还没列出过账户就不给（驾驶舱不显示这一块） */
+    const AA = Object.entries(D.ad.accts), okA = AA.filter(([, a]) => a.ok);
+    const ad = !AA.length ? null : okA.length ? Object.assign({ ok: true, names: okA.map(([id, a]) => a.name || id), back: okA.every(([, a]) => !!a.back), dou: okA.every(([, a]) => /DOU/i.test(a.type || '')) }, agg(D.ad.days, D.ad.proj, D.ad.accts)) : { ok: false, msg: adWhy(((AA.find(([, a]) => a.why) || [0, {}])[1].why) || '') };
+    return Object.assign({ ok: true, at: D.at }, agg(D.days, D.proj, D.accts), { hours: Array.from({ length: 24 }, (_, h) => H[h] || null), today, pull: lastPull, ad });
   }
   setInterval(() => { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); if (h >= 7 && token()) pull().catch(() => { }); }, 3600e3);
   setTimeout(() => { if (token()) pull().catch(() => { }); }, 150e3);
