@@ -154,6 +154,9 @@ function createBrief({ cfg, api, log, llm, store }) {
             if (x.boosted) h.why = '已投流'; else if (er < D.engMin) h.why = `互动率 ${h.engRate}% 低于门槛 ${Math.round(D.engMin * 100)}%`; F.hot.push(h); if (!x.boosted && er >= D.engMin) F.suggest.push(h);
           }
         }
+        /* 没填小眼睛/播放的（12 月起小红书大多只填了赞藏评，原来这些一律进不了「今天数据好的」，林总 12-08 发现）：按赞+藏+评和这个号平时的互动比；只上榜看，不进投放建议（没有小眼睛算不出互动率） */
+        const medE = {}; items.filter(x => x.d > today - 31 && x.eng > 0).forEach(x => (medE[x.acc] = medE[x.acc] || []).push(x.eng));
+        for (const x of items.filter(x => x.d >= today - RULE.hotDays && x.views === null && x.eng > 0)) { const m = median(medE[x.acc] || []); if (x.eng >= (D.plat === '小红书' ? 50 : 100) && m && x.eng >= m * RULE.hotTimes) F.hot.push({ plat: D.plat, acc: x.acc, store: x.store, title: x.title, date: dayStr(x.d), views: null, eng: x.eng, times: Math.round(x.eng / m * 10) / 10, engRate: null, byEng: true, boosted: x.boosted, why: '没填小眼睛，按赞藏评算' }); }
       }
       F.hot.sort((a, b) => b.times - a.times); F.suggest.sort((a, b) => b.times - a.times);
       F.hot = F.hot.slice(0, 10); F.suggest = F.suggest.slice(0, 8); F.top7.sort((a, b) => b.views - a.views); F.top7 = F.top7.slice(0, 10);
@@ -178,7 +181,7 @@ function createBrief({ cfg, api, log, llm, store }) {
     if (F.alerts.length) { L.push('\n⚠️ 需要关注'); F.alerts.forEach(a => L.push('· ' + a)); }
     const c = Object.entries(F.content); if (c.length) { L.push('\n📝 内容发布（昨天 / 近7天）'); c.forEach(([p, v]) => L.push(`· ${p} ${v.yesterday} / ${v.last7}`)); }
     if (F.suggest.length) { L.push('\n🚀 值得投放、还没投'); F.suggest.forEach(h => L.push(`· ${h.plat}·${h.acc}「${h.title.slice(0, 16)}」${h.date} ${fmt(h.views)}（账号常态 ${h.times} 倍，互动 ${h.engRate}%）`)); }
-    const near = F.hot.filter(h => !h.boosted && !F.suggest.includes(h)).slice(0, 5);
+    const near = F.hot.filter(h => !h.boosted && !h.byEng && !F.suggest.includes(h)).slice(0, 5);
     if (near.length) { L.push('\n👀 数据好但互动不够（暂不建议投）'); near.forEach(h => L.push(`· ${h.plat}·${h.acc}「${h.title.slice(0, 16)}」${fmt(h.views)}（常态 ${h.times} 倍，互动 ${h.engRate}%）`)); }
     if (!F.suggest.length && !near.length) L.push('\n🚀 近 14 天没有达到起量标准的内容');
     if (F.notes.length) L.push('\n' + F.notes.map(n => 'ℹ️ ' + n).join('\n'));
