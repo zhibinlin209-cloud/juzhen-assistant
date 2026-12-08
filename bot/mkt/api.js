@@ -35,8 +35,10 @@ async function contentItems(d) {
       let R; try { R = await d.rows(T.name, 130); /* 130 天：月度总结能看近 4 个月 */ } catch (e) { errs.push(T.name + '：' + String(e.message || e).slice(0, 60)); continue; }
       for (const f of (R && R.rows) || []) {
         if (typeof f['发布日期'] !== 'number') continue;
-        const like = maxOf(f, T.like), fav = maxOf(f, T.fav), share = maxOf(f, T.share), cmt = maxOf(f, T.cmt), views = maxOf(f, T.views);
-        const eng = (like || 0) + (fav || 0) + (share || 0) + (cmt || 0);
+        let like = maxOf(f, T.like), fav = maxOf(f, T.fav), share = maxOf(f, T.share), cmt = maxOf(f, T.cmt); const views = maxOf(f, T.views);
+        let eng = (like || 0) + (fav || 0) + (share || 0) + (cmt || 0);
+        /* 抖音的图文在网页版常常打不开（「你要观看的图文不存在」），插件以前会把页面下面自动播放的别人视频的点赞、评论、转发当成这一条的，写进 点赞量/评论量/转发量（林总那边 12-09 查到 6 行：一行 88 万赞、播放才 317，把素人号整月互动带成 24 万）。互动不会比播放还多：多了就只认每组第一列（供AI读取 那列）。小红书的小眼睛更新得慢，不套这条 */
+        if (T.plat !== '小红书' && views !== null && eng > views) { const one = c => num(f[c[0]]); like = one(T.like); fav = one(T.fav); share = one(T.share); cmt = one(T.cmt); eng = (like || 0) + (fav || 0) + (share || 0) + (cmt || 0); }
         items.push({ plat: T.plat, acc: String(T.acc.map(c => f[c]).find(Boolean) || '').trim(), title: titleOf(f['标题(供AI读取)'] || f['标题']), ds: bjDate(f['发布日期']), views, like, fav, share, cmt, eng, er: views ? Math.round(eng / views * 1000) / 10 : null, boosted: String(f['投流状态'] || '') === '已投流' });
       }
     }

@@ -25,11 +25,14 @@ function adfx({ from, to, pf, pt, rows, oe, jgd, gj, dyl, tuan, xhskw, ops }) {
   /* 本地推 / 巨量营销 / 聚光：各自的 summary 里有这一段每天的合计 */
   const oeOf = (a, b) => { const o = {}; const s = safe(() => oe && oe.summary(a, b, a, b), null); if (s && s.ok) { for (const x of s.daily || []) o[x.d] = { oe: r2(x.cost), oeShow: x.show || 0, oeClick: x.click || 0, oeConv: x.conv || 0, ad: 0 }; if (s.ad && s.ad.ok) for (const x of s.ad.daily || []) (o[x.d] = o[x.d] || { oe: 0, oeShow: 0, oeClick: 0, oeConv: 0, ad: 0 }).ad = r2(x.cost); } return { o, ok: !!(s && s.ok), last: (s && s.last) || '', lastCost: (s && s.lastCost) || '' }; };
   const jgOf = (a, b) => { const o = {}; const s = safe(() => jgd && jgd.summary(a, b, a, b), null); if (s && s.ok) for (const x of s.daily || []) o[x.d] = { jg: r2(x.cost), jgShow: x.show || 0, jgClick: x.click || 0 }; return { o, ok: !!(s && s.ok), last: (s && s.last) || '' }; };
-  const revOf = (a, b) => { const o = {}; const n = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; for (const x of safe(() => ops && ops.trend ? ops.trend(Math.min(n, 120), b) : [], [])) { const v = Object.entries(x).filter(([k, y]) => k !== 'date' && y != null); if (v.length) o[x.date] = v.reduce((t, [, y]) => t + y, 0); } return o; };
+  /* 营业额：一天里报上来的店比平时少、管家那天的数又还没进来，就是还没收全（凌晨看昨天，常常只有一两家店交了日报：12-09 凌晨线上 12/08 只有 2 万多，画进图里像暴跌），这一天先不算 */
+  const revL = (a, b) => { const n = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; return safe(() => ops && ops.trend ? ops.trend(Math.min(n, 120), b) : [], []).map(x => ({ d: x.date, v: Object.entries(x).filter(([k, y]) => k !== 'date' && y != null).map(([, y]) => y) })); };
+  const RL = { C: revL(from, to), P: revL(pf, pt) }, revFull = Math.max(0, ...RL.C.concat(RL.P).map(x => x.v.length));
+  const revOf = w => { const o = {}; for (const x of RL[w]) { if (!x.v.length) continue; if (x.v.length < revFull && !safe(() => gj && gj.day && gj.day(x.d), null)) continue; o[x.d] = x.v.reduce((t, y) => t + y, 0); } return o; };
   const S = { C: {}, P: {} }; const box = (w, k0) => { const k = canon(k0); return (S[w][k] = S[w][k] || Object.fromEntries(SF.map(f => [f, 0]))); };
   const cover = { C: {}, P: {} };
   function span(a, b, w) {
-    const OE = oeOf(a, b), JG = jgOf(a, b), REV = revOf(a, b), out = []; const cv = cover[w] = { days: 0, tgt: 0, jyb: 0, dy: 0, dys: 0, xhs: 0, tuanMt: 0, tuanDy: 0, rev: 0, oe: OE.ok, jg: JG.ok };
+    const OE = oeOf(a, b), JG = jgOf(a, b), REV = revOf(w), out = []; const cv = cover[w] = { days: 0, tgt: 0, jyb: 0, dy: 0, dys: 0, xhs: 0, tuanMt: 0, tuanDy: 0, rev: 0, oe: OE.ok, jg: JG.ok };
     for (let d = a; d <= b; d = addD(d, 1)) { cv.days++;
       const o = { d, tgt: null, imp: null, clk: null, tviews: null, torders: null, oe: null, oeShow: null, oeClick: null, oeConv: null, ad: null, jg: null, jgShow: null, jgClick: null,
         mtView: null, mtVisit: null, mtBuy: null, pView: null, pVisit: null, pBuy: null, dyPv: null, dyUv: null, dyClick: null, dySearch: null, xhsSearch: null, mtCnt: null, mtAmt: null, dyCnt: null, dyAmt: null, rev: null };
