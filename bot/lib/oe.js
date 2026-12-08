@@ -116,16 +116,23 @@ function createOe({ dataDir, log, notify }) {
     /* 授权时返回的账户号不一定都是本地推账户：挨个试一下账户报表，能查的才算；顺带用 oauth2/advertiser/get 拿名字 */
     const D = rdD(); const ids = (T.advertiser_ids || []).map(String).filter(id => !(id.length >= 17 && /000$/.test(id))); /* 以前存坏了精度的号去掉，靠下面 oauth2/advertiser/get 拿准的 */
     try { const a = apps()[String(T.app_id)]; if (a) { const d = await get('oauth2/advertiser/get/', { access_token: T.access_token, app_id: T.app_id, secret: a.secret }, T.access_token); for (const x of arrOf(d)) { const id = String(x.advertiser_id || x.account_id || ''); if (id) { if (!ids.includes(id)) ids.push(id); if (x.advertiser_name || x.account_name) D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name, role: x.account_role || '' }); } } } } catch (e) { log('[巨量取数] 读账户名没成：' + e.message); }
-    /* 授权给的常是纵横组织（公司级）账号：用 2/customer_center/advertiser/list（account_source=LOCAL）列出下面的本地推投放账户 */
-    for (const cc of (T.advertiser_ids || []).map(String)) {
-      try { for (let page = 1; page <= 5; page++) { const d = await get('2/customer_center/advertiser/list/', { cc_account_id: cc, account_source: 'LOCAL', page, page_size: 100 }, T.access_token); const L = arrOf(d);
-          for (const x of L) { const id = String(x.advertiser_id || x.account_id || ''); if (!id) continue; if (!ids.includes(id)) ids.push(id); D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name || (D.accts[id] || {}).name, cc }); if (D.accts[id].local === false) D.accts[id].chk = 0; }
+    /* 授权给的是公司级账号（管家、星图、抖音来客总账户），本身查不了本地推报表。真正的本地推投放账户挂在来客账户下面：
+     * v3.0/local/life/advertiser/list/（life_account_id=来客账户号，权限「查询本地推账户」）列出来（12-08 线上试通，列出 6 个，报表都能查） */
+    for (const life of ids.filter(id => /LIFE/.test((D.accts[id] || {}).role || ''))) {
+      try { for (let page = 1; page <= 5; page++) { const d = await get('v3.0/local/life/advertiser/list/', { life_account_id: life, page, page_size: 50 }, T.access_token); const L = arrOf(d);
+          for (const x of L) { const id = String(x.local_account_id || x.advertiser_id || ''); if (!id) continue; if (!ids.includes(id)) ids.push(id); D.accts[id] = Object.assign(D.accts[id] || {}, { life, main: x.account_main_copy_tag === 'MAIN_ACCOUNT' }); }
           const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break; } }
-      catch (e) { log(`[巨量取数] 用 ${cc} 列本地推账户没成：` + e.message); }
+      catch (e) { log(`[巨量取数] 用来客账户 ${life} 列本地推账户没成：` + e.message); }
     }
+    /* 投放账户的名字：2/advertiser/public_info/（不用另外的权限） */
+    const noName = ids.filter(id => !(D.accts[id] || {}).name);
+    if (noName.length) { try { const d = await get('2/advertiser/public_info/', { advertiser_ids: noName }, T.access_token); for (const x of arrOf(d)) { const id = String(x.id || ''); if (id && x.name) D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.name }); } } catch (e) { log('[巨量取数] 读投放账户名没成：' + e.message); } }
     for (const id of LOCAL0) if (!ids.includes(id)) ids.push(id);
     const ok = [];
+    const CO = /^(CUSTOMER_ADMIN|CUSTOMER_OPERATOR|PLATFORM_ROLE_STAR|PLATFORM_ROLE_LIFE)$/; /* 公司级账号，不是投放账户，不用试 */
     for (const id of ids) {
+      if (CO.test((D.accts[id] || {}).role || '')) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, why: '公司级账号，不是投放账户' }); continue; }
+      if ((D.accts[id] || {}).local === false && Date.now() - ((D.accts[id] || {}).chk || 0) < 6 * 3600e3) continue; /* 刚试过查不了的（比如代理商开的那个户没授权给我们），6 小时后再试，免得每小时记一行 */
       try { await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(-1), bj(-1)); D.accts[id] = Object.assign(D.accts[id] || {}, { local: true, chk: Date.now() }); ok.push(id); }
       catch (e) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, chk: Date.now(), why: e.message.slice(0, 120) }); log(`[巨量取数] 账户 ${id}${D.accts[id].name ? '（' + D.accts[id].name + '）' : ''} 查不了本地推报表：` + e.message.replace(/v3\.0\/local\/report\/account\/get\/ /, '')); }
     }
