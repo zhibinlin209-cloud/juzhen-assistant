@@ -325,10 +325,27 @@ function contentView(D) {
   <div class="blk"><h3>数据最好的 <span>这段时间发的，按播放/小眼睛</span></h3>${D.top.slice(0, 12).map(h2 => `<div class="kid" style="margin-bottom:6px"><i style="background:${col(h2.plat, 0)}"></i><span><b>${esc((h2.title || '').slice(0, 20) || '没写标题')}</b><br><small>${esc(h2.plat)} · ${esc(h2.acc)} · ${esc(h2.ds.slice(5))} · 互动率 ${h2.er}%${h2.boosted ? ' · 已投流' : ''}</small></span><span class="mono">${D_f(h2.views)}</span></div>`).join('') || '<div class="empty">这段时间发的还没有数据</div>'}</div>`;
 }
 // 投放（林总 12-02 改版）：推广通
+/* 巨量本地推（12-08 林总授权后接）：服务器每小时拉一次报表，这里显示本期合计、每天、每个账户、项目排行、今天每小时 */
+function oeView(D, cn) {
+  const O = D.oe; const H = '<h3 style="margin-top:4px">抖音本地推 <span>巨量接口 · 每小时更新</span></h3>';
+  if (!O) return '';
+  if (!O.ok) return `<div class="blk full">${H}<div class="why">还没拉到数据：${esc((O.pull && O.pull.msg) || O.msg || '')}</div></div>`;
+  const C = O.C, P = O.P, ctr = x => x.show ? (x.click / x.show * 100).toFixed(1) + '%' : '—', cpa = x => x.conv ? D_f(x.cost / x.conv) + ' 元' : '—';
+  const per = D_per(D.from, D.to);
+  if (!C.cost && !C.show) return `<div class="blk full">${H}<div class="why">${per} 本地推没有花费${O.last ? `（数据最新到 ${D_md(O.last)}）` : ''}。</div></div>`;
+  const mx = Math.max(1, ...O.accts.map(x => x.c.cost)), pm = Math.max(1, ...O.proj.map(x => x.cost));
+  const hs = O.hours.map((r, h) => Object.assign({ d: '        ' + h, cost: 0 }, r || {}, { h })); const hasH = O.hours.some(r => r && r.cost);
+  return `<div class="blk full">${H}<div class="why" style="margin-bottom:8px">${per}，本地推花了 <b>${D_f(C.cost)}</b> 元，展示 <b>${D_f(C.show)}</b>、点击 <b>${D_f(C.click)}</b>、转化 <b>${D_f(C.conv)}</b>${C.conv ? `，每个转化 <b>${cpa(C)}</b>` : ''}${P.cost ? `（${cn}花 ${D_f(P.cost)} 元，${D_chg(D_pc(C.cost, P.cost), false)}）` : ''}。</div>
+  <div class="kpis">${D_kp('花费', D_f(C.cost) + ' 元', P.cost ? cn + ' ' + D_f(P.cost) : '')}${D_kp('展示', D_f(C.show), P.show ? cn + ' ' + D_f(P.show) : '')}${D_kp('点击 · 点击率', D_f(C.click) + ' · ' + ctr(C), P.click ? cn + ' ' + D_f(P.click) : '')}${D_kp('转化 · 每个转化', D_f(C.conv) + ' · ' + cpa(C), P.conv ? cn + ' ' + D_f(P.conv) : '')}</div></div>
+  ${O.accts.length > 1 ? `<div class="blk full"><h3>每个本地推账户 <span>条形是花费 · 和${cn}比</span></h3>${O.accts.map(x => D_bar(esc(x.name), x.c.cost, mx, '#ff5a7a', `${D_f(x.c.cost)} 元 <small>点击 ${D_f(x.c.click)} · 转化 ${D_f(x.c.conv)}</small>`, x.p ? D_chg(D_pc(x.c.cost, x.p.cost), false) : '')).join('')}</div>` : ''}
+  ${O.daily.length > 1 ? `<div class="blk full"><h3>本地推每天花费</h3>${D_days(O.daily, ['cost'], ['#ff5a7a'], x => `${x.d}：${D_f(x.cost)} 元，展示 ${x.show}，点击 ${x.click}，转化 ${x.conv}`)}</div>` : ''}
+  ${hasH ? `<div class="blk full"><h3>今天每小时花费 <span>${D_md(O.today)} · 到 ${new Date(O.at).toTimeString().slice(0, 5)} 为止</span></h3>${D_days(hs, ['cost'], ['#ff9f43'], x => `${x.h} 点：${D_f(x.cost)} 元，点击 ${x.click || 0}，转化 ${x.conv || 0}`)}</div>` : ''}
+  ${O.proj.length ? `<div class="blk full"><h3>花得最多的项目 <span>${per}</span></h3>${O.proj.map(x => D_bar(esc(x.name || '（没名字）'), x.cost, pm, '#ff5a7a', `${D_f(x.cost)} 元 <small>点击 ${D_f(x.click)} · 转化 ${D_f(x.conv)} · 每个 ${cpa(x)}</small>`)).join('')}</div>` : ''}`;
+}
 function adsView(D) {
   const cn = esc(D.cmpName || '上一段');
   const per = D_per(D.from, D.to), C = D.C, P = D.P; const cpo = x => x.orders ? x.spend / x.orders : null;
-  if (!C.spend && !C.orders) return D_say(`${per} 没有推广通数据${D.last ? `（推广通报表最新到 ${D_md(D.last)}）` : ''}。`);
+  if (!C.spend && !C.orders) return D_say(`${per} 没有推广通数据${D.last ? `（推广通报表最新到 ${D_md(D.last)}）` : ''}。`) + oeView(D, cn);
   const st = D.stores.filter(x => x.c.spend > 0); const cheap = st.filter(x => x.c.orders >= 3).sort((a, b) => cpo(a.c) - cpo(b.c));
   const say = `${per}，推广通花了 <b>${D_f(C.spend)}</b> 元，带来团购单 <b>${D_f(C.orders)}</b> 单，每单成本 <b>${cpo(C) ? D_f(cpo(C)) : '—'}</b> 元${P.spend ? `（${cn}花 ${D_f(P.spend)}、${D_f(P.orders)} 单、每单 ${cpo(P) ? D_f(cpo(P)) : '—'} 元）` : ''}。${st[0] ? `花得最多的是 <b>${esc(D_sh(st[0].store))}</b>（${D_f(st[0].c.spend)} 元）。` : ''}${cheap.length > 1 ? `每单成本最低 <b>${esc(D_sh(cheap[0].store))}</b>（${D_f(cpo(cheap[0].c))} 元），最高 <b>${esc(D_sh(cheap[cheap.length - 1].store))}</b>（${D_f(cpo(cheap[cheap.length - 1].c))} 元）。` : ''}${D.last && D.last < D.to ? `<br><small style="color:var(--faint)">推广通报表最新到 ${D_md(D.last)}，之后几天还没进来。团购单按「30 日归因」算，最近几天还会涨。</small>` : ''}`;
   const mx = Math.max(1, ...st.map(x => x.c.spend));
@@ -336,7 +353,7 @@ function adsView(D) {
   <div class="full kpis">${D_kp('推广通花费', D_f(C.spend) + ' 元', P.spend ? cn + ' ' + D_f(P.spend) : '')}${D_kp('团购单', D_f(C.orders) + ' 单', P.spend ? cn + ' ' + D_f(P.orders) : '')}${D_kp('每单成本', cpo(C) ? D_f(cpo(C)) + ' 元' : '—', cpo(P) ? cn + ' ' + D_f(cpo(P)) : '')}${D_kp('商户浏览', D_f(C.views), P.views ? cn + ' ' + D_f(P.views) : '')}</div>
   <div class="blk full"><h3>每家店 <span>条形是花费 · 后面是团购单、每单成本、和${cn}比的花费涨跌</span></h3>${st.map(x => D_bar(esc(D_sh(x.store)), x.c.spend, mx, '#3ddc97', `${D_f(x.c.spend)} 元 <small>${x.c.orders} 单 · 每单 ${cpo(x.c) ? D_f(cpo(x.c)) : '—'}</small>`, x.p ? D_chg(D_pc(x.c.spend, x.p.spend)) : '')).join('') || '<div class="empty">—</div>'}</div>
   ${D.daily.length > 1 ? `<div class="blk full"><h3>每天花费 <span>全部门店</span></h3>${D_days(D.daily, ['spend'], ['#3ddc97'], x => `${x.d}：${D_f(x.spend)} 元，${x.orders} 单`)}</div>` : ''}
-  ${D.verdicts.length ? `<div class="blk full"><h3>系统建议 <span>按近 7 天 vs 前 7 天算</span></h3>${D.verdicts.filter(v => v.verdict !== '维持').map(v => `<div class="kid" style="margin-bottom:6px"><i></i><span><b>${esc(D_sh(v.store))} · ${esc(v.verdict)}</b><br><small>${esc(v.why || '')}${v.todo ? '；' + esc(v.todo) : ''}</small></span><span></span></div>`).join('') || '<div class="why">各店都维持现状。</div>'}</div>` : ''}`;
+  ${D.verdicts.length ? `<div class="blk full"><h3>系统建议 <span>按近 7 天 vs 前 7 天算</span></h3>${D.verdicts.filter(v => v.verdict !== '维持').map(v => `<div class="kid" style="margin-bottom:6px"><i></i><span><b>${esc(D_sh(v.store))} · ${esc(v.verdict)}</b><br><small>${esc(v.why || '')}${v.todo ? '；' + esc(v.todo) : ''}</small></span><span></span></div>`).join('') || '<div class="why">各店都维持现状。</div>'}</div>` : ''}${oeView(D, cn)}`;
 }
 // 口碑（林总 12-02 改版）
 const SCN = { dp: '点评', mt: '美团', dy: '抖音', wm: '外卖' };

@@ -42,7 +42,7 @@ function createOe({ dataDir, log, notify }) {
     let lastErr = null;
     for (const id of ids) {
       try { const t = save(id, await post('access_token', { app_id: Number(id), secret: A[id].secret, auth_code: code })); t.authAt = Date.now();
-        log(`[巨量授权] 应用 ${id} 授权成功，账户 ${t.advertiser_ids.length} 个`);
+        log(`[巨量授权] 应用 ${id} 授权成功，账户 ${t.advertiser_ids.length} 个`); setTimeout(() => pull(true).catch(() => { }), 5000);
         await notify(`✅ 巨量本地推授权成功：应用 ${id}，可操作账户 ${t.advertiser_ids.length} 个（${t.advertiser_ids.join('、') || '没返回账户号'}）。令牌会自动续期。`); return { ok: true, app: id };
       } catch (e) { lastErr = e; }
     }
@@ -69,9 +69,103 @@ function createOe({ dataDir, log, notify }) {
   function status() { const A = apps(), T = toks(); const fmt = ms => ms ? new Date(ms + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '';
     return Object.keys(Object.assign({}, A, T)).map(id => { const t = T[id] || {}; return { app_id: id, 有密钥: !!A[id], 已授权: !!t.access_token, 账户: t.advertiser_ids || [], 令牌到期: fmt(t.expires_at), 续期截止: fmt(t.refresh_expires_at) }; }); }
 
+  /* ===== 本地推取数（12-08 林总授权后加）=====
+   * 接口（照 bububa/oceanengine SDK 核对）：GET open_api/v3.0/local/report/{account|project}/get/，头 Access-Token，
+   * 参数 local_account_id、time_granularity（DAILY/HOURLY）、start_date、end_date、metrics（JSON 数组）、page、page_size。按天最多 365 天，按小时最多 7 天。
+   * 只读报表，不动任何计划/预算。存 data/oe/data.json：accts（账户名）、days[日期][账户] 合计、hours[日期][账户][小时]、proj[日期][账户][项目]。
+   * 每小时拉一次（北京时间 7–24 点）：账户按天近 3 天（第一次 90 天）、账户按小时今天、项目按天近 3 天（第一次 30 天）。 */
+  const DATA_F = path.join(dataDir, 'oe', 'data.json');
+  const rdD = () => { const o = rd(DATA_F); o.accts = o.accts || {}; o.days = o.days || {}; o.hours = o.hours || {}; o.proj = o.proj || {}; return o; };
+  const wrD = o => { try { fs.mkdirSync(path.dirname(DATA_F), { recursive: true }); } catch (e) { } const tmp = DATA_F + '.tmp'; fs.writeFileSync(tmp, JSON.stringify(o)); fs.renameSync(tmp, DATA_F); };
+  const BASES = ['https://api.oceanengine.com/open_api/', 'https://ad.oceanengine.com/open_api/'];
+  async function get(gw, q, tk) {
+    const qs = Object.entries(q).filter(([, v]) => v != null && v !== '').map(([k, v]) => k + '=' + encodeURIComponent(typeof v === 'object' ? JSON.stringify(v) : v)).join('&');
+    let err = null;
+    for (const b of BASES) {
+      try { const r = await fetch(b + gw + (qs ? '?' + qs : ''), { headers: { 'Access-Token': tk }, signal: AbortSignal.timeout(30000) }); const t = await r.text(); let j = null; try { j = JSON.parse(t); } catch (e) { }
+        if (!j) { err = new Error(`${gw} 返回不是 JSON（HTTP ${r.status}）`); continue; }
+        if (j.code !== 0) { const e = new Error(`${gw} ${j.code} ${String(j.message || '').slice(0, 80)}`); e.code = j.code; throw e; }
+        return j.data || {};
+      } catch (e) { if (e.code != null) throw e; err = e; }
+    }
+    throw err || new Error(gw + ' 失败');
+  }
+  const arrOf = d => { if (Array.isArray(d)) return d; for (const v of Object.values(d || {})) if (Array.isArray(v)) return v; return []; };
+  const M_FULL = ['stat_cost', 'show_cnt', 'click_cnt', 'convert_cnt', 'clue_pay_order_cnt'], M_BASE = ['stat_cost', 'show_cnt', 'click_cnt', 'convert_cnt'];
+  let metrics = M_FULL;
+  async function report(kind, tk, acct, gran, sd, ed) {
+    const out = [];
+    for (let page = 1; page <= 30; page++) {
+      let d; try { d = await get(`v3.0/local/report/${kind}/get/`, { local_account_id: acct, time_granularity: gran, start_date: sd, end_date: ed, metrics, page, page_size: 100 }, tk); }
+      catch (e) { if (metrics === M_FULL && /metric|指标|参数/i.test(e.message)) { metrics = M_BASE; page--; continue; } throw e; }
+      const L = arrOf(d); out.push(...L); const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break;
+      await new Promise(r => setTimeout(r, 400));
+    }
+    return out;
+  }
+  const num = v => Number(v) || 0;
+  const pick = r => ({ cost: Math.round(num(r.stat_cost) * 100) / 100, show: num(r.show_cnt), click: num(r.click_cnt), conv: num(r.convert_cnt), clue: num(r.clue_pay_order_cnt) });
+  const dayOf = r => String(r.stat_time_day || r.stat_time_hour || r.stat_datetime || r.date || '').slice(0, 10);
+  const hourOf = r => { const m = String(r.stat_time_hour || r.stat_datetime || '').match(/\s(\d{1,2})/); return m ? Number(m[1]) : -1; };
+  const bj = (k = 0) => new Date(Date.now() + 8 * 3600e3 + k * 864e5).toISOString().slice(0, 10);
+  let pulling = null, lastPull = { at: 0, ok: false, msg: '还没拉过' };
+  async function accounts(T) {
+    /* 授权时返回的账户号不一定都是本地推账户：挨个试一下账户报表，能查的才算；顺带用 oauth2/advertiser/get 拿名字 */
+    const D = rdD(); const ids = (T.advertiser_ids || []).map(String);
+    try { const a = apps()[String(T.app_id)]; if (a) { const d = await get('oauth2/advertiser/get/', { access_token: T.access_token, app_id: T.app_id, secret: a.secret }, T.access_token); for (const x of arrOf(d)) { const id = String(x.advertiser_id || x.account_id || ''); if (id) { if (!ids.includes(id)) ids.push(id); if (x.advertiser_name || x.account_name) D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name, role: x.account_role || '' }); } } } } catch (e) { log('[巨量取数] 读账户名没成：' + e.message); }
+    const ok = [];
+    for (const id of ids) {
+      if (D.accts[id] && D.accts[id].local === false && Date.now() - (D.accts[id].chk || 0) < 7 * 864e5) continue;
+      try { await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(-1), bj(-1)); D.accts[id] = Object.assign(D.accts[id] || {}, { local: true, chk: Date.now() }); ok.push(id); }
+      catch (e) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, chk: Date.now(), why: e.message.slice(0, 80) }); }
+    }
+    wrD(D); return Object.keys(D.accts).filter(id => D.accts[id].local);
+  }
+  async function pull(force) {
+    if (pulling) return pulling;
+    pulling = (async () => {
+      const T = token(); if (!T) { lastPull = { at: Date.now(), ok: false, msg: '没有可用的令牌（没授权或过期）' }; return lastPull; }
+      try {
+        const ids = await accounts(T); if (!ids.length) throw new Error('授权的账户里没有能查本地推报表的（' + Object.entries(rdD().accts).map(([k, v]) => k + ' ' + (v.why || '')).join('；').slice(0, 160) + '）');
+        const D = rdD(); const first = !Object.keys(D.days).length; const today = bj();
+        let n = 0;
+        for (const id of ids) {
+          const dl = await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(first ? -89 : -3), today);
+          for (const r of dl) { const d = dayOf(r); if (!d) continue; (D.days[d] = D.days[d] || {})[id] = pick(r); n++; }
+          const hl = await report('account', T.access_token, id, 'TIME_GRANULARITY_HOURLY', today, today);
+          const H = []; for (const r of hl) { const h = hourOf(r); if (h >= 0) H[h] = pick(r); } (D.hours[today] = D.hours[today] || {})[id] = H;
+          const pl = await report('project', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(first ? -29 : -3), today);
+          const byDay = {}; for (const r of pl) { const d = dayOf(r); if (!d) continue; (byDay[d] = byDay[d] || []).push(Object.assign({ id: String(r.project_id || r.cdp_project_id || ''), name: r.project_name || r.cdp_project_name || '' }, pick(r))); }
+          for (const [d, L] of Object.entries(byDay)) (D.proj[d] = D.proj[d] || {})[id] = L.filter(x => x.cost || x.show);
+        }
+        const cut = bj(-400), hcut = bj(-14); for (const k of Object.keys(D.days)) if (k < cut) delete D.days[k]; for (const k of Object.keys(D.hours)) if (k < hcut) delete D.hours[k]; for (const k of Object.keys(D.proj)) if (k < cut) delete D.proj[k];
+        D.at = Date.now(); wrD(D);
+        lastPull = { at: Date.now(), ok: true, msg: `${ids.length} 个账户，${n} 天数据` + (metrics === M_BASE ? '（团购线索数这个指标不给，已去掉）' : '') };
+        if (first || force) log('[巨量取数] ' + lastPull.msg);
+      } catch (e) { lastPull = { at: Date.now(), ok: false, msg: e.message.slice(0, 200) }; log('[巨量取数] 没成：' + lastPull.msg); }
+      return lastPull;
+    })().finally(() => { pulling = null; });
+    return pulling;
+  }
+  /* 给驾驶舱：本期 from–to 和对比期 pf–pt 的合计、每个账户、每天、项目排行、今天每小时 */
+  function summary(from, to, pf, pt) {
+    const D = rdD(); if (!D.at) return { ok: false, msg: lastPull.msg, at: 0 };
+    const z = () => ({ cost: 0, show: 0, click: 0, conv: 0, clue: 0 }); const add = (a, r) => { for (const k of ['cost', 'show', 'click', 'conv', 'clue']) a[k] += r[k] || 0; return a; };
+    const C = z(), P = z(), A = {}, AP = {}, daily = [];
+    for (const [d, o] of Object.entries(D.days)) { const inC = d >= from && d <= to, inP = d >= pf && d <= pt; if (!inC && !inP) continue; for (const [id, r] of Object.entries(o)) { if (inC) { add(C, r); add(A[id] = A[id] || z(), r); } if (inP) { add(P, r); add(AP[id] = AP[id] || z(), r); } } }
+    for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) daily.push(Object.assign({ d }, Object.values(D.days[d] || {}).reduce(add, z())));
+    const PJ = {}; for (const [d, o] of Object.entries(D.proj)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = x.id || x.name; PJ[k] = PJ[k] || Object.assign({ name: x.name || x.id }, z()); add(PJ[k], x); } }
+    const today = bj(); const H = []; for (const L of Object.values(D.hours[today] || {})) (L || []).forEach((r, h) => { if (r) H[h] = add(H[h] || z(), r); });
+    let last = ''; for (const d of Object.keys(D.days)) if (d > last) last = d;
+    return { ok: true, at: D.at, last, C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (D.accts[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
+      daily, proj: Object.values(PJ).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost).slice(0, 15), hours: Array.from({ length: 24 }, (_, h) => H[h] || null), today, pull: lastPull };
+  }
+  setInterval(() => { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); if (h >= 7 && token()) pull().catch(() => { }); }, 3600e3);
+  setTimeout(() => { if (token()) pull().catch(() => { }); }, 150e3);
+
   setInterval(() => refreshAll().catch(e => log('[巨量授权] 续期出错：' + e.message)), 3600e3);
   setTimeout(() => refreshAll().catch(() => { }), 90e3);
-  return { setSecret, onCallback, refreshAll, token, status };
+  return { setSecret, onCallback, refreshAll, token, status, pull, summary, lastPull: () => lastPull };
 }
 
 module.exports = { createOe };

@@ -7,7 +7,7 @@ const DAY = 864e5;
 /* 驾驶舱详情「和谁比」：cf/ct 是对比时段（上周同期 / 上月同期 / 自定义，林总 12-07）；不传就是紧挨着的上一段同样天数 */
 function cmpOf(u) { const cf = String(u.searchParams.get('cf') || ''), ct = String(u.searchParams.get('ct') || ''); if (!cf && !ct) return null; const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); if (!ok(cf) || !ok(ct) || cf > ct) throw new Error('对比日期不对'); if (Math.round((Date.parse(ct) - Date.parse(cf)) / 864e5) + 1 > 120) throw new Error('对比时段最多 120 天'); return [cf, ct]; }
 
-function createWeb({ zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb, bplib }) {
+function createWeb({ oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb, bplib }) {
   const key = crypto.createHash('sha256').update('xiju-cockpit:' + (cfg.appSecret || '') + ':' + (cfg.cockpitSalt || '')).digest();
   const b64 = b => Buffer.from(b).toString('base64url');
   const sign = (who, exp, kind) => { const body = `${kind}.${who}.${exp}`; return b64(body) + '.' + crypto.createHmac('sha256', key).update(body).digest('base64url'); };
@@ -118,7 +118,7 @@ function createWeb({ zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, brief, log
     const C = F.content || {}; const cy = Object.values(C).reduce((s, v) => s + v.yesterday, 0), c7 = Object.values(C).reduce((s, v) => s + v.last7, 0);
     const partial = reported > 0 && known > reported; // 半夜和清晨日报还没收全：数字只是已收到的几家，要说清楚
     const chan = (fn, none) => { try { const L = fn ? fn() : []; if (L.some(x => x.已授权)) return '已授权，取数在接'; if (L.some(x => x.有密钥)) return '密钥已录，等授权'; } catch (e) { } return none; }; // 原来写死「接口待申请」，早就不是了
-    const chJg = chan(jgStatus, '应用已建，等录密钥授权'), chOe = chan(oeStatus, '已入驻，应用待提交');
+    const chJg = chan(jgStatus, '应用已建，等录密钥授权'), chOe = chan(oeStatus, '应用已通过，等录密钥授权');
     // 待拍板：同一家店同一种提醒每天都会新生成一条（美团评分一直 4.4 就天天一条），攒成一大串。「待定」里同店同类的并成一条，页面上点一次按钮整组处理
     const gkey = t => t.type === '投放建议' ? 'ad|' + t.id : t.type + '|' + String(t.title).replace(/[\d.,，%+\-→←\s]+/g, '#');
     const groups = new Map(), shown = []; const dayOf = t => (String(t.detail).match(/\d{1,2}\/\d{1,2}/) || [''])[0];
@@ -366,7 +366,7 @@ function createWeb({ zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, brief, log
           const C = z(), Pv = z(), S = {}, SP = {}, dd = {}; for (const r of R) { if (r.ds >= from && r.ds <= to) { add(C, r); add(S[r.store] = S[r.store] || z(), r); add(dd[r.ds] = dd[r.ds] || z(), r); } else if (r.ds >= pf && r.ds <= pt) { add(Pv, r); add(SP[r.store] = SP[r.store] || z(), r); } }
           let last = ''; R.forEach(r => { if (r.ds > last) last = r.ds; }); const D = []; for (let d = from; d <= to; d = ad(d, 1)) D.push(Object.assign({ d }, dd[d] || z()));
           const stores = Object.keys(Object.assign({}, S, SP)).map(k => ({ store: k, c: S[k] || z(), p: SP[k] || null })).sort((a, b) => b.c.spend - a.c.spend);
-          return send(res, 200, JSON.stringify(Object.assign(base, { C, P: Pv, stores, daily: D, last, verdicts: F.tgt ? (F.tgt.stores || []).map(o => ({ store: o.store, verdict: o.verdict, why: o.why, todo: o.todo })) : [], suggest: (F.suggest || []).slice(0, 8), chan: null })));
+          return send(res, 200, JSON.stringify(Object.assign(base, { C, P: Pv, stores, daily: D, last, verdicts: F.tgt ? (F.tgt.stores || []).map(o => ({ store: o.store, verdict: o.verdict, why: o.why, todo: o.todo })) : [], suggest: (F.suggest || []).slice(0, 8), chan: null, oe: oe ? oe.summary(from, to, pf, pt) : null /* 巨量本地推（12-08） */ })));
         } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
       if ((p === '/api/tuan' || p === '/api/rep') && req.method === 'GET') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '只老板' })); const from = String(u.searchParams.get('from') || ''), to = String(u.searchParams.get('to') || '');
         try { if (p === '/api/tuan') { const R = tuan.range(from, to, cmpOf(u)); return send(res, 200, JSON.stringify(Object.assign({ ok: true }, R, { pos: bi && bi.tuanPos ? bi.tuanPos(R.from || from, R.to || to) : null }))); }
