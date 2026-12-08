@@ -80,6 +80,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .item .t { font-weight: 500 } .item .d { color: var(--mute); font-size: 12px }
 .item .row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap }
 .chip { font-size: 11px; color: var(--mute); border: 1px solid var(--line); border-radius: 4px; padding: 0 6px }
+#rkBox .rkp { display: flex; gap: 8px; margin-bottom: 12px; flex-wrap: wrap } #rkBox .rkt { font: inherit; font-size: 14px; font-weight: 700; padding: 8px 16px; border-radius: 8px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--mute) } #rkBox .rkt.on { border-color: var(--c); color: var(--ink); background: color-mix(in srgb, var(--c) 18%, transparent) } #rkBox .rkb { display: flex; gap: 8px; align-items: center; flex-wrap: wrap } #rkBox .btn.on { background: var(--h, #4cc9f0); color: #0b1220; font-weight: 700 }
 .btn { font: inherit; font-size: 12px; border-radius: 6px; padding: 3px 12px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--ink) }
 .btn.yes { background: var(--cyan); border-color: var(--cyan); color: #04121c; font-weight: 700 }
 .btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
@@ -301,11 +302,18 @@ function bizView(D) {
 // 内容（林总 12-02 改版）
 const PCOL = { '小红书': '#ff2442', '抖音矩阵号': '#4cc9f0', '抖音素人号': '#b28dff', '视频号': '#3ddc97' };
 /* 内容详情「播放榜」：日榜/周榜/月榜 + 按平台筛（林总 12-08）。按发布日期分榜，数是现在的累计播放/小眼睛 */
-let RKD = null; const RK = { k: 'week', p: '' };
-function rkHtml(R) { if (!R) return ''; const M = [['day', '日榜'], ['week', '周榜'], ['month', '月榜']], L0 = R[RK.k] || [], PS = [...new Set([].concat(R.day, R.week, R.month).map(x => x.plat))], L = L0.filter(x => !RK.p || x.plat === RK.p).slice(0, 20), mx = Math.max(1, ...L.map(x => x.views)), a = { day: 0, week: 6, month: 29 }[RK.k];
-  return `<h3>播放榜 <span>${RK.k === 'day' ? D_md(R.end) + ' 当天发的' : D_md(zD(R.end, -a)) + ' – ' + D_md(R.end) + ' 发的'} · 按现在的累计播放/小眼睛排</span></h3><div class="dbar" style="margin-bottom:8px">${M.map(([k, n]) => `<button class="btn${RK.k === k ? ' on' : ''}" data-rk="${k}">${n}</button>`).join('')}<span style="width:10px"></span><button class="btn${!RK.p ? ' on' : ''}" data-rp="">全部</button>${PS.map(p => `<button class="btn${RK.p === p ? ' on' : ''}" data-rp="${esc(p)}">${esc(p)}</button>`).join('')}</div>` +
-    (L.map((h, i) => `<div class="kid" style="margin-bottom:6px"><i style="background:${PCOL[h.plat] || '#4cc9f0'}"></i><span><b>${i + 1}. ${esc((h.title || '').slice(0, 26) || '没写标题')}</b><br><small>${esc(h.plat)} · ${esc(h.acc)} · ${esc(h.ds.slice(5))} 发 · 互动率 ${h.er}%${h.boosted ? ' · 已投流' : ''}</small><div style="height:3px;margin-top:4px;border-radius:2px;background:${PCOL[h.plat] || '#4cc9f0'};opacity:.6;width:${Math.max(2, h.views / mx * 100)}%"></div></span><span class="mono">${D_f(h.views)}</span></div>`).join('') || '<div class="empty">这段没有带播放/小眼睛数据的内容</div>'); }
-document.addEventListener('click', e => { const b = e.target.closest('#rkBox [data-rk], #rkBox [data-rp]'); if (!b) return; if (b.dataset.rk) RK.k = b.dataset.rk; if (b.dataset.rp !== undefined) RK.p = b.dataset.rp; const box = document.getElementById('rkBox'); if (box) box.innerHTML = rkHtml(RKD); });
+/* 内容详情「榜单」（洛琳 12-08）：小红书矩阵号 / 抖音矩阵号 / 抖音素人号 三栏分开，每栏各自 日榜/周榜/月榜；可按播放或按互动排；互动量 = 点赞 + 收藏 + 分享 + 评论。数据来自营销部自己的接口 /cockpit/api/m/ranks（bot/mkt/api.js） */
+let RKD = null; const RK = { k: 'week', p: '小红书', s: 'views' }; const RKP = [['小红书', '小红书矩阵号'], ['抖音矩阵号', '抖音矩阵号'], ['抖音素人号', '抖音素人号']];
+async function rkLoad(to) { const box = document.getElementById('rkBox'); if (!box) return; box.innerHTML = '<div class="empty">正在读取榜单…（第一次要十几秒）</div>'; try { const r = await fetch('api/m/ranks?to=' + encodeURIComponent(to || ''), { cache: 'no-store' }); const j = await r.json(); if (!j.ok) throw new Error(j.error || 'HTTP ' + r.status); RKD = j; } catch (e) { RKD = null; const b2 = document.getElementById('rkBox'); if (b2) b2.innerHTML = '<div class="empty">榜单没读到：' + esc(String(e.message || e)) + '</div>'; return; } const b3 = document.getElementById('rkBox'); if (b3) b3.innerHTML = rkHtml(RKD); }
+function rkHtml(R) { if (!R) return ''; const M = [['day', '日榜'], ['week', '周榜'], ['month', '月榜']], a = { day: 0, week: 6, month: 29 }[RK.k], col = PCOL[RK.p] || '#4cc9f0', byV = RK.s === 'views';
+  const L = (((R[RK.k] || {})[RK.s]) || []).filter(x => x.plat === RK.p).slice(0, 20), mx = Math.max(1, ...L.map(x => byV ? x.views : x.eng)), hasEng = ((((R[RK.k] || {}).eng) || []).some(x => x.plat === RK.p));
+  const n = v => v == null ? '—' : D_f(v);
+  return `<div class="rkp">${RKP.map(([k, t]) => `<button class="rkt${RK.p === k ? ' on' : ''}" data-rp="${k}" style="--c:${PCOL[k] || '#4cc9f0'}">${t}</button>`).join('')}</div>
+  <h3>${esc(RKP.find(x => x[0] === RK.p)[1])} · ${M.find(x => x[0] === RK.k)[1]} <span>${RK.k === 'day' ? D_md(R.end) + ' 当天发的' : D_md(zD(R.end, -a)) + ' – ' + D_md(R.end) + ' 发的'} · 按${byV ? '播放/小眼睛' : '互动量'}排 · 数是现在的累计</span></h3>
+  <div class="dbar rkb">${M.map(([k, t]) => `<button class="btn${RK.k === k ? ' on' : ''}" data-rk="${k}">${t}</button>`).join('')}<span style="width:12px"></span><button class="btn${byV ? ' on' : ''}" data-rs="views">按播放</button><button class="btn${!byV ? ' on' : ''}" data-rs="eng">按互动</button></div>
+  <div class="why" style="margin:2px 0 8px">互动量 = 点赞 + 收藏 + 分享 + 评论${R.err ? ' · ⚠️ ' + esc(R.err) : ''}</div>` +
+    (L.map((h, i) => `<div class="kid" style="margin-bottom:6px"><i style="background:${col}"></i><span><b>${i + 1}. ${esc((h.title || '').slice(0, 26) || '没写标题')}</b><br><small>${esc(h.acc || '—')} · ${esc(h.ds.slice(5))} 发 · 赞 ${n(h.like)} · 藏 ${n(h.fav)} · 分享 ${n(h.share)} · 评 ${n(h.cmt)}${h.er != null ? ' · 互动率 ' + h.er + '%' : ''}${h.boosted ? ' · 已投流' : ''}</small><div style="height:3px;margin-top:4px;border-radius:2px;background:${col};opacity:.6;width:${Math.max(2, (byV ? h.views : h.eng) / mx * 100)}%"></div></span><span class="mono" style="text-align:right;white-space:nowrap">${byV ? n(h.views) : n(h.eng) + ' <small>互动</small>'}<br><small>${byV ? '互动 ' + n(h.eng) : '播放 ' + n(h.views)}</small></span></div>`).join('') || `<div class="empty">${byV ? '这段没有填了播放/小眼睛的内容' + (hasEng ? '，点「按互动」看看' : '') : '这段没有互动数据'}</div>`); }
+document.addEventListener('click', e => { const b = e.target.closest('#rkBox [data-rk], #rkBox [data-rp], #rkBox [data-rs]'); if (!b) return; if (b.dataset.rk) RK.k = b.dataset.rk; if (b.dataset.rp) { RK.p = b.dataset.rp; if (RK.p === '抖音素人号') RK.s = 'eng'; } if (b.dataset.rs) RK.s = b.dataset.rs; const box = document.getElementById('rkBox'); if (box && RKD) box.innerHTML = rkHtml(RKD); });
 function contentView(D) {
   const cn = esc(D.cmpName || '上一段');
   const per = D_per(D.from, D.to), PL = Object.keys(D.P); const tot = PL.reduce((t, k2) => t + D.P[k2], 0), ptot = PL.reduce((t, k2) => t + (D.PP[k2] || 0), 0); const col = (k2, i) => PCOL[k2] || ['#ffc300', '#8ecae6'][i % 2];
@@ -314,7 +322,7 @@ function contentView(D) {
   const mx = Math.max(1, ...PL.map(k2 => D.P[k2])), mxP = Math.max(1, ...D.persons.map(x => x.n));
   return `${D_say(say)}
   <div class="full kpis">${PL.map(k2 => D_kp(esc(k2), D.P[k2] + ' 条', `${cn} ${D.PP[k2] || 0} 条`)).join('')}</div>
-  ${D.ranks ? `<div class="blk full" id="rkBox">${rkHtml((RKD = D.ranks))}</div>` : ''}
+  <div class="blk full" id="rkBox"><div class="empty">正在读取榜单…</div></div>${(setTimeout(() => rkLoad(D.to), 0), '')}
   <div class="blk"><h3>各平台发布 <span>箭头和${cn}比</span></h3>${PL.map((k2, i) => D_bar(esc(k2), D.P[k2], mx, col(k2, i), D.P[k2] + ' 条', D_chg(D_pc(D.P[k2], D.PP[k2] || 0)))).join('')}</div>
   <div class="blk"><h3>每天发布 <span>${PL.map((k2, i) => `<i class="dlg" style="background:${col(k2, i)}"></i>${esc(k2)}`).join('')}</span></h3>${D_days(D.daily, PL, PL.map(col), x => `${x.d}：` + PL.map(k2 => `${k2} ${x[k2] || 0}`).join('，'))}</div>
   <div class="blk"><h3>谁发得多 <span>这段时间发布条数</span></h3>${D.persons.slice(0, 15).map(x => D_bar(esc(x.person.slice(0, 6)), x.n, mxP, '#4cc9f0', x.n + ' 条')).join('') || '<div class="empty">—</div>'}</div>
