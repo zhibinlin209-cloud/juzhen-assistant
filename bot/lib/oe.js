@@ -119,14 +119,14 @@ function createOe({ dataDir, log, notify }) {
       try { for (let page = 1; page <= 5; page++) { const d = await get('2/customer_center/advertiser/list/', { cc_account_id: cc, account_source: 'LOCAL', page, page_size: 100 }, T.access_token); const L = arrOf(d);
           for (const x of L) { const id = String(x.advertiser_id || x.account_id || ''); if (!id) continue; if (!ids.includes(id)) ids.push(id); D.accts[id] = Object.assign(D.accts[id] || {}, { name: x.advertiser_name || x.account_name || (D.accts[id] || {}).name, cc }); if (D.accts[id].local === false) D.accts[id].chk = 0; }
           const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break; } }
-      catch (e) { if (!/40002|40001|doesn't exist|无权限/.test(e.message)) log('[巨量取数] 列本地推账户没成：' + e.message); }
+      catch (e) { log(`[巨量取数] 用 ${cc} 列本地推账户没成：` + e.message); }
     }
     for (const id of LOCAL0) if (!ids.includes(id)) ids.push(id);
     const ok = [];
     for (const id of ids) {
-      if (D.accts[id] && D.accts[id].local === false && Date.now() - (D.accts[id].chk || 0) < 7 * 864e5) continue;
+      if (D.accts[id] && D.accts[id].local === false && Date.now() - (D.accts[id].chk || 0) < 3600e3) continue;
       try { await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(-1), bj(-1)); D.accts[id] = Object.assign(D.accts[id] || {}, { local: true, chk: Date.now() }); ok.push(id); }
-      catch (e) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, chk: Date.now(), why: e.message.slice(0, 80) }); }
+      catch (e) { D.accts[id] = Object.assign(D.accts[id] || {}, { local: false, chk: Date.now(), why: e.message.slice(0, 120) }); log(`[巨量取数] 账户 ${id}${D.accts[id].name ? '（' + D.accts[id].name + '）' : ''} 查不了本地推报表：` + e.message.replace(/v3\.0\/local\/report\/account\/get\/ /, '')); }
     }
     wrD(D); return Object.keys(D.accts).filter(id => D.accts[id].local);
   }
