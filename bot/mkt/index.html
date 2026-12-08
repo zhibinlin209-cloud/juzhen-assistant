@@ -1,4 +1,4 @@
-<!-- 粤迹营销部驾驶舱 v1（林总 12-08 开）：从老板的 AI 驾驶舱 index.html 复制来，去掉了口碑 Agent、待拍板、运营驾驶舱入口。这是营销部自己的页面，营销部可以随便改；老板的 index.html 不跟着变。数据来自 /cockpit/api/state（服务器已去掉口碑和待拍板），营销部自己加的接口在 bot/mkt/api.js（/cockpit/api/m/*） -->
+<!-- 粤迹营销部驾驶舱 v1（林总 12-08 开）：从老板的 AI 驾驶舱 index.html 复制来，去掉了经营 Agent（营业额不给营销部，林总 12-08）、口碑 Agent、待拍板、运营驾驶舱入口。这是营销部自己的页面，营销部可以随便改；老板的 index.html 不跟着变。数据来自 /cockpit/api/state（服务器已去掉口碑和待拍板），营销部自己加的接口在 bot/mkt/api.js（/cockpit/api/m/*） -->
 <title>粤迹营销部驾驶舱</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -50,10 +50,10 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .wires .flow { stroke-dasharray: 3 14; animation: flow 1.6s linear infinite; opacity: .9 }
 @keyframes flow { to { stroke-dashoffset: -34 } }
 @media (prefers-reduced-motion: reduce) { .wires .flow { animation: none } }
-.tags { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; margin: 46px 0 10px; position: relative; z-index: 1 }
+.tags { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; margin: 46px 0 10px; position: relative; z-index: 1 }
 .tag { justify-self: center; font-family: var(--f-data); font-size: 10.5px; line-height: 1.5; background: var(--deep); border: 1px solid var(--line); border-radius: 5px; padding: 2px 8px; color: var(--mute) }
 .tag b { font-weight: 500; color: var(--h) }
-.agents { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 14px; width: 100% }
+.agents { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px; width: 100% }
 .agent { position: relative; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--h); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; cursor: pointer; text-align: left; font: inherit; color: inherit }
 .col { display: grid; gap: 8px; align-content: start }
 .kids { display: grid; gap: 6px; margin-left: 14px; padding-left: 12px; border-left: 1px solid var(--h); position: relative }
@@ -125,7 +125,6 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
   <header class="top">
     <div class="brand">粤迹 <b>营销部</b> 驾驶舱</div>
     <nav class="tabs" aria-label="打开">
-      <button class="tab" data-open="biz" id="tab-biz">经营</button>
       <button class="tab" data-open="content" id="tab-content">内容</button>
       <button class="tab" data-open="ads" id="tab-ads">投放</button>
       <button class="tab" data-open="tuan" id="tab-tuan">团购</button>
@@ -137,7 +136,7 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
   </header>
 
   <section class="org" aria-label="Agent 组织">
-    <div class="node me"><div class="av">营</div><div class="who"><b id="bossName">营销部</b><span>内容 · 投放 · 团购</span></div><button class="wait" id="waitBtn" hidden>等你 0 件</button></div>
+    <div class="node me"><div class="av">营</div><div class="who"><b id="bossName">营销部</b><span>内容 · 投放 · 团购 · 桌访</span></div><button class="wait" id="waitBtn" hidden>等你 0 件</button></div>
     <div class="link"><small id="linkTxt">汇报 每天 09:00</small></div>
     <div class="node ceo">
       <h3><span class="ring" aria-hidden="true"></span>CEO Agent</h3>
@@ -162,7 +161,6 @@ const SAMPLE = {
   sample: true, boss: '林智斌', briefTime: '09:00', generatedAt: '2026-11-03T09:00:12+08:00', date: '11/02', weekday: '一',
   ceo: { patrols: 54, reports: 1, say: '昨天 8 家店营业额合计 56.0 万，比上周同日 +4.1%；华强北 -18%、差评 2 条要看。小红书有 3 条起量但还没投流。' },
   agents: [
-    { key: 'biz', name: '经营 Agent', hue: 'amber', up: '日报 01:52', down: '补收 每10分钟', kids: [{ name: '宝安HOP天地店', note: '比上周 +8.1%', val: '96,500', tone: 'ok' }, { name: '华强北燕南店', note: '比上周 -22.2%', val: '70,000', tone: 'bad' }, { name: '玖洲道店', note: '比上周 +3.2%', val: '79,100', tone: 'ok' }], status: 'ok', big: '560,100', unit: '元 · 昨天合计', last: '01:52 补收日报', next: '每 10 分钟', sub: [['日报已收', '8 / 8 家'], ['比上周同日', '+4.1%'], ['未收到', '']] },
     { key: 'content', name: '内容 Agent', hue: 'cyan', up: '登记 今天 6 次', down: '截图/分享 随到随办', kids: [{ name: '小红书', note: '近7天 96 条', val: '14', tone: 'ok' }, { name: '抖音矩阵号', note: '近7天 30 条', val: '6', tone: 'ok' }, { name: '抖音素人号', note: '近7天 22 条', val: '3', tone: 'ok' }], status: 'ok', big: '23', unit: '条 · 昨天发布', last: '11:27 登记抖音', next: '随群消息', sub: [['近 7 天', '148 条'], ['截图更新', '17 条'], ['断更账号', '3 个']] },
     { key: 'ads', name: '投放 Agent', hue: 'green', up: '建议 3 条', down: '按档案标准筛选', kids: [{ name: '欧阳', note: '小红书 · 建议投', val: '3,000', tone: 'ok' }, { name: 'Liu in', note: '小红书 · 互动率 3.6% 低于门槛 5%', val: '24,000', tone: 'warn' }], status: 'wait', big: '3', unit: '条 · 建议投放', last: '09:00 筛选', next: '明天 09:00', sub: [['推广通报表', '等 Debbie 9:00 发'], ['聚光接口', '待申请'], ['本地推接口', '待申请']] },
     { key: 'tuan', name: '团购 Agent', hue: 'violet', up: '美团 · 点评 · 抖音', down: '插件每天拉一次', kids: [{ name: '华强北燕南店', note: '比前 7 天 +12.0%', val: '28,600', tone: 'ok' }, { name: '水东街店', note: '比前 7 天 -18.3%', val: '19,200', tone: 'bad' }], status: 'ok', big: '17,560', unit: '元 · 昨天团购成交', last: '数据到 11/30', next: '每天 8–9 点后', sub: [['美团 昨天', '6,320 元 / 31 张'], ['点评 昨天', '2,140 元 / 11 张'], ['抖音 昨天', '9,100 元 / 46 张'], ['近 7 天', '118,400 元（+4.2%）']] },
