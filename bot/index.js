@@ -479,13 +479,17 @@ async function setup() {
     if (text && /^\s*抖音密钥\s+\S{16,}\s*$/.test(text) && m.chat_id === dailyChatNow()) { // 老板自己录入抖音开放平台应用密钥（只存在服务器）
       const sec = text.trim().split(/\s+/)[1]; let a0 = {}; try { a0 = JSON.parse(fs.readFileSync(DYA_F, 'utf8')); } catch (e) { } a0.secret = sec; fs.writeFileSync(DYA_F, JSON.stringify(a0)); try { fs.chmodSync(DYA_F, 0o600); } catch (e) { }
       log('[抖音授权] 应用密钥已录入'); await reply(m.message_id, '✅ 抖音应用密钥已存好（只存在服务器上）。建议把这条消息撤回。'); return; }
-    if (text && /^\s*聚光密钥\s+\d+\s+\S{8,}\s*$/.test(text) && m.chat_id === dailyChatNow() && sid === boss) { // 老板自己录入聚光应用密钥（只存在服务器）
-      const [, aid, sec] = text.trim().split(/\s+/); jg.setSecret(aid, sec);
+    const kt = text ? text.replace(/@_user_\d+/g, ' ').replace(/[：:，,；;\r\n]+/g, ' ').replace(/\s+/g, ' ').trim() : ''; /* 录密钥类指令：去掉 @机器人、冒号、换行再认 */
+    if (/^(巨量|聚光)密钥/.test(kt) && !(/^(巨量|聚光)密钥 \d+ \S{8,}$/.test(kt) && m.chat_id === dailyChatNow() && sid === boss)) {
+      const why = m.chat_id !== dailyChatNow() ? '要发在「经营日报」群' : sid !== boss ? '只认林总本人发的' : '格式不对，要写成「' + kt.slice(0, 4) + ' 应用ID 密钥」三段，用空格隔开';
+      log('[密钥录入] 没认出来：' + why); await reply(m.message_id, '⚠️ 密钥没存上：' + why + '。请把这条撤回后重发。'); return; }
+    if (text && /^\s*聚光密钥\s+\d+\s+\S{8,}\s*$/.test(kt) && m.chat_id === dailyChatNow() && sid === boss) { // 老板自己录入聚光应用密钥（只存在服务器）
+      const [, aid, sec] = kt.split(' '); jg.setSecret(aid, sec);
       await reply(m.message_id, `✅ 聚光应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：用聚光品牌主账号登录后打开这个授权链接，点「确认授权」：\n${jg.authUrl(aid, jgRedirect())}`); return; }
-    if (text && /^\s*巨量密钥\s+\d+\s+\S{8,}\s*$/.test(text) && m.chat_id === dailyChatNow() && sid === boss) { // 老板自己录入巨量引擎开放平台应用密钥（只存在服务器）
-      const [, aid, sec] = text.trim().split(/\s+/); oe.setSecret(aid, sec);
+    if (text && /^\s*巨量密钥\s+\d+\s+\S{8,}\s*$/.test(kt) && m.chat_id === dailyChatNow() && sid === boss) { // 老板自己录入巨量引擎开放平台应用密钥（只存在服务器）
+      const [, aid, sec] = kt.split(' '); oe.setSecret(aid, sec);
       await reply(m.message_id, `✅ 巨量应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：在巨量引擎开放平台 → 开发者后台 → 应用管理 → 这个应用的详情页，复制「授权链接」在浏览器打开，勾选本地推账户点「同意授权」。授权完机器人会私聊你结果。`); return; }
-    if (text && /^\s*(巨量授权|巨量状态)\s*$/.test(text) && m.chat_id === dailyChatNow()) {
+    if (text && /^(巨量授权|巨量状态)$/.test(kt) && m.chat_id === dailyChatNow()) {
       const st = oe.status(); await reply(m.message_id, st.length ? st.map(x => `应用 ${x.app_id}：${x.已授权 ? `已授权，账户 ${x.账户.join('、') || '-'}，令牌到期 ${x.令牌到期}，续期截止 ${x.续期截止}` : x.有密钥 ? '密钥已录入，还没授权' : '没有密钥'}`).join('\n') : '还没有录入巨量应用。应用审核通过后，在开发者后台复制 APP_ID 和 Secret，在这个群发「巨量密钥 应用ID 密钥」。'); return; }
     if (text && /^\s*BI密钥\s/i.test(text) && m.chat_id === dailyChatNow() && sid === boss) { /* 林总录入 BI 数据中台账号（只存服务器，发完撤回）：wbpk_ 应用Key + extro_ 只读Token，可再带 extsync_ 同步凭证（美团直连，代码里只许调 4 个查询接口） */
       const tk = text.trim().split(/\s+/).slice(1); const key = tk.find(x => /^wbpk_/.test(x)), tok = tk.find(x => /^extro_/.test(x)), sync = tk.find(x => /^extsync_/.test(x));
