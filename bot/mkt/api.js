@@ -115,10 +115,26 @@ async function accounts(u, d) {
   return { ok: true, month: m, prevMonth: pm, partial: m === y.slice(0, 7), gl, from: m + '-01', to: mEnd, days, months, plats: out, at: C.at, err: C.err };
 }
 
+/* 抖音门店页访问（洛琳 12-08，放在投放页「抖音本地推」）：来自抖音来客·生意经每天的门店日报（bot/lib/dyl.js）。
+ * 只给 访问次数/人数、商品点击、收藏、打卡，不给任何金额（营收不给营销部）。days=7|30，截到生意经最新一天，和前一段同样天数比 */
+function dyvisit(u, d) {
+  if (!d.dyl) return { ok: false, error: '抖音来客数据没接上' };
+  const st = d.dyl.status(); if (!st.last) return { ok: true, none: true, err: st.err || '' };
+  const days = Math.min(90, Math.max(1, +u.searchParams.get('days') || 7)), to = st.last, from = d.dyl.addDays(to, -(days - 1)), pt = d.dyl.addDays(from, -1), pf = d.dyl.addDays(pt, -(days - 1));
+  const FL = ['pv', 'uv', 'click', 'clickUv', 'fav', 'checkin'];
+  const pick = o => Object.fromEntries(FL.map(f => [f, (o && o[f]) || 0]));
+  const tot = R => { const t = pick(null); for (const o of Object.values(R.stores)) for (const f of FL) t[f] += o[f] || 0; return t; };
+  const A = d.dyl.range(from, to), B = d.dyl.range(pf, pt);
+  const daily = []; for (let x = from; x <= to; x = d.dyl.addDays(x, 1)) { const r = d.dyl.range(x, x); if (r.n) daily.push(Object.assign({ d: x.slice(5).replace('-', '/') }, tot(r))); }
+  const stores = Object.keys(A.stores).map(k => ({ store: k, c: pick(A.stores[k]), p: B.n ? pick(B.stores[k]) : null })).sort((a, b) => b.c.pv - a.c.pv);
+  return { ok: true, from, to, pf, pt, days, n: A.n, pn: B.n, C: tot(A), P: B.n >= Math.ceil(days * 0.7) ? tot(B) : null, daily, stores };
+}
+
 async function handle(name, u, d) {
   if (name === 'hello') return { ok: true, msg: '营销部接口正常' };
   if (name === 'ranks') return ranks(u, d);
   if (name === 'accounts') return accounts(u, d);
+  if (name === 'dyvisit') return dyvisit(u, d);
   return null;
 }
 
