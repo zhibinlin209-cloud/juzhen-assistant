@@ -327,7 +327,7 @@ function contentView(D) {
 // 投放（林总 12-02 改版）：推广通
 /* 巨量本地推（12-08 林总授权后接）：服务器每小时拉一次报表，这里显示本期合计、每天、每个账户、项目排行、今天每小时 */
 function oeView(D, cn) {
-  const O = D.oe; const H = '<h3 id="oeTop" style="margin-top:4px">抖音本地推 <span>巨量接口 · 每小时更新</span></h3>';
+  const O = D.oe; const H = '<h3 id="oeTop" style="margin-top:4px;scroll-margin-top:76px">抖音本地推 <span>巨量接口 · 每小时更新</span></h3>';
   if (!O) return '';
   if (!O.ok) return `<div class="blk full">${H}<div class="why">还没拉到数据：${esc((O.pull && O.pull.msg) || O.msg || '')}</div></div>`;
   const C = O.C, P = O.P, ctr = x => x.show ? (x.click / x.show * 100).toFixed(1) + '%' : '—', cpa = x => x.conv ? (x.cost / x.conv < 10 ? (x.cost / x.conv).toFixed(2) : D_f(x.cost / x.conv)) + ' 元' : '—';
