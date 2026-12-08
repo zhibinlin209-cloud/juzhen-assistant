@@ -318,7 +318,7 @@ const rkCard = (t, v, sub) => `<div class="acc"><small>${t}</small><b>${v}</b><s
 /* 攻略平台本月写手安排（写手稿看板）+ AI 稿 */
 function glBlk(A) { const G = A.gl; if (!G) return ''; if (G.err) return `<div class="why">写手安排没读到：${esc(G.err)}</div>`; const W = G.w, I = G.ai, X = (G.plat || {})[RK.p === '小红书' ? 'xhs' : 'dy'] || { out: 0, outW: 0, pub: 0, todo: 0 };
   /* 抖音两个页：攻略平台按派发算（洛琳 12-08 定），分不出矩阵号还是素人号，两个页是同一份数 */
-  if (RK.p === '抖音矩阵号') return ''; /* 洛琳 12-08：抖音矩阵号不要写手派发这块 */
+  if (RK.p !== '小红书') return ''; /* 洛琳 12-08：抖音矩阵号、抖音素人号都不要写手派发这块，只有小红书页有 */
   if (RK.p !== '小红书') return `<h3 style="margin-top:14px">${rkMo(A.month)}派发到抖音 <span>来自攻略平台「派发·发布」：派发时勾了抖音的稿。分不出矩阵号还是素人号，派到抖音的都算在这里</span></h3>
   <div class="acs">${rkCard('本月派出', X.out + ' 篇', '其中写手稿 ' + X.outW + ' 篇，AI 稿 ' + (X.out - X.outW) + ' 篇')}${rkCard('本月已发到抖音', X.pub + ' 篇', '发布人回填了抖音链接的')}${rkCard('派了还没发', X.todo + ' 篇', '本月派出、抖音链接还没回填')}</div>`;
   return `<h3 style="margin-top:14px">${rkMo(A.month)}写手安排 <span>来自攻略平台「写手稿」看板${A.partial && G.left ? `，这个月还剩 ${G.left} 天` : ''}</span></h3>
