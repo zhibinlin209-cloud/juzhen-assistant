@@ -487,16 +487,24 @@ async function setup() {
       await reply(m.message_id, `✅ 巨量应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：在巨量引擎开放平台 → 开发者后台 → 应用管理 → 这个应用的详情页，复制「授权链接」在浏览器打开，勾选本地推账户点「同意授权」。授权完机器人会私聊你结果。`); return; }
     if (text && /^\s*(巨量授权|巨量状态)\s*$/.test(text) && m.chat_id === dailyChatNow()) {
       const st = oe.status(); await reply(m.message_id, st.length ? st.map(x => `应用 ${x.app_id}：${x.已授权 ? `已授权，账户 ${x.账户.join('、') || '-'}，令牌到期 ${x.令牌到期}，续期截止 ${x.续期截止}` : x.有密钥 ? '密钥已录入，还没授权' : '没有密钥'}`).join('\n') : '还没有录入巨量应用。应用审核通过后，在开发者后台复制 APP_ID 和 Secret，在这个群发「巨量密钥 应用ID 密钥」。'); return; }
-    if (text && /^\s*BI密钥\s/i.test(text) && m.chat_id === dailyChatNow() && sid === boss) { /* 林总录入 BI 数据中台只读账号（只存服务器，发完撤回） */
-      const tk = text.trim().split(/\s+/).slice(1); const key = tk.find(x => /^wbpk_/.test(x)), tok = tk.find(x => /^extro_/.test(x));
-      try { bi.setApp(key, tok); const t = await bi.test(); await reply(m.message_id, `✅ BI 只读账号已存好（只存在服务器上），请把这条消息撤回。\n连上了：${t.name || '只读账号'}，BI 里有 ${t.stores} 家店，在营的：${t.open.join('、') || '无'}。\n现在先拉最近 3 天，以后每天早上 5 点后自动拉；在 AI 驾驶舱「经营」详情最下面看和管家数据的对照。`);
-        bi.pull(new Date(Date.now() - 3 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10), new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10)).catch(() => { });
-      } catch (e) { await reply(m.message_id, '⚠️ BI 密钥没录进去：' + String(e.message).slice(0, 120) + '\n格式：BI密钥 wbpk_开头的应用Key extro_开头的只读Token（空格隔开，发完撤回）'); }
+    if (text && /^\s*BI密钥\s/i.test(text) && m.chat_id === dailyChatNow() && sid === boss) { /* 林总录入 BI 数据中台账号（只存服务器，发完撤回）：wbpk_ 应用Key + extro_ 只读Token，可再带 extsync_ 同步凭证（美团直连，代码里只许调 4 个查询接口） */
+      const tk = text.trim().split(/\s+/).slice(1); const key = tk.find(x => /^wbpk_/.test(x)), tok = tk.find(x => /^extro_/.test(x)), sync = tk.find(x => /^extsync_/.test(x));
+      try { bi.setApp(key, tok, sync); const ls = ['✅ BI 账号已存好（只存在服务器上），请把这条消息撤回。'];
+        if (tok) { try { const t = await bi.test(); ls.push(`BI 只读账号连上了：BI 里有 ${t.stores} 家店。`); } catch (e) { ls.push('⚠️ BI 只读账号没连上：' + String(e.message).slice(0, 80)); } }
+        if (sync) ls.push('美团直连：现在开始读各店最近 7 天的营业额和收款方式（一家一家慢慢读，大约 10 分钟），以后每天早上 5 点后自动读最近 3 天。读完在 AI 驾驶舱「经营」详情最下面看和管家实收的对照，「团购」详情里看收银台入账的团购核销。');
+        else ls.push('没带 extsync_ 同步凭证，只能看 BI 自己同步的那几家店。');
+        await reply(m.message_id, ls.join('\n'));
+        const y = new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y7 = new Date(Date.now() - 7 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
+        if (sync) bi.mtPull(y7, y).then(r => reply(m.message_id, r.ok ? `✅ 美团直连读完：${r.days.length} 天、${r.n} 店次${r.errs ? `（${r.errs} 处没读到，发「BI状态」看）` : ''}` : '⚠️ 美团直连没读到：' + r.err).catch(() => { })).catch(() => { });
+        else if (tok) bi.pull(new Date(Date.now() - 3 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y).catch(() => { });
+      } catch (e) { await reply(m.message_id, '⚠️ BI 密钥没录进去：' + String(e.message).slice(0, 120) + '\n格式：BI密钥 wbpk_开头的应用Key extro_开头的只读Token extsync_开头的同步凭证（空格隔开，发完撤回）'); }
       return; }
     if (text && /^\s*(BI状态|拉BI)\s*$/i.test(text) && m.chat_id === dailyChatNow()) {
-      const st = bi.status(); if (!st.acct) { await reply(m.message_id, '还没录 BI 账号。在这个群发：BI密钥 应用Key 只读Token（发完撤回）'); return; }
-      if (/拉/.test(text)) { const r = await bi.pull(new Date(Date.now() - 7 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10), new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10)); await reply(m.message_id, r.ok ? `✅ 拉到 ${r.days.length} 天、${r.n} 店次` : '⚠️ 没拉到：' + r.err); return; }
-      await reply(m.message_id, `BI（美团接口）：存了 ${st.days} 天（${st.first || '-'} ~ ${st.last || '-'}），上次成功 ${st.lastOk ? new Date(st.lastOk + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '没有'}${st.err ? '，最近出错：' + st.err : ''}`); return; }
+      const st = bi.status(); if (!st.acct) { await reply(m.message_id, '还没录 BI 账号。在这个群发：BI密钥 应用Key 只读Token 同步凭证（发完撤回）'); return; }
+      const y = new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y7 = new Date(Date.now() - 7 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
+      if (/拉/.test(text)) { const r = st.mt ? await bi.mtPull(y7, y) : await bi.pull(y7, y); await reply(m.message_id, r.ok ? `✅ 拉到 ${r.days.length} 天、${r.n} 店次${r.errs ? `（${r.errs} 处没读到）` : ''}` : '⚠️ 没拉到：' + r.err); return; }
+      const tm = t => t ? new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '没有';
+      await reply(m.message_id, (st.mt ? `美团直连：${st.orgs} 个门店号，存了 ${st.mtDays} 天（${st.mtFirst || '-'} ~ ${st.mtLast || '-'}），上次成功 ${tm(st.mtOk)}${st.mtErr ? '，最近出错：' + st.mtErr : ''}\n` : '美团直连：没录同步凭证\n') + `BI 自己同步的：存了 ${st.days} 天（${st.first || '-'} ~ ${st.last || '-'}），上次成功 ${tm(st.lastOk)}${st.err ? '，最近出错：' + st.err : ''}`); return; }
     if (text && /^\s*桌访账号\s/.test(text) && m.chat_id === dailyChatNow() && sid === boss) { // 林总录入桌访驾驶舱专用账号（只存服务器）；认得「网址… 用户名… 密码…」这种带字样的写法
       const tk = text.trim().replace(/^桌访账号\s*/, '').split(/\s+/).map(x => x.replace(/^(网址|链接|地址|用户名|账号|帐号|密码)[:：]?/, '')).filter(Boolean);
       const link = tk.find(x => /^https?:\/\//.test(x)) || '', rest = tk.filter(x => x !== link); const [user, pass] = rest;

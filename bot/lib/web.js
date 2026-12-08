@@ -350,7 +350,7 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
           return send(res, 200, JSON.stringify(Object.assign(base, { C, P: Pv, stores, daily: D, last, verdicts: F.tgt ? (F.tgt.stores || []).map(o => ({ store: o.store, verdict: o.verdict, why: o.why, todo: o.todo })) : [], suggest: (F.suggest || []).slice(0, 8), chan: null })));
         } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
       if ((p === '/api/tuan' || p === '/api/rep') && req.method === 'GET') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '只老板' })); const from = String(u.searchParams.get('from') || ''), to = String(u.searchParams.get('to') || '');
-        try { if (p === '/api/tuan') return send(res, 200, JSON.stringify(Object.assign({ ok: true }, tuan.range(from, to, cmpOf(u)))));
+        try { if (p === '/api/tuan') { const R = tuan.range(from, to, cmpOf(u)); return send(res, 200, JSON.stringify(Object.assign({ ok: true }, R, { pos: bi && bi.tuanPos ? bi.tuanPos(R.from || from, R.to || to) : null }))); }
           // 口碑：评分（每店取这段里最后一天）、各平台差评数、差评原文；和上一段比（林总 12-02）
           if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('日期不对'); const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) throw new Error('最多选 120 天');
           const ad = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10); const cmp = cmpOf(u); const pf = cmp ? cmp[0] : ad(from, -days), pt = cmp ? cmp[1] : ad(from, -1);
