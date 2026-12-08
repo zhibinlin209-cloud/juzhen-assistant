@@ -152,11 +152,12 @@ function createOe({ dataDir, log, notify }) {
    * 老的 2/report/advertiser/get/ 不在我们应用的白名单里（40118），不用它。
    * 只读报表，不动计划和预算。存 data/oe/data.json 的 ad：accts（名字、能不能查、历史补没补完）、days[日期][账户]、proj[日期][账户][项目]。
    * 每小时跟本地推一起拉近 4 天；第一次往前补一年（30 天一段，哪段没成下个小时接着补）。 */
+  const AD_NO = /grant|permission|权限|allow list|exist/i; /* 这类是账户本身查不了（没给权限、账户不存在、接口不在白名单） */
   const adWhy = m => /grant|permission|权限/i.test(m) ? '这个账户还没把看报表的权限给到我们的应用（重新打开授权链接点一次确认就行）' : m;
   async function adReport(tk, id, dims, sd, ed) {
     const out = [];
-    for (let page = 1; page <= 20; page++) {
-      const d = await get('v3.0/report/custom/get/', { advertiser_id: id, dimensions: dims, metrics: M_BASE, filters: [], start_time: sd, end_time: ed, order_by: [], data_topic: 'BASIC_DATA', page, page_size: 200 }, tk);
+    for (let page = 1; page <= 40; page++) {
+      const d = await get('v3.0/report/custom/get/', { advertiser_id: id, dimensions: dims, metrics: M_BASE, filters: [], start_time: sd, end_time: ed, order_by: [], data_topic: 'BASIC_DATA', page, page_size: 100 }, tk); /* 这个接口一页最多 100 行（12-08 晚线上第一遍用 200，平台报 40000 page_size: number must be most 100） */
       const L = Array.isArray(d.rows) ? d.rows : []; out.push(...L); const pi = d.page_info || {}; if (!L.length || !pi.total_page || page >= pi.total_page) break;
       await new Promise(r => setTimeout(r, 400));
     }
@@ -177,7 +178,7 @@ function createOe({ dataDir, log, notify }) {
     const today = bj(); let okN = 0;
     for (const id of ids) {
       const a = A.accts[id] = A.accts[id] || {};
-      if (a.ok === false && Date.now() - (a.chk || 0) < 6 * 3600e3) continue; /* 查不了的 6 小时后再试，免得每小时记一行 */
+      if (a.ok === false && AD_NO.test(a.why || '') && Date.now() - (a.chk || 0) < 6 * 3600e3) continue; /* 账户本身查不了的 6 小时后再试，免得每小时记一行；别的错（参数、频控、网络）下个小时照常再试 */
       const spans = [[bj(-3), today]]; if (!a.back) for (let k = 0; k < 13; k++) spans.push([bj(-30 * (k + 1) - 3), bj(-30 * k - 4)]); /* 往前补一年：一次最多查 30 天 */
       let allOk = true;
       for (const [s, e] of spans) {
@@ -193,7 +194,7 @@ function createOe({ dataDir, log, notify }) {
             catch (e3) { allOk = false; log('[巨量取数] 巨量营销账户 ' + s + '~' + e + ' 的项目明细没拉成（' + id + '）：' + e3.message.slice(0, 100)); }
           }
         } catch (e2) { allOk = false;
-          if (s === spans[0][0]) { if (!a.ok || /grant|permission|权限|allow list|exist/i.test(e2.message)) Object.assign(a, { ok: false, chk: Date.now(), why: e2.message.slice(0, 120) }); /* 以前能查、这次只是频控/网络这类临时错误的，不标成查不了，下个小时照常再拉 */
+          if (s === spans[0][0]) { if (!a.ok || AD_NO.test(e2.message)) Object.assign(a, { ok: false, chk: Date.now(), why: e2.message.slice(0, 120) }); /* 以前能查、这次只是频控/网络这类临时错误的，不标成查不了，下个小时照常再拉 */
             log(`[巨量取数] 巨量营销账户 ${id}${a.name ? '（' + a.name + '）' : ''} 查不了报表：` + e2.message.slice(0, 120)); break; }
           log('[巨量取数] 巨量营销账户补 ' + s + '~' + e + ' 的历史没成（' + id + '）：' + e2.message.slice(0, 100)); }
         await new Promise(r => setTimeout(r, 400));
