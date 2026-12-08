@@ -13,7 +13,7 @@ if [ -n "$SHA" ] && [ "$SHA" = "$(cat $S0 2>/dev/null)" ]; then exit 0; fi
 F=$B/data/.fail-${SHA:-none}; NF=$(cat $F 2>/dev/null || echo 0)
 if [ -n "$SHA" ] && [ "$NF" -ge 3 ]; then echo "$SHA" > $S0; log "版本 ${SHA:0:7} 已失败 3 次，不再试，等下一个版本"; exit 0; fi
 REF=${SHA:-refs/heads/main}
-curl -fsSL --max-time 90 https://codeload.github.com/$R/tar.gz/$REF -o $T/s.tgz || { log "下载失败（$REF），下次再试"; exit 0; }
+curl -fsSL --max-time 240 https://codeload.github.com/$R/tar.gz/$REF -o $T/s.tgz || { log "下载失败（$REF），下次再试"; exit 0; }
 tar -xzf $T/s.tgz -C $T || exit 0
 S=$(ls -d $T/*/bot 2>/dev/null | head -1); [ -n "$S" ] || exit 0
 h() { (cd $1 && cat index.js package.json lib/*.js cockpit/* mkt/* 2>/dev/null | sha256sum | cut -c1-16); }
