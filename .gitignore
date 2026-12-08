@@ -6,3 +6,5 @@ platform-tools/
 *.csv
 *.xlsx
 extension/ingest-key.js
+.mkt-mode
+.claude/settings.local.json

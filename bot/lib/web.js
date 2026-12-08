@@ -11,7 +11,7 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
   const key = crypto.createHash('sha256').update('xiju-cockpit:' + (cfg.appSecret || '') + ':' + (cfg.cockpitSalt || '')).digest();
   const b64 = b => Buffer.from(b).toString('base64url');
   const sign = (who, exp, kind) => { const body = `${kind}.${who}.${exp}`; return b64(body) + '.' + crypto.createHmac('sha256', key).update(body).digest('base64url'); };
-  const verify = (tok, kind) => { try { const [b, sig] = String(tok || '').split('.'); const body = Buffer.from(b, 'base64url').toString(); const good = crypto.createHmac('sha256', key).update(body).digest('base64url'); if (!sig || sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null; const [k, who, exp] = body.split('.'); if (k !== kind || Date.now() > +exp) return null; if (k === 'P' && who !== bossId()) return null; if (k === 'Q' && who !== 'ops') return null; if (k === 'S' && who !== bossId() && !(who === 'ops' && OPS)) return null; return who; } catch (e) { return null; } };
+  const verify = (tok, kind) => { try { const [b, sig] = String(tok || '').split('.'); const body = Buffer.from(b, 'base64url').toString(); const good = crypto.createHmac('sha256', key).update(body).digest('base64url'); if (!sig || sig.length !== good.length || !crypto.timingSafeEqual(Buffer.from(sig), Buffer.from(good))) return null; const [k, who, exp] = body.split('.'); if (k !== kind || Date.now() > +exp) return null; if (k === 'P' && who !== bossId()) return null; if (k === 'Q' && who !== 'ops') return null; if (k === 'M' && who !== 'mkt') return null; if (k === 'S' && who !== bossId() && !(who === 'ops' && OPS) && !(who === 'mkt' && MKT)) return null; return who; } catch (e) { return null; } };
   const base = (cfg.cockpitUrl || 'https://work.yesyueji.com/cockpit/').replace(/\/?$/, '/');
   // 领稿页：每条稿件一个签名链接（30 天有效），发布人不用登录
   const tsign = (id, exp) => { const body = `T.${id}.${exp}`; return b64(body) + '.' + crypto.createHmac('sha256', key).update(body).digest('base64url'); };
@@ -51,6 +51,14 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
   // 运营副总的账号（2026-11-14 起）：单独一份 data/cockpit-pass-ops.json；登录后只看运营驾驶舱，操作权限和老板一样
   const OPS_F = path.join(process.env.BOT_DATA_DIR || path.join(__dirname, '..'), 'cockpit-pass-ops.json');
   let OPS = null; try { OPS = JSON.parse(fs.readFileSync(OPS_F, 'utf8')); if (OPS && OPS.user) OPS = { users: [OPS] }; if (!OPS || !(OPS.users || []).length) OPS = null; } catch (e) { } // 可以有多个运营账号（运营副总、Mable…）
+  // 营销部账号（林总 12-08）：单独一份 data/cockpit-pass-mkt.json；登录后看「营销部驾驶舱」bot/mkt/index.html（和老板的一样，去掉口碑和待拍板），只能读下面 MKT_OK 里的接口
+  const MKT_F = path.join(process.env.BOT_DATA_DIR || path.join(__dirname, '..'), 'cockpit-pass-mkt.json');
+  let MKT = null; try { MKT = JSON.parse(fs.readFileSync(MKT_F, 'utf8')); if (!MKT || !(MKT.users || []).length) MKT = null; } catch (e) { }
+  function mktSetupLink(min) { return `${base}login?s=${sign('mkt', Date.now() + (min || 30) * 60e3, 'M')}`; }
+  function mktRemove() { MKT = null; try { fs.unlinkSync(MKT_F); } catch (e) { } }
+  const hasMkt = () => !!MKT;
+  const MKT_OK = p => /^\/api\/(state|biz|content|ads|tuan|zf)$/.test(p) || p.startsWith('/api/m/'); /* 营销部能调的接口：只读，没有口碑、待拍板、推数据、体检、爆品库 */
+  const MKT_DIR = path.join(__dirname, '..', 'mkt'); let mktApi = null; try { mktApi = require(path.join(MKT_DIR, 'api.js')); } catch (e) { log('[驾驶舱] 营销部接口 bot/mkt/api.js 没加载：' + e.message); } /* 营销部自己的页面和接口都在 bot/mkt/（营销部电脑上只许改这个文件夹）；这里出错只影响营销部，不影响老板的驾驶舱 */
   function opsSetupLink(min) { return `${base}login?s=${sign('ops', Date.now() + (min || 30) * 60e3, 'Q')}`; }
   function opsRemove() { OPS = null; try { fs.unlinkSync(OPS_F); } catch (e) { } }
   const hasOps = () => !!OPS;
@@ -62,7 +70,7 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
   const esc = x => String(x || '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   const shell = (title, body) => `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>${title}</title><style>body{margin:0;background:#f5f5f4;font:16px/1.6 -apple-system,'PingFang SC','Microsoft YaHei',sans-serif;color:#1c1917}main{max-width:360px;margin:12vh auto;padding:28px 24px;background:#fff;border-radius:14px;box-shadow:0 1px 3px #0001}h1{font-size:20px;margin:0 0 16px}label{display:block;font-size:14px;color:#57534e;margin:12px 0 4px}input{width:100%;box-sizing:border-box;padding:10px 12px;border:1px solid #d6d3d1;border-radius:8px;font-size:16px}button{margin-top:18px;width:100%;padding:11px;border:0;border-radius:8px;background:#b91c1c;color:#fff;font-size:16px}.m{color:#b91c1c;font-size:14px;margin-top:10px}.h{color:#78716c;font-size:13px;margin-top:14px}</style></head><body><main>${body}</main></body></html>`;
   const loginPage = (msg, next) => shell('粤迹驾驶舱 · 登录', `<h1>${next === 'ops' ? '粤迹运营驾驶舱' : '粤迹经营驾驶舱'}</h1><form method="post" action="${base}login">${next === 'ops' ? '<input type="hidden" name="next" value="ops">' : ''}<label>账号</label><input name="user" autocomplete="username" required><label>密码</label><input name="pass" type="password" autocomplete="current-password" required><button>登录</button></form>${msg ? `<div class="m">${esc(msg)}</div>` : ''}<div class="h">${PASS ? '忘记密码：在飞书「经营日报」群发「重设驾驶舱密码」，机器人会私聊老板一个重设链接。' : '还没有设置密码：在飞书「经营日报」群发「驾驶舱」，机器人会私聊老板一个设置链接。'}</div>`);
-  const setPage = (tok, msg, role) => shell('设置驾驶舱密码', `<h1>${role === 'ops' ? '设置运营驾驶舱账号密码' : '设置驾驶舱账号密码'}</h1><form method="post" action="${base}setpass"><input type="hidden" name="s" value="${esc(tok)}"><label>账号（自己起一个，如 linzong）</label><input name="user" autocomplete="username" required minlength="2" maxlength="30" value="${esc(role === 'ops' ? '' : (PASS && PASS.user))}"><label>密码（至少 8 位，建议字母+数字）</label><input name="pass" type="password" autocomplete="new-password" required minlength="8"><label>再输一次密码</label><input name="pass2" type="password" autocomplete="new-password" required minlength="8"><button>保存并登录</button></form>${msg ? `<div class="m">${esc(msg)}</div>` : ''}<div class="h">${role === 'ops' ? '账号自己起一个（不能和别人的一样；用自己以前的账号名就是改密码）。设置后用这个账号密码登录运营驾驶舱。' : '设置后，旧的登录链接全部失效，所有人都要用账号密码重新登录。'}</div>`);
+  const setPage = (tok, msg, role) => shell('设置驾驶舱密码', `<h1>${role === 'ops' ? '设置运营驾驶舱账号密码' : role === 'mkt' ? '设置营销部驾驶舱账号密码' : '设置驾驶舱账号密码'}</h1><form method="post" action="${base}setpass"><input type="hidden" name="s" value="${esc(tok)}"><label>账号（自己起一个，如 linzong）</label><input name="user" autocomplete="username" required minlength="2" maxlength="30" value="${esc(role !== 'boss' ? '' : (PASS && PASS.user))}"><label>密码（至少 8 位，建议字母+数字）</label><input name="pass" type="password" autocomplete="new-password" required minlength="8"><label>再输一次密码</label><input name="pass2" type="password" autocomplete="new-password" required minlength="8"><button>保存并登录</button></form>${msg ? `<div class="m">${esc(msg)}</div>` : ''}<div class="h">${role === 'ops' ? '账号自己起一个（不能和别人的一样；用自己以前的账号名就是改密码）。设置后用这个账号密码登录运营驾驶舱。' : '设置后，旧的登录链接全部失效，所有人都要用账号密码重新登录。'}</div>`);
   const sessCookie = who => `xck2=${sign(who, Date.now() + 7 * DAY, 'S')}; Path=/cockpit/; Max-Age=${7 * 86400}; HttpOnly; Secure; SameSite=Lax`;
   async function form(req) { let b = ''; for await (const c of req) { b += c; if (b.length > 8192) break; } return Object.fromEntries(new URLSearchParams(b)); }
   const ipOf = req => String(req.headers['x-forwarded-for'] || req.socket.remoteAddress || '').split(',')[0].trim();
@@ -168,7 +176,7 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
         const cors = { 'access-control-allow-origin': req.headers.origin && /^https:\/\/(creator\.douyin\.com|channels\.weixin\.qq\.com)$/.test(req.headers.origin) ? req.headers.origin : 'null', 'access-control-allow-headers': 'content-type, x-rm-key', 'access-control-allow-methods': 'GET, POST' };
         if (req.method === 'OPTIONS') return send(res, 204, '', 'text/plain', cors);
         const sendc = (r, c, b, t, e) => send(r, c, b, t, Object.assign({}, cors, e || {}));
-        const bossRead = req.method === 'GET' && /^\/lib\/(mkt\/(tables|rows|file|snap)|log|chatmsgs)$/.test(p) && verify(cookie(req), 'S'); // 老板登录驾驶舱后，在同一浏览器里可只读营销表（不用口令）
+        const bossRead = req.method === 'GET' && /^\/lib\/(mkt\/(tables|rows|file|snap)|log|chatmsgs)$/.test(p) && verify(cookie(req), 'S') && verify(cookie(req), 'S') !== 'mkt'; // 老板登录驾驶舱后，在同一浏览器里可只读营销表（不用口令）
         if (!bossRead && !ownlib.okKey(req.headers['x-rm-key'])) return sendc(res, 403, JSON.stringify({ ok: false, error: '入库口令不对' }));
         if (p === '/lib/ext/zip' && req.method === 'GET') { // 插件自动更新：代下 GitHub 上最新的代码包（电脑上的更新脚本来取）
           try { const r = await fetch('https://codeload.github.com/zhibinlin209-cloud/juzhen-assistant/zip/refs/heads/main', { signal: AbortSignal.timeout(90000) }); if (!r.ok) throw new Error('GitHub HTTP ' + r.status); const buf = Buffer.from(await r.arrayBuffer());
@@ -293,33 +301,39 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
       if (p === '/logout') return send(res, 302, '', 'text/plain', { location: base + 'login', 'set-cookie': 'xck2=; Path=/cockpit/; Max-Age=0; HttpOnly; Secure; SameSite=Lax' });
       if (p === '/login' && req.method === 'GET') {
         const st = u.searchParams.get('s'); const H = 'text/html; charset=utf-8';
-        if (st) { const role = verify(st, 'P') ? 'boss' : verify(st, 'Q') ? 'ops' : ''; if (!role || usedSetup.has(st)) return send(res, 403, shell('链接失效', '<h1>设置链接已失效</h1><p>链接 30 分钟内有效、只能用一次。请让林总在飞书「经营日报」群重新发一个设置链接。</p>'), H); return send(res, 200, setPage(st, '', role), H); }
+        if (st) { const role = verify(st, 'P') ? 'boss' : verify(st, 'Q') ? 'ops' : verify(st, 'M') ? 'mkt' : ''; if (!role || usedSetup.has(st)) return send(res, 403, shell('链接失效', '<h1>设置链接已失效</h1><p>链接 30 分钟内有效、只能用一次。请让林总在飞书「经营日报」群重新发一个设置链接。</p>'), H); return send(res, 200, setPage(st, '', role), H); }
         return send(res, 200, loginPage(u.searchParams.get('t') ? '旧的登录链接已停用，请用账号密码登录。' : '', u.searchParams.get('next') === 'ops' ? 'ops' : ''), H);
       }
       if (p === '/login' && req.method === 'POST') {
         const H = 'text/html; charset=utf-8', ip = ipOf(req), now = Date.now(); const f = (fails.get(ip) || []).filter(t => now - t < 15 * 60e3); fails.set(ip, f);
         if (f.length >= 5) { log(`[驾驶舱] 登录失败次数过多，暂时锁定 ${ip}`); return send(res, 429, loginPage('输错太多次，请 15 分钟后再试。'), H); }
         const b = await form(req);
-        if (!PASS && !OPS) return send(res, 200, loginPage('还没有设置密码。'), H);
+        if (!PASS && !OPS && !MKT) return send(res, 200, loginPage('还没有设置密码。'), H);
         const chk = A => !!A && String(b.user || '').trim() === A.user && crypto.timingSafeEqual(Buffer.from(hashPw(b.pass || '', A.salt), 'hex'), Buffer.from(A.hash, 'hex'));
-        const role = chk(PASS) ? 'boss' : (OPS && OPS.users.some(chk)) ? 'ops' : '';
+        const role = chk(PASS) ? 'boss' : (OPS && OPS.users.some(chk)) ? 'ops' : (MKT && MKT.users.some(chk)) ? 'mkt' : '';
         if (!role) { f.push(now); log(`[驾驶舱] 登录失败（${ip}，第 ${f.length} 次）`); return send(res, 401, loginPage('账号或密码不对。'), H); }
-        fails.delete(ip); log(`[驾驶舱] ${role === 'ops' ? '运营副总' : '老板'}账号登录成功（${ip}）`); return send(res, 302, '', 'text/plain', { location: base + (b.next === 'ops' ? 'ops' : ''), 'set-cookie': sessCookie(role === 'ops' ? 'ops' : (bossId() || 'boss')) });
+        fails.delete(ip); log(`[驾驶舱] ${role === 'ops' ? '运营副总' : role === 'mkt' ? '营销部' : '老板'}账号登录成功（${ip}）`); return send(res, 302, '', 'text/plain', { location: base + (b.next === 'ops' && role !== 'mkt' ? 'ops' : ''), 'set-cookie': sessCookie(role === 'ops' ? 'ops' : role === 'mkt' ? 'mkt' : (bossId() || 'boss')) });
       }
       if (p === '/setpass' && req.method === 'POST') {
-        const H = 'text/html; charset=utf-8'; const b = await form(req); const isOps = !verify(b.s, 'P') && !!verify(b.s, 'Q'); const who = isOps ? 'ops' : verify(b.s, 'P'); const role = isOps ? 'ops' : 'boss';
+        const H = 'text/html; charset=utf-8'; const b = await form(req); const isMkt = !verify(b.s, 'P') && !verify(b.s, 'Q') && !!verify(b.s, 'M'); const isOps = !verify(b.s, 'P') && !!verify(b.s, 'Q'); const who = isMkt ? 'mkt' : isOps ? 'ops' : verify(b.s, 'P'); const role = isMkt ? 'mkt' : isOps ? 'ops' : 'boss';
         if (!who || usedSetup.has(b.s)) return send(res, 403, shell('链接失效', '<h1>设置链接已失效</h1><p>请在飞书「经营日报」群发「重设驾驶舱密码」拿新链接。</p>'), H);
         const user = String(b.user || '').trim(), pass = String(b.pass || '');
         if (user.length < 2 || user.length > 30) return send(res, 200, setPage(b.s, '账号 2–30 个字。', role), H);
-        if ((isOps && PASS && user === PASS.user) || (!isOps && OPS && OPS.users.some(x => x.user === user))) return send(res, 200, setPage(b.s, '这个账号名已经被占用，换一个。', role), H);
+        const taken = [PASS && PASS.user, ...((OPS && OPS.users) || []).map(x => x.user), ...((MKT && MKT.users) || []).map(x => x.user)].filter(Boolean); const mine = isMkt ? ((MKT && MKT.users) || []).map(x => x.user) : isOps ? ((OPS && OPS.users) || []).map(x => x.user) : [PASS && PASS.user]; if (taken.includes(user) && !mine.includes(user)) return send(res, 200, setPage(b.s, '这个账号名已经被占用，换一个。', role), H);
         if (pass.length < 8) return send(res, 200, setPage(b.s, '密码至少 8 位。', role), H);
         if (pass !== b.pass2) return send(res, 200, setPage(b.s, '两次输入的密码不一样。', role), H);
         const salt = crypto.randomBytes(16).toString('hex'); const rec = { user, salt, hash: hashPw(pass, salt), at: Date.now() };
-        const opsNext = isOps ? { users: ((OPS && OPS.users) || []).filter(x => x.user !== user).concat([rec]) } : null; try { fs.writeFileSync(isOps ? OPS_F : PASS_F, JSON.stringify(isOps ? opsNext : rec), { mode: 0o600 }); } catch (e) { log('[驾驶舱] 保存密码失败：' + e.message); return send(res, 500, setPage(b.s, '保存失败，请稍后再试。', role), H); }
-        if (isOps) OPS = opsNext; else PASS = rec;
-        usedSetup.add(b.s); log(`[驾驶舱] 已设置${isOps ? '运营副总' : '老板'}账号密码`); return send(res, 302, '', 'text/plain', { location: base, 'set-cookie': sessCookie(who) });
+        const opsNext = isOps ? { users: ((OPS && OPS.users) || []).filter(x => x.user !== user).concat([rec]) } : null; const mktNext = isMkt ? { users: ((MKT && MKT.users) || []).filter(x => x.user !== user).concat([rec]) } : null; try { fs.writeFileSync(isMkt ? MKT_F : isOps ? OPS_F : PASS_F, JSON.stringify(isMkt ? mktNext : isOps ? opsNext : rec), { mode: 0o600 }); } catch (e) { log('[驾驶舱] 保存密码失败：' + e.message); return send(res, 500, setPage(b.s, '保存失败，请稍后再试。', role), H); }
+        if (isMkt) MKT = mktNext; else if (isOps) OPS = opsNext; else PASS = rec;
+        usedSetup.add(b.s); log(`[驾驶舱] 已设置${isMkt ? '营销部' : isOps ? '运营副总' : '老板'}账号密码`); return send(res, 302, '', 'text/plain', { location: base, 'set-cookie': sessCookie(who) });
       }
       const who = verify(cookie(req), 'S');
+      if (who === 'mkt') { /* 营销部：首页给 mkt.html；接口只放 MKT_OK 里的，其余一律 403（老板的驾驶舱、运营驾驶舱、待拍板都动不了） */
+        if (p === '/' || p === '/index.html' || p === '/mkt' || p === '/mkt/') { let h = null; try { h = fs.readFileSync(path.join(MKT_DIR, 'index.html')); } catch (e) { } if (!h) return send(res, 503, '营销部驾驶舱页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body>' + h + '</body></html>', 'text/html; charset=utf-8'); }
+        if (!MKT_OK(p) || req.method !== 'GET') return send(res, 403, JSON.stringify({ error: '营销部账号看不了这个' }));
+        if (p === '/api/state') { const v = await state(); const sv = Object.assign({}, v, { agents: (v.agents || []).filter(a => a.key !== 'rep'), todos: [], todoN: 0, todoRaw: 0, rv: null, role: 'mkt' }); if (sv.ceo && sv.ceo.say) sv.ceo = Object.assign({}, sv.ceo, { say: String(sv.ceo.say).split(/(?<=[；。])/).filter(x => !/评分|差评|口碑|中评/.test(x)).join('').replace(/；$/, '。') || '—' }); return send(res, 200, JSON.stringify(sv)); }
+        if (p.startsWith('/api/m/')) { if (!mktApi || !mktApi.handle) return send(res, 404, JSON.stringify({ error: '没有这个接口' })); try { const r = await mktApi.handle(p.slice(7), u, { ops, tuan, zf, bi, dyl, facts: async () => lastFacts || await brief.facts().then(f => (lastFacts = f)) }); return send(res, 200, JSON.stringify(r == null ? { error: '没有这个接口' } : r)); } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: String(e.message || e).slice(0, 200) })); } }
+      }
       const wrapPage = h => '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body>' + h + '</body></html>';
       if ((p === '/' && who === 'ops') || p === '/ops' || p === '/ops/') { if (!who) return send(res, 302, '', 'text/plain', { location: base + 'login?next=ops' }); const h = page('ops.html'); if (!h) return send(res, 503, '运营驾驶舱页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(h), 'text/html; charset=utf-8'); }
       if (p === '/tijian' || p === '/tijian/') { if (!who) return send(res, 302, '', 'text/plain', { location: base + 'login' }); const h = page('tijian.html'); if (!h) return send(res, 503, '页面更新中', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(h), 'text/html; charset=utf-8'); } // 门店营销体检报告·演示样板（林总 12-01 拍视频用，全是演示数据）
@@ -377,7 +391,7 @@ function createWeb({ zf, bi, dyl, tuan, tijianReal, feat, cfg, brief, log, activ
   });
   server.on('error', e => log('[驾驶舱] 网页服务启动失败：' + e.message));
   server.listen(port || cfg.cockpitPort || 18900, '127.0.0.1', () => log(`[驾驶舱] 网页服务已就绪（本机 ${port || cfg.cockpitPort || 18900} 端口）`));
-  return { loginLink, setupLink, hasPass, taskLink, state, server, opsSetupLink, opsRemove, hasOps };
+  return { loginLink, setupLink, hasPass, taskLink, state, server, opsSetupLink, opsRemove, hasOps, mktSetupLink, mktRemove, hasMkt };
 }
 
 module.exports = { createWeb };
