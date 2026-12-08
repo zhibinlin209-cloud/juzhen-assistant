@@ -13,6 +13,20 @@ async function __rmDylRun(from, to, acct, kind) {
     x.onerror = () => rej(new Error('网络错误')); x.ontimeout = () => rej(new Error('超时')); x.send(JSON.stringify(b));
   });
   const sleep = ms => new Promise(r => setTimeout(r, ms));
+  if (kind === 'search') { /* 生意经「流量 → 搜索分析 → 搜索词榜单」（洛琳 12-08 要也是大排档的抖音搜索量）：一天一个请求（前 100 个词），隔 1–2 秒；只交词和 曝光次数/人数、点击人数、成交人数，不交金额 */
+    const out = {};
+    for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) {
+      const body = { biz_params: { path: '/search/analysis', query: {}, first_render: false, common_params: { start_date: d, end_date: d, date_type: 'custom', search_flow_source: 1000, is_hotel_agent: false, compare_type: 'hb' }, module_params: { SearchTypeAnalysisHotCodeList: { limit: 100, offset: 0, rank_type: 1, order_type: '', order_field: '', search_word_type: 1000 } } }, dito_params: { is_event: true, node_update_map: [{ type: 'refresh', node: 'PcSearchOverviewSearchTypeAnalysisHotCodeList' }] } };
+      const r = await fetch('/api/dito/query', { method: 'POST', headers: H, body: JSON.stringify(body), credentials: 'include' });
+      let j; try { j = await r.json(); } catch (e) { return { error: '搜索词榜单返回的不是数据（可能没登录抖音来客）HTTP ' + r.status }; }
+      if (j.code !== 0) return { error: '搜索词榜单读不到：' + String(j.message || j.msg || j.code).slice(0, 80) };
+      const L = ((j.data || {}).layout || []).find(x => x.id === 'PcSearchOverviewSearchTypeAnalysisHotCodeList');
+      const arr = (((L || {}).data || {}).hotCodeList || {}).data || [];
+      out[d] = arr.map(x => ({ q: String(x.query || ''), t: x.search_word_type || '', rank: x.rank || 0, pv: +x.search_show_pv || 0, uv: +x.search_show_uv || 0, click: +x.search_click_uv || 0, pay: +x.search_pay_uv || 0 }));
+      await sleep(1200 + Math.random() * 800);
+    }
+    return { kind, from, to, days: out };
+  }
   const ymd = d => d.replace(/-/g, '');
   // 任务名固定（同一种、同一段日期），上次没等到的任务这次接着用，不重复建（报表集市每天限 10 次）
   const name = `驾驶舱${kind === 'prod' ? '团购商品' : '门店'}日报-${ymd(from)}-${ymd(to)}`;

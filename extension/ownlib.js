@@ -458,8 +458,8 @@
       const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
       if (!/^https:\/\/www\.life-data\.cn\//.test(tb.url || '') || /login/i.test(tb.url || '')) { const er = '没登录抖音来客（页面跳到了登录页）：请在这个浏览器打开 life.douyin.com 登录'; gjlog('✗ ' + er); try { await srv('/lib/dyl/ingest', { err: er }); } catch (e) { } return; }
       await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['dylrun.js'] });
-      for (let k = 0; k < 3 && need && need.need; k++) { // 门店日报、团购商品日报，一次窗口里做完
-        if (k) gjlog(`抖音来客：接着拉${need.kind === 'prod' ? '团购商品' : '门店'} ${need.from}～${need.to}…`);
+      for (let k = 0; k < 4 && need && need.need; k++) { // 门店日报、团购商品日报、搜索词榜单，一次窗口里做完
+        if (k) gjlog(`抖音来客：接着拉${need.kind === 'prod' ? '团购商品' : need.kind === 'search' ? '搜索词' : '门店'} ${need.from}～${need.to}…`);
         const [r] = await chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to, need.acct, need.kind || 'poi'], func: async (f, t, a, kd) => { try { return await window.__rmDylRun(f, t, a, kd); } catch (e) { return { error: String(e && e.message || e) }; } } });
         const d = (r && r.result) || { error: '页面没响应' };
         if (d.error) { gjlog('✗ 抖音来客：' + d.error); try { await srv('/lib/dyl/ingest', { err: d.error, kind: need.kind }); } catch (e) { } return; }

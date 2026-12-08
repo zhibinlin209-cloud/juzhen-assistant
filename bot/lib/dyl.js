@@ -26,6 +26,8 @@ function createDyl({ dataDir, log }) {
   const file = d => path.join(DIR, d + '.json'); const has = d => fs.existsSync(file(d));
   const PDIR = path.join(DIR, 'prod'); try { fs.mkdirSync(PDIR, { recursive: true }); } catch (e) { }
   const pfile = d => path.join(PDIR, d + '.json'); const phas = d => fs.existsSync(pfile(d));
+  const SDIR = path.join(DIR, 'search'); try { fs.mkdirSync(SDIR, { recursive: true }); } catch (e) { } /* 生意经搜索词榜单（洛琳 12-08）：每天一个文件，前 100 个搜索词的曝光次数/人数、点击、成交人数，不存金额 */
+  const sfile = d => path.join(SDIR, d + '.json'); const shas = d => fs.existsSync(sfile(d));
   // 要拉什么：门店日报（poi）、团购商品日报（prod，按门店×商品，团购 Agent 用）。返回第一件还缺的；插件做完一件再问下一件
   function need(force) {
     const now = Date.now(), bj = new Date(now + 8 * 3600e3), today = ymd(now), y = addDays(today, -1);
@@ -36,7 +38,8 @@ function createDyl({ dataDir, log }) {
     const acct = st.acct || '7481248322653521956';
     if (!has(y) || force) { const first = !fs.readdirSync(DIR).some(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)); return { ok: true, need: true, kind: 'poi', from: addDays(y, first ? -59 : -2), to: y, acct }; }
     if (!phas(y)) { const first = !fs.readdirSync(PDIR).some(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)); return { ok: true, need: true, kind: 'prod', from: addDays(y, first ? -29 : -2), to: y, acct }; }
-    return { ok: true, need: false, why: '昨天的门店和团购商品都有了' };
+    if (!shas(y)) { const first = !fs.readdirSync(SDIR).some(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)); return { ok: true, need: true, kind: 'search', from: addDays(y, first ? -29 : -2), to: y, acct }; }
+    return { ok: true, need: false, why: '昨天的门店、团购商品、搜索词都有了' };
   }
   // 抖音团购商品报表：按 天 × 门店 × 商品
   function ingestProd(j) {
@@ -56,9 +59,18 @@ function createDyl({ dataDir, log }) {
     return { ok: true, text: `团购商品 ${days.length} 天` };
   }
   const prodDay = d => { try { return JSON.parse(fs.readFileSync(pfile(d), 'utf8')); } catch (e) { return null; } };
+  function ingestSearch(j) {
+    const days = Object.keys(j.days || {}).filter(d => /^\d{4}-\d{2}-\d{2}$/.test(d) && Array.isArray(j.days[d]) && j.days[d].length).sort();
+    for (const d of days) { const words = j.days[d].slice(0, 100).map(x => ({ q: String(x.q || '').slice(0, 40), t: String(x.t || '').slice(0, 8), rank: +x.rank || 0, pv: +x.pv || 0, uv: +x.uv || 0, click: +x.click || 0, pay: +x.pay || 0 })); try { fs.writeFileSync(sfile(d), JSON.stringify({ day: d, at: Date.now(), words })); } catch (e) { } }
+    const y = addDays(ymd(Date.now()), -1); if (!days.includes(y)) { st.failAt = Date.now(); st.err = `搜索词榜单里还没有 ${y}`; save(); return { ok: true, text: `搜索词存了 ${days.length} 天，昨天的还没出` }; }
+    st.failAt = 0; st.err = ''; save(); log(`[抖音来客] 搜索词入库 ${days[0]}~${days[days.length - 1]} 共 ${days.length} 天`);
+    return { ok: true, text: `搜索词 ${days.length} 天` };
+  }
+  const searchDay = d => { try { return JSON.parse(fs.readFileSync(sfile(d), 'utf8')); } catch (e) { return null; } };
   function ingest(j) {
     const today = ymd(Date.now()); if (st.tryDay !== today) { st.tryDay = today; st.tries = 0; } st.tries = (st.tries || 0) + 1;
     if (!j.err && j.kind === 'prod') { const r = ingestProd(j); save(); return r; }
+    if (!j.err && j.kind === 'search') { const r = ingestSearch(j); save(); return r; }
     if (j.err) { st.failAt = /25 分钟还没生成好/.test(String(j.err)) ? 0 : Date.now(); st.err = String(j.err).slice(0, 200); save(); log('[抖音来客] 插件没拉到：' + st.err); return { ok: false, login: /登录/.test(st.err) }; }
     const head = (j.head || []).map(h => COLS[String(h).trim()] || null); if (!head.includes('day') || !head.includes('name')) { st.failAt = Date.now(); st.err = '报表表头不认识'; save(); return { ok: false, error: st.err }; }
     const by = {}; let skip = 0;
@@ -84,6 +96,6 @@ function createDyl({ dataDir, log }) {
     return { from, to, n, stores: S };
   }
   const status = () => ({ okAt: st.okAt || 0, err: st.err || '', last: (fs.readdirSync(DIR).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort().pop() || '').slice(0, 10) });
-  return { need, ingest, day, prodDay, range, status, storeOf, addDays, ymd };
+  return { need, ingest, day, prodDay, searchDay, range, status, storeOf, addDays, ymd };
 }
 module.exports = { createDyl, storeOf };

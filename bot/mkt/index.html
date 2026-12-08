@@ -309,21 +309,35 @@ const PCOL = { '小红书': '#ff2442', '抖音矩阵号': '#4cc9f0', '抖音素�
 /* 抖音本地推页：「也是大排档」抖音门店页访问量（洛琳 12-08），数据 /cockpit/api/m/dyvisit（抖音来客·生意经门店日报，不含金额） */
 let DVD = 7, DVJ = null;
 async function dvLoad() { const box = document.getElementById('dvBox'); if (!box) return; try { const r = await fetch('api/m/dyvisit?days=' + DVD, { cache: 'no-store' }); DVJ = await r.json(); if (!DVJ.ok) throw new Error(DVJ.error || 'HTTP ' + r.status); } catch (e) { DVJ = { ok: false, error: e.message }; } dvRender(); }
+/* 也是大排档 · 抖音搜索（生意经搜索词榜单，品牌词合计） */
+function dvSearch(J) {
+  const S = J.search, H = '<div class="sec" style="margin-top:16px;font-size:15px">🔍 也是大排档 · 抖音搜索 <small style="color:var(--faint)">生意经「搜索词榜单」里带「也是大排档 / yes大排档」的词合计 · 搜这些词时我们被看到的次数</small></div>';
+  if (!S || S.none) return H + '<div class="empty">搜索词数据还没进来（插件每天 9 点后和门店数据一起拉，第一次补近 30 天）。</div>';
+  const C = S.C, P = S.P, pr = P ? '前 ' + J.days + ' 天 ' : '';
+  const say = `近 ${J.days} 天，有人在抖音搜「也是大排档」这类词、看到我们 <b>${D_f(C.pv)}</b> 次（<b>${D_f(C.uv)}</b> 人次）${P ? `，${D_chg(D_pc(C.pv, P.pv))}（${pr}${D_f(P.pv)} 次）` : ''}；点进来 ${D_f(C.click)} 人次，搜完下单 ${D_f(C.pay)} 人次${C.uv ? `，点击率 ${Math.round(C.click / C.uv * 100)}%` : ''}。`;
+  const mx = Math.max(1, ...S.words.map(w => w.pv));
+  return H + `<div class="why" style="margin:4px 0 10px;line-height:1.7">${say}</div>
+    <div class="kpis">${D_kp('搜索曝光次数', D_f(C.pv), P ? pr + D_f(P.pv) : '')}${D_kp('搜索曝光人次', D_f(C.uv), P ? pr + D_f(P.uv) : '')}${D_kp('点进来（人次）', D_f(C.click), P ? pr + D_f(P.click) : '')}${D_kp('搜完下单（人次）', D_f(C.pay), P ? pr + D_f(P.pay) : '')}</div>
+    ${S.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天搜索曝光次数</div>${D_days(S.daily, ['pv'], ['#ffc300'], x => `${x.d}：被看到 ${D_f(x.pv)} 次、${D_f(x.uv)} 人次，点进来 ${D_f(x.click)} 人次`)}` : ''}
+    <div class="sec" style="margin-top:12px">搜的是哪些词 <small style="color:var(--faint)">条形是曝光次数 · 后面是点进来、下单的人数，箭头和前 ${J.days} 天比</small></div>
+    ${S.words.map(w => D_bar(esc(w.q), w.pv, mx, '#ffc300', `${D_f(w.pv)} 次 <small>点进来 ${D_f(w.click)} · 下单 ${D_f(w.pay)}</small>`, P && w.p ? D_chg(D_pc(w.pv, w.p)) : '')).join('')}
+    <div class="why" style="margin-top:6px;font-size:12px;color:var(--faint)">生意经每天只给前 100 个搜索词，小的叫法有的天排不进前 100，会少算一点。抖音指数（巨量算数）没收录「也是大排档」，所以用这个。</div>`;
+}
 function dvRender() {
   const box = document.getElementById('dvBox'); if (!box) return; const J = DVJ;
   const sw = `<span style="float:right">${[7, 30].map(n => `<button class="rkt${DVD === n ? ' on' : ''}" data-dvd="${n}" style="font-size:13px;padding:3px 10px;margin-left:6px">近 ${n} 天</button>`).join('')}</span>`;
-  const head = `<h3>👀 也是大排档 · 抖音门店访问量 ${sw}<span>抖音来客·生意经 门店日报${J && J.to ? ' · 数据到 ' + D_md(J.to) : ''}</span></h3>`;
-  const srch = '<div class="why" style="margin-top:10px;font-size:12px;color:var(--faint)">🔍 抖音搜索指数（「也是大排档」这个词每天被搜多少次）：还没接，要从巨量算数读，等林总定。</div>';
+  const head = `<h3>👀 也是大排档 · 抖音访问和搜索 ${sw}<span>抖音来客·生意经 门店日报${J && J.to ? ' · 数据到 ' + D_md(J.to) : ''}</span></h3>`;
+  const srch = J && J.ok ? dvSearch(J) : '';
   if (!J) { box.innerHTML = head + '<div class="empty">正在读取…</div>'; return; }
   if (!J.ok || J.none) { box.innerHTML = head + `<div class="empty">${J.none ? '抖音来客的门店数据还没进来' : '没读到：' + esc(J.error || '')}</div>` + srch; return; }
   const C = J.C, P = J.P, pc = (a, b) => P && b ? D_chg(D_pc(a, b)) : '';
-  const say = `近 ${J.days} 天（${D_md(J.from)}–${D_md(J.to)}），抖音上各店门店页一共被访问 <b>${D_f(C.pv)}</b> 次、<b>${D_f(C.uv)}</b> 人${P ? `（前 ${J.days} 天 ${D_f(P.pv)} 次，${D_chg(D_pc(C.pv, P.pv))}）` : ''}；点团购商品 ${D_f(C.click)} 次，新增收藏 ${D_f(C.fav)}。${J.stores[0] ? `访问最多的是 <b>${esc(D_sh(J.stores[0].store))}</b>（${D_f(J.stores[0].c.pv)} 次）。` : ''}`;
+  const say = `近 ${J.days} 天（${D_md(J.from)}–${D_md(J.to)}），抖音上各店门店页一共被访问 <b>${D_f(C.pv)}</b> 次、<b>${D_f(C.uv)}</b> 人次${P ? `（前 ${J.days} 天 ${D_f(P.pv)} 次，${D_chg(D_pc(C.pv, P.pv))}）` : ''}；点团购商品 ${D_f(C.click)} 次，新增收藏 ${D_f(C.fav)}。${J.stores[0] ? `访问最多的是 <b>${esc(D_sh(J.stores[0].store))}</b>（${D_f(J.stores[0].c.pv)} 次）。` : ''}`;
   const mx = Math.max(1, ...J.stores.map(x => x.c.pv));
   box.innerHTML = head + `<div class="why" style="margin:4px 0 10px;line-height:1.7">${say}</div>
-    <div class="kpis">${D_kp('访问次数', D_f(C.pv), P ? '前 ' + J.days + ' 天 ' + D_f(P.pv) : '')}${D_kp('访问人数', D_f(C.uv), P ? '前 ' + J.days + ' 天 ' + D_f(P.uv) : '')}${D_kp('点团购商品', D_f(C.click), P ? '前 ' + J.days + ' 天 ' + D_f(P.click) : '')}${D_kp('新增收藏', D_f(C.fav), P ? '前 ' + J.days + ' 天 ' + D_f(P.fav) : '')}</div>
-    ${J.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天访问次数（全部门店）</div>${D_days(J.daily, ['pv'], ['#4cc9f0'], x => `${x.d}：访问 ${D_f(x.pv)} 次、${D_f(x.uv)} 人`)}` : ''}
-    <div class="sec" style="margin-top:12px">每家店 <small style="color:var(--faint)">条形是访问次数 · 后面是人数、点团购商品，箭头和前 ${J.days} 天比</small></div>
-    ${J.stores.map(x => D_bar(esc(D_sh(x.store)), x.c.pv, mx, '#4cc9f0', `${D_f(x.c.pv)} 次 <small>${D_f(x.c.uv)} 人 · 点商品 ${D_f(x.c.click)}</small>`, x.p ? pc(x.c.pv, x.p.pv) : '')).join('') || '<div class="empty">—</div>'}` + srch;
+    <div class="kpis">${D_kp('访问次数', D_f(C.pv), P ? '前 ' + J.days + ' 天 ' + D_f(P.pv) : '')}${D_kp('访问人次', D_f(C.uv), P ? '前 ' + J.days + ' 天 ' + D_f(P.uv) : '')}${D_kp('点团购商品', D_f(C.click), P ? '前 ' + J.days + ' 天 ' + D_f(P.click) : '')}${D_kp('新增收藏', D_f(C.fav), P ? '前 ' + J.days + ' 天 ' + D_f(P.fav) : '')}</div>
+    ${J.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天访问次数（全部门店）</div>${D_days(J.daily, ['pv'], ['#4cc9f0'], x => `${x.d}：访问 ${D_f(x.pv)} 次、${D_f(x.uv)} 人次`)}` : ''}
+    <div class="sec" style="margin-top:12px">每家店 <small style="color:var(--faint)">条形是访问次数 · 后面是人次、点团购商品，箭头和前 ${J.days} 天比</small></div>
+    ${J.stores.map(x => D_bar(esc(D_sh(x.store)), x.c.pv, mx, '#4cc9f0', `${D_f(x.c.pv)} 次 <small>${D_f(x.c.uv)} 人次 · 点商品 ${D_f(x.c.click)}</small>`, x.p ? pc(x.c.pv, x.p.pv) : '')).join('') || '<div class="empty">—</div>'}` + srch;
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-dvd]'); if (!b) return; e.preventDefault(); DVD = +b.dataset.dvd; DVJ = null; dvRender(); dvLoad(); });
 let ADP = 'tgt'; const ADT = [['tgt', '🟡 美团推广通', '#ffc300'], ['oe', '🎵 抖音本地推', '#4cc9f0'], ['jg', '📕 小红书聚光', '#ff4d6d'], ['dou', '🚀 抖音抖加', '#a78bfa']];

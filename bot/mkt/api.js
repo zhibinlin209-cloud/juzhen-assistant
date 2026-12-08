@@ -117,6 +117,18 @@ async function accounts(u, d) {
 
 /* 抖音门店页访问（洛琳 12-08，放在投放页「抖音本地推」）：来自抖音来客·生意经每天的门店日报（bot/lib/dyl.js）。
  * 只给 访问次数/人数、商品点击、收藏、打卡，不给任何金额（营收不给营销部）。days=7|30，截到生意经最新一天，和前一段同样天数比 */
+/* 也是大排档在抖音的搜索量：生意经「搜索词榜单」里带「也是大排档 / yes大排档」的词（每天前 100 个词里有的才有数）。
+ * pv = 搜这个词时我们被看到的次数，uv = 人数，click = 点进来的人数，pay = 搜完下单的人数（不给金额） */
+const BRAND = /也是大排档|yes\s*大排档/i;
+function brandSearch(d, from, to, pf, pt) {
+  if (!d.dyl || !d.dyl.searchDay) return null;
+  const F = ['pv', 'uv', 'click', 'pay'], z = () => ({ pv: 0, uv: 0, click: 0, pay: 0 });
+  const run = (a, b) => { const t = z(), W = {}, daily = []; let n = 0; for (let x = a; x <= b; x = d.dyl.addDays(x, 1)) { const S = d.dyl.searchDay(x); if (!S) continue; n++; const dt = z(); for (const w of S.words || []) { if (!BRAND.test(w.q)) continue; const o = W[w.q] = W[w.q] || Object.assign({ q: w.q, days: 0 }, z()); o.days++; for (const f of F) { o[f] += w[f] || 0; t[f] += w[f] || 0; dt[f] += w[f] || 0; } } daily.push(Object.assign({ d: x.slice(5).replace('-', '/') }, dt)); } return { n, t, W, daily }; };
+  const A = run(from, to), B = run(pf, pt); if (!A.n) return { none: true };
+  const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1;
+  const words = Object.values(A.W).sort((a, b) => b.pv - a.pv).map(o => Object.assign(o, { p: B.W[o.q] ? B.W[o.q].pv : 0 }));
+  return { n: A.n, C: A.t, P: B.n >= Math.ceil(days * 0.7) ? B.t : null, daily: A.daily, words };
+}
 function dyvisit(u, d) {
   if (!d.dyl) return { ok: false, error: '抖音来客数据没接上' };
   const st = d.dyl.status(); if (!st.last) return { ok: true, none: true, err: st.err || '' };
@@ -127,7 +139,7 @@ function dyvisit(u, d) {
   const A = d.dyl.range(from, to), B = d.dyl.range(pf, pt);
   const daily = []; for (let x = from; x <= to; x = d.dyl.addDays(x, 1)) { const r = d.dyl.range(x, x); if (r.n) daily.push(Object.assign({ d: x.slice(5).replace('-', '/') }, tot(r))); }
   const stores = Object.keys(A.stores).map(k => ({ store: k, c: pick(A.stores[k]), p: B.n ? pick(B.stores[k]) : null })).sort((a, b) => b.c.pv - a.c.pv);
-  return { ok: true, from, to, pf, pt, days, n: A.n, pn: B.n, C: tot(A), P: B.n >= Math.ceil(days * 0.7) ? tot(B) : null, daily, stores };
+  return { ok: true, from, to, pf, pt, days, n: A.n, pn: B.n, C: tot(A), P: B.n >= Math.ceil(days * 0.7) ? tot(B) : null, daily, stores, search: brandSearch(d, from, to, pf, pt) };
 }
 
 async function handle(name, u, d) {
