@@ -49,7 +49,7 @@ async function ranks(u, d) {
   const y = bjDate(Date.now() - 864e5); let to = String(u.searchParams.get('to') || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || to > y) to = y;
   const C = await contentItems(d);
   const pick = n => { const a = addDay(to, -(n - 1)); const L = C.items.filter(x => x.ds >= a && x.ds <= to && (x.views !== null || x.eng > 0)); return TABLES.flatMap(T => { const P = L.filter(x => x.plat === T.plat), mv = Math.max(0, ...P.map(x => x.views || 0)), me = Math.max(0, ...P.map(x => x.eng)); /* 综合分 = 播放占这个榜最高的比例 × 50 + 互动占最高的比例 × 50；整张表没播放数（素人号）就只看互动 */ return P.map(x => Object.assign({}, x, { score: Math.round(mv ? (x.views || 0) / mv * 50 + (me ? x.eng / me * 50 : 0) : (me ? x.eng / me * 100 : 0)) })).sort((p, q) => q.score - p.score || (q.views || 0) - (p.views || 0)).slice(0, 30); }); };
-  return { ok: true, end: to, day: pick(1), week: pick(7), month: pick(30), at: C.at, err: C.err };
+  return { ok: true, end: to, day: pick(1), d3: pick(3), week: pick(7), month: pick(30), at: C.at, err: C.err };
 }
 
 /* ---------- 月度账号总结（洛琳 12-08）：每个平台每个号这个月 发了几篇 / 平均曝光 / 平均互动，算「账号权重」和「潜力」 ----------
