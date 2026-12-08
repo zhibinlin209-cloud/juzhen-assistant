@@ -315,14 +315,18 @@ function acGet() { const A = AC[RK.m || '']; if (!A) { acLoad(RK.m); return { lo
 const rkCh = (a, b) => { if (a == null || !b) return ''; const p = Math.round((a / b - 1) * 100); return ` <small style="color:${p >= 0 ? 'var(--ok,#4ade80)' : 'var(--bad,#ff6b6b)'}">${p >= 0 ? '▲' : '▼'}${Math.abs(p)}%</small>`; };
 const rkCard = (t, v, sub) => `<div class="acc"><small>${t}</small><b>${v}</b><small>${sub || ''}</small></div>`;
 /* 攻略平台本月写手安排（写手稿看板）+ AI 稿 */
-function glBlk(A) { const G = A.gl; if (!G) return ''; if (G.err) return `<div class="why">写手安排没读到：${esc(G.err)}</div>`; const W = G.w, I = G.ai;
+function glBlk(A) { const G = A.gl; if (!G) return ''; if (G.err) return `<div class="why">写手安排没读到：${esc(G.err)}</div>`; const W = G.w, I = G.ai, X = (G.plat || {})[RK.p === '小红书' ? 'xhs' : 'dy'] || { out: 0, outW: 0, pub: 0, todo: 0 };
+  /* 抖音两个页：攻略平台按派发算（洛琳 12-08 定），分不出矩阵号还是素人号，两个页是同一份数 */
+  if (RK.p !== '小红书') return `<h3 style="margin-top:14px">${rkMo(A.month)}派发到抖音 <span>来自攻略平台「派发·发布」：派发时勾了抖音的稿。分不出矩阵号还是素人号，两个抖音页是同一份数</span></h3>
+  <div class="acs">${rkCard('本月派出', X.out + ' 篇', '其中写手稿 ' + X.outW + ' 篇，AI 稿 ' + (X.out - X.outW) + ' 篇')}${rkCard('本月已发到抖音', X.pub + ' 篇', '发布人回填了抖音链接的')}${rkCard('派了还没发', X.todo + ' 篇', '本月派出、抖音链接还没回填')}</div>`;
   return `<h3 style="margin-top:14px">${rkMo(A.month)}写手安排 <span>来自攻略平台「写手稿」看板${A.partial && G.left ? `，这个月还剩 ${G.left} 天` : ''}</span></h3>
   <div class="acs">${rkCard('本月目标', W.target ? W.target + ' 篇' : '没设', '写手看板里各店月目标合计')}${rkCard('写手已交稿', W.made + ' 篇', W.target ? '完成目标的 ' + Math.round(W.made / W.target * 100) + '%' : '')}${rkCard('审核通过', W.ok + ' 篇', '待审 / 要改 ' + W.wait + ' 篇')}${rkCard('已派发', W.out + ' 篇', '派给发布人的')}${rkCard('已发布', W.pub + ' 篇', W.target ? `还差 ${W.need} 篇${A.partial && G.left && W.need ? '，每天要发 ' + Math.ceil(W.need / G.left) + ' 篇' : ''}` : '')}</div>
+  <div class="why">派发到小红书：本月派出 ${X.out} 篇（写手稿 ${X.outW}）· 本月已发到小红书 ${X.pub} 篇 · 派了还没发 ${X.todo} 篇</div>
   <div class="why">AI 出稿（攻略平台）：本月出稿 ${I.made} 篇 · 通过 ${I.ok} · 派发 ${I.out} · 已发布 ${I.pub}</div>
   ${G.stores && G.stores.length ? `<div class="tbl"><table><thead><tr><th>门店</th><th>月目标</th><th>写手交稿</th><th>通过</th><th>待审/要改</th><th>派发</th><th>已发布</th><th>完成率</th></tr></thead><tbody>${G.stores.map(s => `<tr><td>${esc(s.name)}</td><td>${s.target || '—'}</td><td>${s.made}</td><td>${s.ok}</td><td>${s.wait}</td><td>${s.out}</td><td>${s.pub}</td><td>${s.target ? Math.round(s.pub / s.target * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : ''}`; }
 /* 平台页 */
 function rkRender() { const box = document.getElementById('rkBox'); if (!box || CP === 'all') return; const A = acGet();
-  box.innerHTML = (A.loading ? '<div class="empty">正在算本月的数…（第一次要十几秒）</div>' : A.err ? '<div class="empty">本月概况没读到：' + esc(A.err) + '</div>' : acTop(A) + (RK.p === '小红书' ? glBlk(A) : '')) + rankHtml() + (A.loading || A.err ? '' : acTable(A)); }
+  box.innerHTML = (A.loading ? '<div class="empty">正在算本月的数…（第一次要十几秒）</div>' : A.err ? '<div class="empty">本月概况没读到：' + esc(A.err) + '</div>' : acTop(A) + glBlk(A)) + rankHtml() + (A.loading || A.err ? '' : acTable(A)); }
 function acTop(A) { const P = A.plats[RK.p] || { accs: [], sum: {}, prev: {}, top: [] }, hv = P.hasV, pv = A.partial ? `${rkMo(A.prevMonth)}同期` : rkMo(A.prevMonth);
   return `<div class="dbar rkb" style="margin-bottom:8px">${A.months.map(m => `<button class="btn${A.month === m ? ' on' : ''}" data-am="${m}">${rkMo(m)}</button>`).join('')}</div>
   <h3>${esc(RKP.find(x => x[0] === RK.p)[1])} · ${rkMo(A.month)}概况 <span>${D_md(A.from)} – ${D_md(A.to)} 发的内容 · 箭头比${pv}</span></h3>
