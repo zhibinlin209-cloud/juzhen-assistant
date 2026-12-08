@@ -146,14 +146,23 @@ function createOe({ dataDir, log, notify }) {
         const ids = await accounts(T); if (!ids.length) throw new Error('授权的账户里没有能查本地推报表的（' + Object.entries(rdD().accts).map(([k, v]) => k + ' ' + (v.why || '')).join('；').slice(0, 160) + '）');
         const D = rdD(); const first = !Object.keys(D.days).length; const today = bj();
         let n = 0;
+        const putProj = (id, pl) => { const byDay = {}; for (const r of pl) { const d = dayOf(r); if (!d) continue; (byDay[d] = byDay[d] || []).push(Object.assign({ id: String(r.project_id || r.cdp_project_id || ''), name: r.project_name || r.cdp_project_name || '' }, pick(r))); } for (const [d, L] of Object.entries(byDay)) (D.proj[d] = D.proj[d] || {})[id] = L.filter(x => x.cost || x.show); };
         for (const id of ids) {
           const dl = await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(first ? -89 : -3), today);
           for (const r of dl) { const d = dayOf(r); if (!d) continue; (D.days[d] = D.days[d] || {})[id] = pick(r); n++; }
           const hl = await report('account', T.access_token, id, 'TIME_GRANULARITY_HOURLY', today, today);
           const H = []; for (const r of hl) { const h = hourOf(r); if (h >= 0) H[h] = pick(r); } (D.hours[today] = D.hours[today] || {})[id] = H;
-          const pl = await report('project', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(first ? -29 : -3), today);
-          const byDay = {}; for (const r of pl) { const d = dayOf(r); if (!d) continue; (byDay[d] = byDay[d] || []).push(Object.assign({ id: String(r.project_id || r.cdp_project_id || ''), name: r.project_name || r.cdp_project_name || '' }, pick(r))); }
-          for (const [d, L] of Object.entries(byDay)) (D.proj[d] = D.proj[d] || {})[id] = L.filter(x => x.cost || x.show);
+          putProj(id, await report('project', T.access_token, id, 'TIME_GRANULARITY_DAILY', bj(first ? -29 : -3), today));
+        }
+        /* 一次性往前补到一年（12-08：这 6 个户 2026-07-18 之后没再花钱，只看近 90 天全是 0）。按 90 天一段拉，哪段没成（比如碰到接口总频控 40100）下个小时整轮再补，全成了记 D.back365 */
+        if (!D.back365) { let okAll = true;
+          for (const id of ids) for (const [s, e] of [[bj(-364), bj(-271)], [bj(-270), bj(-181)], [bj(-180), bj(-90)]]) {
+            try { for (const r of await report('account', T.access_token, id, 'TIME_GRANULARITY_DAILY', s, e)) { const d = dayOf(r); if (!d) continue; (D.days[d] = D.days[d] || {})[id] = pick(r); n++; }
+              putProj(id, await report('project', T.access_token, id, 'TIME_GRANULARITY_DAILY', s, e)); }
+            catch (e2) { okAll = false; log('[巨量取数] 补 ' + s + '~' + e + ' 的历史没成（' + id + '）：' + e2.message.slice(0, 100)); }
+            await new Promise(r => setTimeout(r, 500));
+          }
+          if (okAll) { D.back365 = Date.now(); log('[巨量取数] 过去一年的历史已补齐'); }
         }
         const cut = bj(-400), hcut = bj(-14); for (const k of Object.keys(D.days)) if (k < cut) delete D.days[k]; for (const k of Object.keys(D.hours)) if (k < hcut) delete D.hours[k]; for (const k of Object.keys(D.proj)) if (k < cut) delete D.proj[k];
         D.at = Date.now(); wrD(D);
@@ -173,8 +182,8 @@ function createOe({ dataDir, log, notify }) {
     for (let d = from; d <= to; d = new Date(Date.parse(d + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10)) daily.push(Object.assign({ d }, Object.values(D.days[d] || {}).reduce(add, z())));
     const PJ = {}; for (const [d, o] of Object.entries(D.proj)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = x.id || x.name; PJ[k] = PJ[k] || Object.assign({ name: x.name || x.id }, z()); add(PJ[k], x); } }
     const today = bj(); const H = []; for (const L of Object.values(D.hours[today] || {})) (L || []).forEach((r, h) => { if (r) H[h] = add(H[h] || z(), r); });
-    let last = ''; for (const d of Object.keys(D.days)) if (d > last) last = d;
-    return { ok: true, at: D.at, last, C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (D.accts[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
+    let last = '', lastCost = ''; for (const [d, o] of Object.entries(D.days)) { if (d > last) last = d; if (d > lastCost && Object.values(o).some(r => r.cost > 0)) lastCost = d; }
+    return { ok: true, at: D.at, last, lastCost, C, P, accts: Object.keys(Object.assign({}, A, AP)).map(id => ({ id, name: (D.accts[id] || {}).name || id, c: A[id] || z(), p: AP[id] || null })).sort((a, b) => b.c.cost - a.c.cost),
       daily, proj: Object.values(PJ).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost).slice(0, 15), hours: Array.from({ length: 24 }, (_, h) => H[h] || null), today, pull: lastPull };
   }
   setInterval(() => { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); if (h >= 7 && token()) pull().catch(() => { }); }, 3600e3);

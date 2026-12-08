@@ -332,7 +332,7 @@ function oeView(D, cn) {
   if (!O.ok) return `<div class="blk full">${H}<div class="why">还没拉到数据：${esc((O.pull && O.pull.msg) || O.msg || '')}</div></div>`;
   const C = O.C, P = O.P, ctr = x => x.show ? (x.click / x.show * 100).toFixed(1) + '%' : '—', cpa = x => x.conv ? D_f(x.cost / x.conv) + ' 元' : '—';
   const per = D_per(D.from, D.to);
-  if (!C.cost && !C.show) return `<div class="blk full">${H}<div class="why">${per} 本地推没有花费${O.last ? `（数据最新到 ${D_md(O.last)}）` : ''}。</div></div>`;
+  if (!C.cost && !C.show) return `<div class="blk full">${H}<div class="why">${per} 本地推没有花费${O.last ? `（数据最新到 ${D_md(O.last)}）` : ''}。${O.lastCost ? `最近一次有花费是 <b>${O.lastCost}</b>，右上角选「自定义」选到那段时间可以看（一次最多 120 天）。` : ''}</div></div>`;
   const mx = Math.max(1, ...O.accts.map(x => x.c.cost)), pm = Math.max(1, ...O.proj.map(x => x.cost));
   const hs = O.hours.map((r, h) => Object.assign({ d: '        ' + h, cost: 0 }, r || {}, { h })); const hasH = O.hours.some(r => r && r.cost);
   return `<div class="blk full">${H}<div class="why" style="margin-bottom:8px">${per}，本地推花了 <b>${D_f(C.cost)}</b> 元，展示 <b>${D_f(C.show)}</b>、点击 <b>${D_f(C.click)}</b>、转化 <b>${D_f(C.conv)}</b>${C.conv ? `，每个转化 <b>${cpa(C)}</b>` : ''}${P.cost ? `（${cn}花 ${D_f(P.cost)} 元，${D_chg(D_pc(C.cost, P.cost), false)}）` : ''}。</div>
