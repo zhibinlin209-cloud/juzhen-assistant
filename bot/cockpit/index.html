@@ -122,6 +122,7 @@ table { width: 100%; border-collapse: collapse; font-size: 12px } td, th { paddi
 .dbr { display: grid; grid-template-columns: 96px 1fr auto auto; gap: 10px; align-items: center; margin: 8px 0 } .dbr > b { text-align: right; font-size: 13px } .dbr .dbt { background: var(--panel); border-radius: 6px; height: 20px; overflow: hidden } .dbr .dbt > div { height: 100% } .dbr .mono small { color: var(--faint) } .dbr .dnm { grid-column: 2 / -1; font-size: 12px; color: var(--faint); margin-top: -6px }
 .dbr.rep { grid-template-columns: 96px auto 1fr auto } .scc { display: inline-block; font-size: 12px; padding: 2px 7px; border-radius: 6px; background: var(--panel); margin-right: 4px; white-space: nowrap } .scc.bad { background: rgba(255,90,90,.18); color: var(--bad) } .scc small { margin-left: 2px }
 .dday { display: flex; gap: 3px; align-items: flex-end; height: 120px } .dday > div { flex: 1; display: flex; flex-direction: column; height: 100%; min-width: 0 } .dday .stk { flex: 1; display: flex; flex-direction: column; justify-content: flex-end } .dday .stk i { display: block } .dday small { font-size: 10px; color: var(--faint); text-align: center }
+.dnum { height: 140px } .dnum .dnv { display: block; font: 600 11px/1.3 ui-monospace, Menlo, Consolas, monospace; color: var(--ink, #e6edf3); text-align: center; white-space: nowrap; margin-bottom: 2px } .dnum-s .dnv { font-size: 9px; letter-spacing: -.3px }
 .dlg { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin: 0 3px 0 8px; vertical-align: -1px }
 @media (max-width: 600px) { .dbr, .dbr.rep { grid-template-columns: 72px 1fr auto } .dbr.rep > span:nth-child(2) { grid-column: 1 / -1 } }
 .ok-t { color: var(--good) } .low { color: var(--bad); font-weight: 600 }
@@ -282,6 +283,9 @@ const D_kp = (t, v, s2) => `<div class="kpi"><small>${t}</small><b>${v}</b>${s2 
 const D_say = h2 => `<div class="blk full" style="font-size:15px;line-height:1.8">${h2}</div>`;
 const D_bar = (label, val, max, col, right, extra) => `<div class="dbr"><b>${label}</b><div class="dbt"><div style="width:${max ? Math.max(1, val / max * 100) : 0}%;background:${col}"></div></div><span class="mono">${right}</span>${extra || ''}</div>`;
 const D_days = (daily, keys, cols, fmtTip) => { const tot = x => keys.reduce((t, k2) => t + (x[k2] || 0), 0); const mx = Math.max(1, ...daily.map(tot)); return `<div class="dday">${daily.map(x => `<div title="${esc(fmtTip(x))}"><div class="stk">${keys.map((k2, i) => `<i style="height:${(x[k2] || 0) / mx * 100}%;background:${cols[i]}"></i>`).reverse().join('')}</div><small>${daily.length <= 31 ? x.d.slice(8) : ''}</small></div>`).join('')}</div>`; };
+/* 投流驾驶舱（David，林总 12-09）：柱子顶上直接写数（门店页流量、热搜词、小红书品牌词那几张每天的柱状图）；老板页还是用上面的 D_days */
+const D_nv = v => v >= 1e5 ? Math.round(v / 1e4) + '万' : v >= 1e4 ? (v / 1e4).toFixed(1) + '万' : D_f(v);
+const D_daysN = (daily, keys, cols, fmtTip) => { const tot = x => keys.reduce((t, k2) => t + (x[k2] || 0), 0); const mx = Math.max(1, ...daily.map(tot)); return `<div class="dday dnum${daily.length > 16 ? ' dnum-s' : ''}">${daily.map(x => `<div title="${esc(fmtTip(x))}"><div class="stk"><b class="dnv">${D_nv(tot(x))}</b>${keys.map((k2, i) => `<i style="height:${(x[k2] || 0) / mx * 82}%;background:${cols[i]}"></i>`).reverse().join('')}</div><small>${daily.length <= 31 ? x.d.slice(8) : ''}</small></div>`).join('')}</div>`; };
 // 团购（林总 12-02 改版）
 const PLC = { mt: '#ffc300', dp: '#ff8a3d', dy: '#e83e8c' }, PLN = { mt: '美团', dp: '点评', dy: '抖音' };
 function tuanView(D) {
@@ -583,7 +587,7 @@ function xkRender() {
   const mx = Math.max(1, ...J.words.map(w => w.v)); let xkI = 0;
   const ps = J.periods.map(p => ({ d: p.label, s: J.unit === 'day' ? p.from.slice(8) : J.unit === 'week' ? p.from.slice(5).replace('-', '/') : +p.from.slice(5, 7) + '月', v: p.v }));
   box.innerHTML = head + `<div class="why" style="margin:4px 0 10px;line-height:1.7">${say}</div>
-    ${ps.length > 1 ? `<div class="sec">每${u}搜索量（品牌词合计）</div>${D_days(ps, ['v'], ['#ff4d6d'], x => `${x.d}：${D_f(x.v)} 次`).replace(/<small>[^<]*<\/small>/g, () => '<small>' + esc(ps[xkI++].s) + '</small>')}` : ''}
+    ${ps.length > 1 ? `<div class="sec">每${u}搜索量（品牌词合计）</div>${(ISAD ? D_daysN : D_days)(ps, ['v'], ['#ff4d6d'], x => `${x.d}：${D_f(x.v)} 次`).replace(/<small>[^<]*<\/small>/g, () => '<small>' + esc(ps[xkI++].s) + '</small>')}` : ''}
     <div class="sec" style="margin-top:12px">各关键词搜索量排名 <small style="color:var(--faint)">${esc(C.label)} · 箭头和${cmp}比 · 后面是聚光给的月搜索指数</small></div>
     ${J.words.map((w, i) => D_bar(`${i + 1}. ${esc(w.q)}`, w.v, mx, '#ff4d6d', `${D_f(w.v)} 次${w.month != null ? ` <small>月指数 ${D_f(w.month)}</small>` : ''}`, w.p != null && w.p ? D_chg(D_pc(w.v, w.p)) : '')).join('') || '<div class="empty">—</div>'}
     <div class="why" style="margin-top:6px;font-size:12px;color:var(--faint)">数据来自聚光「关键词规划工具」，每天插件读一次。品牌词名单也是每天从聚光的关键词推荐里找（带「也是大排档 / yes大排档」的都算）。</div>`;
@@ -600,7 +604,7 @@ function dvSearch(J) {
   const mx = Math.max(1, ...S.words.map(w => w.pv));
   return H + `<div class="why" style="margin:4px 0 10px;line-height:1.7">${say}</div>
     <div class="kpis">${D_kp('搜索曝光次数', D_f(C.pv), P ? pr + D_f(P.pv) : '')}${D_kp('搜索曝光人次', D_f(C.uv), P ? pr + D_f(P.uv) : '')}${D_kp('点进来（人次）', D_f(C.click), P ? pr + D_f(P.click) : '')}${D_kp('搜完下单（人次）', D_f(C.pay), P ? pr + D_f(P.pay) : '')}</div>
-    ${S.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天搜索曝光次数</div>${D_days(S.daily, ['pv'], ['#ffc300'], x => `${x.d}：被看到 ${D_f(x.pv)} 次、${D_f(x.uv)} 人次，点进来 ${D_f(x.click)} 人次`)}` : ''}
+    ${S.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天搜索曝光次数</div>${(ISAD ? D_daysN : D_days)(S.daily, ['pv'], ['#ffc300'], x => `${x.d}：被看到 ${D_f(x.pv)} 次、${D_f(x.uv)} 人次，点进来 ${D_f(x.click)} 人次`)}` : ''}
     <div class="sec" style="margin-top:12px">搜的是哪些词 <small style="color:var(--faint)">条形是曝光次数 · 后面是点进来、下单的人数，箭头和前 ${J.days} 天比</small></div>
     ${S.words.map(w => D_bar(esc(w.q), w.pv, mx, '#ffc300', `${D_f(w.pv)} 次 <small>点进来 ${D_f(w.click)} · 下单 ${D_f(w.pay)}</small>`, P && w.p ? D_chg(D_pc(w.pv, w.p)) : '')).join('')}
     <div class="why" style="margin-top:6px;font-size:12px;color:var(--faint)">生意经每天只给前 100 个搜索词，小的叫法有的天排不进前 100，会少算一点。抖音指数（巨量算数）没收录「也是大排档」，所以用这个。</div>`;
@@ -618,8 +622,8 @@ function dvRender() {
   const mx = Math.max(1, ...J.stores.map(x => x.c.pv));
   box.innerHTML = head + `<div class="why" style="margin:4px 0 10px;line-height:1.7">${say}</div>
     <div class="kpis">${D_kp('访问次数', D_f(C.pv), P ? '前 ' + J.days + ' 天 ' + D_f(P.pv) : '')}${D_kp('访问人数', D_f(C.uv), P ? '前 ' + J.days + ' 天 ' + D_f(P.uv) : '')}${D_kp('点团购商品', D_f(C.click), P ? '前 ' + J.days + ' 天 ' + D_f(P.click) : '')}${D_kp('新增收藏', D_f(C.fav), P ? '前 ' + J.days + ' 天 ' + D_f(P.fav) : '')}</div>
-    ${J.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天访问次数（全部门店）</div>${D_days(J.daily, ['pv'], ['#4cc9f0'], x => `${x.d}：访问 ${D_f(x.pv)} 次、${D_f(x.uv)} 人`)}
-    <div class="sec" style="margin-top:12px">每天访问人数（全部门店）</div>${D_days(J.daily, ['uv'], ['#7ae582'], x => `${x.d}：${D_f(x.uv)} 人访问，共 ${D_f(x.pv)} 次`)}` : ''}
+    ${J.daily.length > 1 ? `<div class="sec" style="margin-top:12px">每天访问次数（全部门店）</div>${(ISAD ? D_daysN : D_days)(J.daily, ['pv'], ['#4cc9f0'], x => `${x.d}：访问 ${D_f(x.pv)} 次、${D_f(x.uv)} 人`)}
+    <div class="sec" style="margin-top:12px">每天访问人数（全部门店）</div>${(ISAD ? D_daysN : D_days)(J.daily, ['uv'], ['#7ae582'], x => `${x.d}：${D_f(x.uv)} 人访问，共 ${D_f(x.pv)} 次`)}` : ''}
     <div class="sec" style="margin-top:12px">每家店的门店页流量 <small style="color:var(--faint)">箭头和前 ${J.days} 天比 · 人均 = 访问次数 ÷ 访问人数</small></div>
     ${J.stores.length ? `<table class="dtb" style="width:100%;font-size:13px;border-collapse:collapse"><tr><th style="text-align:left">门店</th><th>访问次数</th><th>访问人数</th><th>人均次数</th><th>点团购商品</th><th>新增收藏</th></tr>${J.stores.map(x => `<tr><td style="text-align:left">${esc(D_sh(x.store))}<div class="dbt" style="height:4px;margin-top:3px"><div style="width:${Math.max(1, x.c.pv / mx * 100)}%;background:#4cc9f0"></div></div></td><td class="mono">${D_f(x.c.pv)} ${x.p ? pc(x.c.pv, x.p.pv) : ''}</td><td class="mono">${D_f(x.c.uv)} ${x.p ? pc(x.c.uv, x.p.uv) : ''}</td><td class="mono">${x.c.uv ? (x.c.pv / x.c.uv).toFixed(1) : '—'}</td><td class="mono">${D_f(x.c.click)}</td><td class="mono">${D_f(x.c.fav)}</td></tr>`).join('')}</table>` : '<div class="empty">—</div>'}` + srch;
 }
