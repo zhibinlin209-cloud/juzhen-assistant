@@ -294,7 +294,7 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
       if (p === '/oe/callback') { // 巨量引擎开放平台（本地推）授权回调：auth_code 10 分钟内换令牌（bot/lib/oe.js）
         const code = String(u.searchParams.get('auth_code') || ''), state = String(u.searchParams.get('state') || '');
         let ok = false; if (code && typeof onOeAuth === 'function') { try { ok = !!(await onOeAuth({ code, state })).ok; } catch (e) { log('[巨量授权] 处理出错：' + e.message); } }
-        return send(res, 200, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>巨量本地推授权结果</title><div style="font:17px/1.7 -apple-system,'PingFang SC',sans-serif;padding:40px 24px;text-align:center">${ok ? '✅ 巨量本地推授权成功，可以关掉这个页面了。<br><span style="color:#888;font-size:14px">机器人已私聊林总授权结果</span>' : code ? '⚠️ 收到了授权，但换令牌没成功，机器人已私聊林总原因。' : '这是巨量本地推的授权回调地址，授权时会自动跳到这里。'}</div>`);
+        return send(res, 200, `<!doctype html><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>巨量授权结果</title><div style="font:17px/1.7 -apple-system,'PingFang SC',sans-serif;padding:40px 24px;text-align:center">${ok ? '✅ 巨量授权成功，可以关掉这个页面了。<br><span style="color:#888;font-size:14px">机器人已私聊林总授权结果</span>' : code ? '⚠️ 收到了授权，但换令牌没成功，机器人已私聊林总原因。' : '这是巨量（本地推、抖+）的授权回调地址，授权时会自动跳到这里。'}</div>`);
       }
       if (p === '/xhs/callback') { // 小红书聚光授权回调：auth_code 10 分钟内换令牌（bot/lib/jg.js）
         const code = String(u.searchParams.get('auth_code') || u.searchParams.get('code') || ''), state = String(u.searchParams.get('state') || '');

@@ -7,6 +7,16 @@
  *   续期   POST https://ad.oceanengine.com/open_api/oauth2/refresh_token/ {app_id, secret, grant_type:'refresh_token', refresh_token}
  *   注意：续期后旧的 refresh_token 立刻作废，新的丢了就得重新授权 → 拿到就先落盘。auth_code 10 分钟有效、只能用一次。
  * 令牌和密钥永远不写进仓库、不打日志。这里只管授权；取数和调投放另写，调投放的动作必须先经林总同意的规则。
+ * 可以录几个应用（12-09）：密钥、令牌都按应用号分开存，互相不顶；回调按 state 里的应用号认，没带就先试还没授权过的那个；
+ *   本地推 / 巨量营销取数只认自己那个应用的令牌（data/oe/data.json 的 app，见 localApp），别的应用授权进来不影响它。
+ * 抖+（DOU+）还没接：要另建「仅Dou+」应用、审核过、林总用投抖+ 的抖音号授权。12-09 在开放平台文档中心（labels/35）查到的，都还没在线上试过：
+ *   授权只认抖音号。GET oauth2/advertiser/get/ 返回的 list 里 account_role=PLATFORM_ROLE_AWEME 那条的 account_string_id 就是 aweme_sec_uid。
+ *   报表 GET v3.0/douplus/order/report/（权限点「抖加-报表获取-订单报表数据」13020100）：aweme_sec_uid 必填、stat_time{begin_time,end_time}（yyyy-mm-dd，
+ *     最多 180 天，不含 end_time 当天）、group_by（默认 GROUP_BY_AD_ID 按订单）、filter、order_create_time、page、page_size（1–100，默认 10）；
+ *     返回 order_metrics[{dimension_data{order_id,task_id…}, metrics_data{stat_cost,total_play,custom_like,dy_comment,dy_share,dy_follow,dy_home_visited…}}]。
+ *     它是按订单合计、不是按天：要每天的数得一天一天查（begin=那天、end=第二天）。stat_cost 是元还是分文档没写，要拿真订单对。
+ *   订单 GET v3.0/douplus/order/list/（权限点「抖加-订单管理-订单列表」13010100；同一组里的创建/终止/续费订单是动钱的，不能勾）。
+ *   写取数前先用真令牌试通，正式代码发给平台的每个参数值照试通时的写（12-08 的教训）。
  */
 'use strict';
 const fs = require('fs'); const path = require('path');
@@ -44,17 +54,17 @@ function createOe({ dataDir, log, notify }) {
   // 回调：state 里放应用 ID；没有就挨个试已录入的应用
   async function onCallback({ code, state }) {
     const h = codeH(code); if ((rd(CODE_F).used || []).includes(h)) { log('[巨量授权] 这个授权码之前已经换成功过（多半是授权结果页被重新打开了），不再处理'); return { ok: true, dup: true }; }
-    const A = apps(); const ids = A[state] ? [state] : Object.keys(A);
+    const A = apps(), T0 = toks(); const ids = A[state] ? [state] : Object.keys(A).sort((a, b) => (T0[a] ? 1 : 0) - (T0[b] ? 1 : 0)); /* 回调没带应用号时挨个试：还没授权过的应用排前面（多半就是刚录的那个），少拿新应用的授权码去碰老应用。给林总的授权链接最好带上 state=应用号，就直接认得出是哪个 */
     if (!ids.length) { log('[巨量授权] 收到授权码，但还没录入应用密钥'); await notify('⚠️ 有巨量账号点了授权，但机器人还没有应用密钥，换不了令牌。请在巨量引擎开放平台 → 开发者后台 → 应用管理 里复制 APP_ID 和 Secret，在经营日报群发「巨量密钥 应用ID 密钥」，再重新点一次授权（授权码只有 10 分钟）。'); return { ok: false }; }
     let lastErr = null;
     for (const id of ids) {
       try { const t = save(id, await post('access_token', { app_id: Number(id), secret: A[id].secret, auth_code: code })); t.authAt = Date.now();
         try { const c = rd(CODE_F); c.used = (c.used || []).concat(h).slice(-20); wr(CODE_F, c); } catch (e) { }
         log(`[巨量授权] 应用 ${id} 授权成功，账户 ${t.advertiser_ids.length} 个`); setTimeout(() => pull(true).catch(() => { }), 5000);
-        await notify(`✅ 巨量本地推授权成功：应用 ${id}，可操作账户 ${t.advertiser_ids.length} 个（${t.advertiser_ids.join('、') || '没返回账户号'}）。令牌会自动续期。`); return { ok: true, app: id };
+        await notify(`✅ 巨量授权成功：应用 ${id}，可操作账户 ${t.advertiser_ids.length} 个（${t.advertiser_ids.join('、') || '没返回账户号'}）。令牌会自动续期。`); return { ok: true, app: id };
       } catch (e) { lastErr = e; }
     }
-    log('[巨量授权] 换令牌失败：' + (lastErr ? lastErr.message : '')); await notify('⚠️ 巨量本地推授权没成功：' + (lastErr ? lastErr.message.slice(0, 80) : '') + '。授权码 10 分钟内有效、只能用一次，请重新打开授权链接再点一次。');
+    log('[巨量授权] 换令牌失败：' + (lastErr ? lastErr.message : '')); await notify('⚠️ 巨量授权没成功：' + (lastErr ? lastErr.message.slice(0, 80) : '') + '。授权码 10 分钟内有效、只能用一次，请重新打开授权链接再点一次。');
     return { ok: false };
   }
 
@@ -66,12 +76,12 @@ function createOe({ dataDir, log, notify }) {
       if (t.refresh_expires_at && t.refresh_expires_at < now) { if (!t.deadNotified) { t.deadNotified = 1; wr(TOK_F, T); await notify(`⚠️ 巨量应用 ${id} 的授权已过期，需要重新打开授权链接点一次「同意授权」。`); } continue; }
       if (t.expires_at - now > 3 * 3600e3) continue;
       try { save(id, await post('refresh_token', { app_id: Number(id), secret: A[id].secret, grant_type: 'refresh_token', refresh_token: t.refresh_token })); log(`[巨量授权] 应用 ${id} 令牌已续期`); }
-      catch (e) { log(`[巨量授权] 应用 ${id} 续期失败：${e.message}`); const T2 = toks(); const t2 = T2[id]; if (t2) { t2.failN = (t2.failN || 0) + 1; wr(TOK_F, T2); if (t2.failN === 3) await notify(`⚠️ 巨量应用 ${id} 的令牌连续 3 次续期失败（${e.message.slice(0, 60)}），本地推数据可能会断，可能要重新授权。`); } }
+      catch (e) { log(`[巨量授权] 应用 ${id} 续期失败：${e.message}`); const T2 = toks(); const t2 = T2[id]; if (t2) { t2.failN = (t2.failN || 0) + 1; wr(TOK_F, T2); if (t2.failN === 3) await notify(`⚠️ 巨量应用 ${id} 的令牌连续 3 次续期失败（${e.message.slice(0, 60)}），这个应用的数据可能会断，可能要重新授权。`); } }
     }
   }
 
-  // 给取数 / 调投放用：拿一个可用的 access_token
-  function token(pref) { const T = toks(); const list = Object.values(T).filter(t => t.access_token && t.expires_at > Date.now()); const t = (pref && T[String(pref)]) || list[0]; return t ? { app_id: t.app_id, access_token: t.access_token, advertiser_ids: t.advertiser_ids } : null; }
+  // 给取数用：拿一个还没过期的 access_token。写了应用号就只认那个应用的（过期了就是没有，不拿别的应用的顶）
+  function token(pref) { const T = toks(); const ok = t => !!(t && t.access_token && t.expires_at > Date.now()); const t = pref ? T[String(pref)] : Object.values(T).find(ok); return ok(t) ? { app_id: t.app_id, access_token: t.access_token, advertiser_ids: t.advertiser_ids } : null; }
 
   // 状态（不含任何令牌/密钥）
   function status() { const A = apps(), T = toks(); const fmt = ms => ms ? new Date(ms + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '';
@@ -116,6 +126,10 @@ function createOe({ dataDir, log, notify }) {
   const dayOf = r => String(r.stat_time_day || r.stat_time_hour || r.stat_datetime || r.date || '').slice(0, 10);
   const hourOf = r => { const m = String(r.stat_time_hour || r.stat_datetime || '').match(/\s(\d{1,2})/); return m ? Number(m[1]) : -1; };
   const bj = (k = 0) => new Date(Date.now() + 8 * 3600e3 + k * 864e5).toISOString().slice(0, 10);
+  /* 本地推 / 巨量营销账户用哪个应用的令牌（12-09）：以后还会录别的应用（「仅Dou+」应用是用抖音号授权的，它的令牌查不了本地推报表），
+   * 不能再「随便拿一个没过期的」。拉成功时把用的应用号记在 data/oe/data.json 的 app 里，以后只认它；还没记过就用最早授权的那个（本地推这个应用 12-08 就授权了）。 */
+  const localApp = () => { const pin = String(rd(DATA_F).app || ''), T = toks(); if (pin && T[pin]) return pin; return Object.keys(T).filter(id => T[id].access_token).sort((a, b) => (T[a].authAt || T[a].at || 0) - (T[b].authAt || T[b].at || 0))[0] || ''; };
+  const localTok = () => { const id = localApp(); return id ? token(id) : null; };
   let pulling = null, lastPull = { at: 0, ok: false, msg: '还没拉过' };
   async function accounts(T) {
     /* 授权时返回的账户号不一定都是本地推账户：挨个试一下账户报表，能查的才算；顺带用 oauth2/advertiser/get 拿名字 */
@@ -148,7 +162,7 @@ function createOe({ dataDir, log, notify }) {
    *   报表   GET v3.0/report/custom/get/（advertiser_id、dimensions、metrics、filters、start_time、end_time、order_by、data_topic=BASIC_DATA，一次最多 30 天）
    *          → data.rows[{dimensions:{stat_time_day…}, metrics:{stat_cost…（都是字符串）}}]，没投放的日子不返回行
    * 12-08 晚线上试过：工作台下只列出一个「YES也是大排档」1854460703331337，advertiser_type 是 DOU+（抖+ 账户），报表接口能调通，但过去一年一行数据都没有
-   * （在抖音 App 里投的抖+ 不走这份报表，要另建「仅Dou+」应用、用抖音号授权后调 v3.0/duoplus/order/report/ 才有，这个没做）。
+   * （在抖音 App 里投的抖+ 不走这份报表，要另建「仅Dou+」应用、用抖音号授权后调 v3.0/douplus/order/report/ 才有，这个没做，查到的文档记在文件最上面）。
    * 老的 2/report/advertiser/get/ 不在我们应用的白名单里（40118），不用它。
    * 只读报表，不动计划和预算。存 data/oe/data.json 的 ad：accts（名字、能不能查、历史补没补完）、days[日期][账户]、proj[日期][账户][项目]。
    * 每小时跟本地推一起拉近 4 天；第一次往前补一年（30 天一段，哪段没成下个小时接着补）。 */
@@ -206,7 +220,7 @@ function createOe({ dataDir, log, notify }) {
   async function pull(force) {
     if (pulling) return pulling;
     pulling = (async () => {
-      const T = token(); if (!T) { lastPull = { at: Date.now(), ok: false, msg: '没有可用的令牌（没授权或过期）' }; return lastPull; }
+      const T = localTok(); if (!T) { lastPull = { at: Date.now(), ok: false, msg: '没有可用的令牌（没授权或过期）' }; return lastPull; }
       try {
         const ids = await accounts(T); if (!ids.length) throw new Error('授权的账户里没有能查本地推报表的（' + Object.entries(rdD().accts).map(([k, v]) => k + ' ' + (v.why || '')).join('；').slice(0, 160) + '）');
         const D = rdD(); const first = !Object.keys(D.days).length; const today = bj();
@@ -232,7 +246,7 @@ function createOe({ dataDir, log, notify }) {
         let adMsg = ''; try { adMsg = await pullAd(T, D); } catch (e) { log('[巨量取数] 巨量营销账户没拉成：' + e.message.slice(0, 120)); } /* 巨量营销账户（只读），没成不影响本地推 */
         const cut = bj(-400), hcut = bj(-14); for (const k of Object.keys(D.days)) if (k < cut) delete D.days[k]; for (const k of Object.keys(D.hours)) if (k < hcut) delete D.hours[k]; for (const k of Object.keys(D.proj)) if (k < cut) delete D.proj[k];
         for (const o of [D.ad.days, D.ad.proj]) for (const k of Object.keys(o)) if (k < cut) delete o[k];
-        D.at = Date.now(); wrD(D);
+        D.at = Date.now(); D.app = String(T.app_id); /* 记下本地推用的是哪个应用，见 localApp */ wrD(D);
         lastPull = { at: Date.now(), ok: true, msg: `${ids.length} 个账户，${n} 天数据` + (adMsg ? '，' + adMsg : '') + (metrics === M_BASE ? '（团购线索数这个指标不给，已去掉）' : '') };
         if (first || force) log('[巨量取数] ' + lastPull.msg);
       } catch (e) { lastPull = { at: Date.now(), ok: false, msg: e.message.slice(0, 200) }; log('[巨量取数] 没成：' + lastPull.msg); }
@@ -261,8 +275,8 @@ function createOe({ dataDir, log, notify }) {
     const ad = !AA.length ? null : okA.length ? Object.assign({ ok: true, names: okA.map(([id, a]) => a.name || id), back: okA.every(([, a]) => !!a.back), dou: okA.every(([, a]) => /DOU/i.test(a.type || '')) }, agg(D.ad.days, D.ad.proj, D.ad.accts)) : { ok: false, msg: adWhy(((AA.find(([, a]) => a.why) || [0, {}])[1].why) || '') };
     return Object.assign({ ok: true, at: D.at }, agg(D.days, D.proj, D.accts), { hours: Array.from({ length: 24 }, (_, h) => H[h] || null), today, pull: lastPull, ad });
   }
-  setInterval(() => { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); if (h >= 7 && token()) pull().catch(() => { }); }, 3600e3);
-  setTimeout(() => { if (token()) pull().catch(() => { }); }, 150e3);
+  setInterval(() => { const h = new Date(Date.now() + 8 * 3600e3).getUTCHours(); if (h >= 7 && localTok()) pull().catch(() => { }); }, 3600e3);
+  setTimeout(() => { if (localTok()) pull().catch(() => { }); }, 150e3);
 
   setInterval(() => refreshAll().catch(e => log('[巨量授权] 续期出错：' + e.message)), 3600e3);
   setTimeout(() => refreshAll().catch(() => { }), 90e3);

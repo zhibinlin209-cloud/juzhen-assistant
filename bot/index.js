@@ -490,7 +490,7 @@ async function setup() {
       await reply(m.message_id, `✅ 聚光应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：用聚光品牌主账号登录后打开这个授权链接，点「确认授权」：\n${jg.authUrl(aid, jgRedirect())}`); return; }
     if (text && /^\s*巨量密钥\s+\d+\s+\S{8,}\s*$/.test(kt) && m.chat_id === dailyChatNow() && sid === boss) { // 老板自己录入巨量引擎开放平台应用密钥（只存在服务器）
       const [, aid, sec] = kt.split(' '); oe.setSecret(aid, sec);
-      await reply(m.message_id, `✅ 巨量应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：在巨量引擎开放平台 → 开发者后台 → 应用管理 → 这个应用的详情页，复制「授权链接」在浏览器打开，勾选本地推账户点「同意授权」。授权完机器人会私聊你结果。`); return; }
+      await reply(m.message_id, `✅ 巨量应用 ${aid} 的密钥已存好（只存在服务器上），建议把这条消息撤回。\n下一步：在巨量引擎开放平台 → 开发者后台 → 应用管理 → 这个应用的详情页，复制「授权链接」在浏览器打开，点「同意授权」（本地推的应用勾本地推账户；抖+ 的应用用投抖+ 的那个抖音号登录）。授权完机器人会私聊你结果。`); return; }
     if (text && /^(拉聚光)$/.test(kt) && m.chat_id === dailyChatNow()) { /* 手动拉一次聚光报表（只读） */
       const r = await jgd.pull(true); const y = new Date(Date.now() + 8 * 3600e3 - 864e5).toISOString().slice(0, 10), w = new Date(Date.now() + 8 * 3600e3 - 7 * 864e5).toISOString().slice(0, 10); const S = r.ok ? jgd.summary(w, y, '0000', '0000') : null;
       await reply(m.message_id, r.ok ? `✅ 聚光数据已拉好：${r.msg}。近 7 天花费 ${Math.round(S.C.cost)} 元、展现 ${S.C.show}、点击 ${S.C.click}、互动 ${S.C.inter}。驾驶舱「投放」详情里能看。` : '⚠️ 聚光数据没拉到：' + r.msg); return; }
