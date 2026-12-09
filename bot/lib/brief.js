@@ -140,23 +140,25 @@ function createBrief({ cfg, api, log, llm, store }) {
       for (const D of defs) {
         let R; try { R = await table(app, D.name); } catch (e) { R = null; }
         if (!R) { F.notes.push(`没读到表「${D.name}」`); continue; }
-        const items = R.map(f => ({ d: typeof f['发布日期'] === 'number' ? bjDay(f['发布日期']) : null, acc: String(val(f[D.acc]) || '').trim(), person: String(val(f[D.person]) || '').trim(), store: String(val(f[D.store]) || '').trim(), title: titleOf(f['标题(供AI读取)'] || f['标题']), views: D.views(f), eng: D.eng(f), boosted: String(val(f['投流状态']) || '') === '已投流' })).filter(x => x.d !== null);
+        const items = R.map(f => ({ d: typeof f['发布日期'] === 'number' ? bjDay(f['发布日期']) : null, acc: String(val(f[D.acc]) || '').trim(), person: String(val(f[D.person]) || '').trim(), store: String(val(f[D.store]) || '').trim(), title: titleOf(f['标题(供AI读取)'] || f['标题']), views: D.views(f), eng: D.eng(f), boosted: String(val(f['投流状态']) || '') === '已投流', url: String(val(f['小红书链接'] || f['抖音链接']) || '').trim(), code: String(val(f['合作码']) || '').trim() })).filter(x => x.d !== null);
+        /* 链接、合作码（林总 12-09 给 David 投流驾驶舱「值得投的内容」一键打开、复制合作码用）：只放进不进 JSON 的 F._lk，不进 _items、不进写简报的提示词 */
+        if (!F._lk) Object.defineProperty(F, '_lk', { value: {}, enumerable: false }); const lkOf = (x, h) => { if (x.url || x.code) F._lk[[h.plat, h.acc, h.title, h.date].join('|')] = { url: x.url, code: x.code }; return h; };
         const yItems = items.filter(x => x.d === y);
         const persons = {}; yItems.forEach(x => { const k = x.person || '未填人员'; persons[k] = (persons[k] || 0) + 1; });
-        (F._items = F._items || {})[D.plat] = items.filter(x => x.d !== null).map(x => Object.assign({ ds: new Date(x.d * DAY).toISOString().slice(0, 10) }, x)); // 驾驶舱「内容」按时段看用
+        (F._items = F._items || {})[D.plat] = items.filter(x => x.d !== null).map(x => { const { url, code, ...y } = x; return Object.assign({ ds: new Date(x.d * DAY).toISOString().slice(0, 10) }, y); }); // 驾驶舱「内容」按时段看用
         F.content[D.plat] = { yesterday: yItems.length, last7: items.filter(x => x.d > y - 7 && x.d <= y).length, byPerson: persons };
         const med = {}; items.filter(x => x.d > today - 31 && x.views !== null).forEach(x => (med[x.acc] = med[x.acc] || []).push(x.views));
         items.filter(x => x.d > y - 7 && x.d <= y && x.views !== null).forEach(x => { const m = median(med[x.acc] || []); F.top7.push({ plat: D.plat, acc: x.acc, title: x.title, date: dayStr(x.d), views: x.views, times: m ? Math.round(x.views / m * 10) / 10 : null, engRate: x.views ? Math.round(x.eng / x.views * 1000) / 10 : 0, boosted: x.boosted }); });
         for (const x of items.filter(x => x.d >= today - RULE.hotDays && x.views !== null)) {
           const m = median(med[x.acc] || []); const er = x.views ? x.eng / x.views : 0;
           if (x.views >= D.min && m && x.views >= m * RULE.hotTimes) {
-            const h = { plat: D.plat, acc: x.acc, store: x.store, title: x.title, date: dayStr(x.d), views: x.views, times: Math.round(x.views / m * 10) / 10, engRate: Math.round(er * 1000) / 10, boosted: x.boosted };
+            const h = lkOf(x, { plat: D.plat, acc: x.acc, store: x.store, title: x.title, date: dayStr(x.d), views: x.views, times: Math.round(x.views / m * 10) / 10, engRate: Math.round(er * 1000) / 10, boosted: x.boosted });
             if (x.boosted) h.why = '已投流'; else if (er < D.engMin) h.why = `互动率 ${h.engRate}% 低于门槛 ${Math.round(D.engMin * 100)}%`; F.hot.push(h); if (!x.boosted && er >= D.engMin) F.suggest.push(h);
           }
         }
         /* 没填小眼睛/播放的（12 月起小红书大多只填了赞藏评，原来这些一律进不了「今天数据好的」，林总 12-08 发现）：按赞+藏+评和这个号平时的互动比；只上榜看，不进投放建议（没有小眼睛算不出互动率） */
         const medE = {}; items.filter(x => x.d > today - 31 && x.eng > 0).forEach(x => (medE[x.acc] = medE[x.acc] || []).push(x.eng));
-        for (const x of items.filter(x => x.d >= today - RULE.hotDays && x.views === null && x.eng > 0)) { const m = median(medE[x.acc] || []); if (x.eng >= (D.plat === '小红书' ? 50 : 100) && m && x.eng >= m * RULE.hotTimes) F.hot.push({ plat: D.plat, acc: x.acc, store: x.store, title: x.title, date: dayStr(x.d), views: null, eng: x.eng, times: Math.round(x.eng / m * 10) / 10, engRate: null, byEng: true, boosted: x.boosted, why: '没填小眼睛，按赞藏评算' }); }
+        for (const x of items.filter(x => x.d >= today - RULE.hotDays && x.views === null && x.eng > 0)) { const m = median(medE[x.acc] || []); if (x.eng >= (D.plat === '小红书' ? 50 : 100) && m && x.eng >= m * RULE.hotTimes) F.hot.push(lkOf(x, { plat: D.plat, acc: x.acc, store: x.store, title: x.title, date: dayStr(x.d), views: null, eng: x.eng, times: Math.round(x.eng / m * 10) / 10, engRate: null, byEng: true, boosted: x.boosted, why: '没填小眼睛，按赞藏评算' })); }
       }
       F.hot.sort((a, b) => b.times - a.times); F.suggest.sort((a, b) => b.times - a.times);
       F.hot = F.hot.slice(0, 10); F.suggest = F.suggest.slice(0, 8); F.top7.sort((a, b) => b.views - a.views); F.top7 = F.top7.slice(0, 10);
