@@ -538,4 +538,4 @@
 - 插件 2.33.6：抖音图文（/note/ 页）能读到作者了（content.js readDouyin：作者名在 note-detail 里 user-info 的主页链接上，不在视频页那个位置；以前图文的点赞读得到、账号一直补不上）；来取待补的抖音时带 `&v=正在跑的版本号`（ownlib.js）。服务器 `core.dyPending(limit, { notes })`（web.js `/lib/dy/pending`）：带来的版本号 ≥ 2.33.6 才派图文和没写「发布内容」的行，没带版本号的老插件只拿写明是视频的行——老插件碰到网页版打不开的图文，会把页面自动播放的别人视频的作者、点赞写进飞书（那 6 行里 12-07 G11、12-07 阿迅餐饮可持续营销、12-08 特别乌啦啦 三行连「账号名称」都是别人的）。只会少派、不会多派。
 
 ### 2026-12-10 演示版驾驶舱（林总：拍 IP 视频、给潜在客户看，门店数据账号全是虚拟的）
-- 网址 `/cockpit/demo/`、`/cockpit/demo/ops`，公开不用登录。web.js 的 `/demo/*` 路由在登录检查之前；接口 `/cockpit/demo/api/*` → `bot/lib/demo/index.js` api()，按真接口的结构返回编的数（state.js 首页、details.js 经营/桌访/团购/口碑、ads.js 投放和 adfx/dyvisit/xhskw、content.js 内容和 ranks/accounts、ops.js 运营驾驶舱），全部从 world.js 算。demo 文件夹不读任何真实数据。
+- 网址 `/cockpit/demo/`、`/cockpit/demo/ops`，公开不用登录。web.js 的 `/demo/*` 路由在登录检查之前；接口 `/cockpit/demo/api/*` → `bot/lib/demo.js` api()，按真接口的结构返回编的数（demo-state.js 首页、demo-details.js 经营/桌访/团购/口碑、demo-ads.js 投放和 adfx/dyvisit/xhskw、demo-content.js 内容和 ranks/accounts、demo-ops.js 运营驾驶舱），全部从 demo-world.js 算。demo 文件夹不读任何真实数据。

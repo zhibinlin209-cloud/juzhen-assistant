@@ -3,7 +3,7 @@
    只用 world.js 算出来的数，不读任何真实数据。格式照真接口（web.js /api/ads、bot/lib/adfx.js、bot/mkt/api.js）。
    故事：投了广告的店，曝光、访问慢慢比没投的店、比同商圈同行涨得多一点。 */
 'use strict';
-const W = require('./world');
+const W = require('./demo-world');
 const { STORES, seed, noise, int, pick, r0, r2, addDays, dates, yesterday, today } = W;
 
 /* ---------- 日期 ---------- */

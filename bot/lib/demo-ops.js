@@ -1,9 +1,9 @@
 /* 演示版运营驾驶舱接口 /api/ops（林总 12-10：录屏用，数全是编的）
    格式照真接口（web.js 的 /api/ops + opsreport.js 的 rangeData / totals / trend / daily / period），
    数一律由 world.js 按「门店 + 日期」算出来：同一天每次打开都一样，各店加起来等于合计，环比、同比、每小时、分市都对得上。
-   不读任何真实数据，只 require('./world')。 */
+   不读任何真实数据，只 require('./demo-world')。 */
 'use strict';
-const W = require('./world');
+const W = require('./demo-world');
 const { STORES, seed, noise, int, r0, r2, addDays, dates, wd, WEEK } = W;
 
 const DAY = 864e5;

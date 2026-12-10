@@ -2,7 +2,7 @@
    格式照真接口（web.js 的 computeState），数全部由 world.js 编出来：门店、账号、标题、差评都是假的。
    同一天打开几次数都一样；所有「昨天」都是 world.yesterday()，不出今天和以后的数。 */
 'use strict';
-const W = require('./world');
+const W = require('./demo-world');
 const { STORES, r0, r1, seed, pick, int, addDays, dates } = W;
 
 const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('en-US');

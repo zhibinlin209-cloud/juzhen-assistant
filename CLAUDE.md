@@ -67,7 +67,7 @@
 - 桌访接入（zf.js）：每天 7:30 后拉，早报带一段；群指令「桌访账号」「桌访状态」「拉桌访」。
 - 攻略平台：「爆款改写」（照爆文工厂的写法，改完进 AI 审稿库、照常派发）；写手稿：序号（可点改、复制）、删除（软删）、一行 3 篇、文件夹 进行中/已发布、看大图左右翻。自动「照爆款版式」已停用（dynLayouts 返回空）。
 
-- **12-10 演示版驾驶舱（林总拍 IP 录屏、给客户看）**：`https://work.yesyueji.com/cockpit/demo/`（AI 驾驶舱）和 `/cockpit/demo/ops`（运营驾驶舱），**不用登录**。页面就是真的 index.html / ops.html（web.js 在前面换链接、把写死的「也是大排档」换成编的品牌、所有写操作假装成功：`bot/lib/demo/index.js` 的 page()）；数据全部是 `bot/lib/demo/` 编的（world.js：两个编的品牌「好味大排档」「岭南食府」8 家店、账号、写手，按 门店+日期 算数，同一天每次打开都一样），**这个文件夹不准 require 任何真实数据模块、不读 data/**。换品牌名/店名/老板名只改 world.js 最上面。驾驶舱页面以后加了新接口，demo/index.js 的 ROUTES 也要加一个，不然演示版那块读不到。原来的 `?demo=1`（SAMPLE 写死数据 / 运营页打折真数据）还在，但店名是真的，录屏改用 /cockpit/demo/。
+- **12-10 演示版驾驶舱（林总拍 IP 录屏、给客户看）**：`https://work.yesyueji.com/cockpit/demo/`（AI 驾驶舱）和 `/cockpit/demo/ops`（运营驾驶舱），**不用登录**。页面就是真的 index.html / ops.html（web.js 在前面换链接、把写死的「也是大排档」换成编的品牌、所有写操作假装成功：`bot/lib/demo.js` 的 page()）；数据全部是 `bot/lib/demo.js` + `demo-*.js` 编的（demo-world.js：两个编的品牌「好味大排档」「岭南食府」8 家店、账号、写手，按 门店+日期 算数，同一天每次打开都一样），**这个文件夹不准 require 任何真实数据模块、不读 data/**。换品牌名/店名/老板名只改 demo-world.js 最上面（放在 bot/lib 根上、不用子文件夹：服务器 update.sh 只拷 lib/*.js）。驾驶舱页面以后加了新接口，demo.js 的 ROUTES 也要加一个，不然演示版那块读不到。原来的 `?demo=1`（SAMPLE 写死数据 / 运营页打折真数据）还在，但店名是真的，录屏改用 /cockpit/demo/。
 
 ## 7. 待办 / 等林总的
 

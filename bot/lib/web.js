@@ -346,10 +346,10 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
         if (p.startsWith('/api/m/')) return mktCall();
       }
       const wrapPage = h => '<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover"><meta name="robots" content="noindex"><style>:root{padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}body{margin:0}</style></head><body>' + h + '</body></html>';
-      if (p === '/demo' || p.startsWith('/demo/')) { /* 演示版驾驶舱（林总 12-10，拍 IP 录屏、给客户看）：不用登录；页面和真的同一份，数据全是 bot/lib/demo/ 编的（那里一律不读真实数据），写的操作一律假装成功 */
+      if (p === '/demo' || p.startsWith('/demo/')) { /* 演示版驾驶舱（林总 12-10，拍 IP 录屏、给客户看）：不用登录；页面和真的同一份，数据全是 bot/lib/demo*.js 编的（那里一律不读真实数据），写的操作一律假装成功 */
         if (p === '/demo') return send(res, 302, '', 'text/plain', { location: base + 'demo/' });
         if (p.startsWith('/demo/api/')) { let out; try { out = require('./demo').api(p.slice(5), Object.fromEntries(u.searchParams), req.method); } catch (e) { log('[演示] ' + p + ' 出错：' + e.message); out = { ok: false, error: '演示数据出错' }; } return send(res, 200, JSON.stringify(out)); }
-        const fix = h => require('./demo').page(h); /* 换链接、换写死的品牌名、拦住写操作：都在 bot/lib/demo/index.js */
+        const fix = h => require('./demo').page(h); /* 换链接、换写死的品牌名、拦住写操作：都在 bot/lib/demo.js */
         if (p === '/demo/' || p === '/demo/index.html') { const h = page('index.html'); if (!h) return send(res, 503, '演示页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(fix(h)), 'text/html; charset=utf-8'); }
         if (p === '/demo/ops' || p === '/demo/ops/') { const h = page('ops.html'); if (!h) return send(res, 503, '演示页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(fix(h)), 'text/html; charset=utf-8'); }
         return send(res, 404, '{}');

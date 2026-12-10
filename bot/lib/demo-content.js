@@ -3,7 +3,7 @@
    帖子都来自 world.js 的 posts()，每篇的数一律用 postStat 算到「昨天」为止的累计（页面上写的就是「数是现在的累计」），
    所以三个接口里同一篇帖子的播放、互动永远对得上。格式照真接口（web.js /api/content、bot/mkt/api.js 的 ranks / accounts）。 */
 'use strict';
-const W = require('./world');
+const W = require('./demo-world');
 
 /* 页面上平台的叫法：小红书那张表页面里叫「小红书」 */
 const PN = { xhs: '小红书', dym: '抖音矩阵号', dyk: '抖音素人号' };

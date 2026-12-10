@@ -3,7 +3,7 @@
    时段规矩和真的一样：不带日期默认近 7 天（到昨天为止）；to 超过昨天就截到昨天；最多 120 天；
    不带 cf/ct 时对比期 = 紧挨着前面同样天数。 */
 'use strict';
-const W = require('./world');
+const W = require('./demo-world');
 const { STORES, r0, r1, seed, int, pick, addDays, dates } = W;
 
 const okD = d => typeof d === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(d);
