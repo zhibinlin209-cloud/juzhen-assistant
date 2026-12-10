@@ -195,9 +195,10 @@ function createZf({ dataDir, log }) {
     const stores = Object.entries(A.S).filter(([n]) => !closed(n)).map(([n, x]) => ({ store: n, n: x.n, nw: x.nw, bad: x.bad, mid: x.mid, ch: x.ch, pnw: (P.S[n] || {}).nw || 0, pch: (P.S[n] || {}).ch || {} })).sort((a, b) => b.nw - a.nw);
     const daily = []; for (let d = from; d <= to; d = addDays(d, 1)) { const T = agg(R.filter(r => r.b === d)).T; daily.push({ d, n: T.n, nw: T.nw, bad: T.bad }); }
     const dishes = Object.values(A.DS).sort((a, b) => b.n - a.n).slice(0, 10).map(g => ({ dish: g.dish, n: g.n, bad: g.bad, mid: g.mid, a: top(g.a, 4), st: top(g.st, 3) }));
+    const dishAll = Object.values(A.DS).sort((a, b) => b.n - a.n).map(g => ({ dish: g.dish, n: g.n, bad: g.bad, mid: g.mid, a: top(g.a, 8), st: top(g.st, 8) })); /* 12-10 林总上新调研：每道菜的中差评都要看，页面不画，只给查数用 */
     const recent = R.filter(r => (r.sat === '差评' || r.sat === '中评') && !closed(r.s)).sort((a, b) => b.b.localeCompare(a.b) || b.t - a.t).slice(0, 80).map(r => ({ b: r.b, s: r.s, tb: r.tb, sat: r.sat, g: r.g, ch: r.ch.slice(0, 3), di: r.di, ua: r.ua, ud: r.ud, cm: r.cm }));
     let last = ''; for (const r of rowsBiz(addDays(to, -30), to)) if (r.b > last) last = r.b;
-    return { from, to, days, pf, pt, T: A.T, PT: P.T, CH: top(A.CH), PCH: Object.fromEntries(top(P.CH)), RP: top(A.RP, 8), stores, daily, dishes, recent, last, okAt: st.okAt || 0, err: st.err || '', store, storeList };
+    return { from, to, days, pf, pt, T: A.T, PT: P.T, CH: top(A.CH), PCH: Object.fromEntries(top(P.CH)), RP: top(A.RP, 8), stores, daily, dishes, dishAll, recent, last, okAt: st.okAt || 0, err: st.err || '', store, storeList };
   }
   // 早上简报里带的一段（只老板）
   function briefText() {
