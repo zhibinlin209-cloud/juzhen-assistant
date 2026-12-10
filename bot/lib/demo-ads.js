@@ -69,7 +69,7 @@ function oeAcc(a, d) {
 const AD_ACC = { id: String(1800000000000000 + Math.floor(seed('adid') * 9e14)), name: `${W.BRAND}·品牌推广` };
 function adAcc(d) {
   if (d > yesterday()) return z5();
-  const cost = r2(85 * noise(0.3, 'adc', d)), show = r0(cost * (60 + seed('ads', d) * 20)), click = r0(show * (0.022 + seed('adk', d) * 0.01));
+  const cost = r2(200 * noise(0.3, 'adc', d)), show = r0(cost * (60 + seed('ads', d) * 20)), click = r0(show * (0.022 + seed('adk', d) * 0.01));
   const conv = r0(click * 0.08), clue = r0(conv * 0.3);
   return { cost, show, click, conv, clue };
 }

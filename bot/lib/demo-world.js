@@ -4,20 +4,20 @@
    要换品牌名、门店名、老板名，只改这个文件最上面。 */
 'use strict';
 
-const BOSS = '林智斌';
+const BOSS = 'Marklin';
 const BRAND = '好味大排档';
 const BRAND2 = '岭南食府';
 
 /* size：生意规模（1 = 平均）；ads：投了哪些渠道（mt 推广通 / dy 本地推 / xhs 聚光）；seats：桌数 */
 const STORES = [
-  { id: 's1', name: `${BRAND}(天河店)`, short: '天河店', brand: BRAND, city: '广州', district: '天河', region: '广州', seats: 18, size: 1.25, ads: { mt: 1, dy: 1, xhs: 1 } },
-  { id: 's2', name: `${BRAND}(海珠店)`, short: '海珠店', brand: BRAND, city: '广州', district: '海珠', region: '广州', seats: 14, size: 0.9, ads: { mt: 1 } },
-  { id: 's3', name: `${BRAND}(福田店)`, short: '福田店', brand: BRAND, city: '深圳', district: '福田', region: '深圳', seats: 20, size: 1.4, ads: { mt: 1, dy: 1 } },
-  { id: 's4', name: `${BRAND}(南山店)`, short: '南山店', brand: BRAND, city: '深圳', district: '南山', region: '深圳', seats: 17, size: 1.1, ads: { mt: 1, xhs: 1 } },
-  { id: 's5', name: `${BRAND}(宝安店)`, short: '宝安店', brand: BRAND, city: '深圳', district: '宝安', region: '深圳', seats: 14, size: 0.85, ads: {} },
-  { id: 's6', name: `${BRAND}(禅城店)`, short: '禅城店', brand: BRAND, city: '佛山', district: '禅城', region: '佛山', seats: 13, size: 0.8, ads: { mt: 1 } },
-  { id: 's7', name: `${BRAND}(香洲店)`, short: '香洲店', brand: BRAND, city: '珠海', district: '香洲', region: '珠海', seats: 12, size: 0.75, ads: {} },
-  { id: 's8', name: `${BRAND2}(越秀店)`, short: '越秀店', brand: BRAND2, city: '广州', district: '越秀', region: '广州', seats: 15, size: 0.95, ads: { mt: 1 } },
+  { id: 's1', name: `${BRAND}(天河店)`, short: '天河店', brand: BRAND, city: '广州', district: '天河', region: '广州', seats: 46, size: 1.25, ads: { mt: 1, dy: 1, xhs: 1 } },
+  { id: 's2', name: `${BRAND}(海珠店)`, short: '海珠店', brand: BRAND, city: '广州', district: '海珠', region: '广州', seats: 36, size: 0.9, ads: { mt: 1 } },
+  { id: 's3', name: `${BRAND}(福田店)`, short: '福田店', brand: BRAND, city: '深圳', district: '福田', region: '深圳', seats: 52, size: 1.4, ads: { mt: 1, dy: 1 } },
+  { id: 's4', name: `${BRAND}(南山店)`, short: '南山店', brand: BRAND, city: '深圳', district: '南山', region: '深圳', seats: 44, size: 1.1, ads: { mt: 1, xhs: 1 } },
+  { id: 's5', name: `${BRAND}(宝安店)`, short: '宝安店', brand: BRAND, city: '深圳', district: '宝安', region: '深圳', seats: 36, size: 0.85, ads: {} },
+  { id: 's6', name: `${BRAND}(禅城店)`, short: '禅城店', brand: BRAND, city: '佛山', district: '禅城', region: '佛山', seats: 34, size: 0.8, ads: { mt: 1 } },
+  { id: 's7', name: `${BRAND}(香洲店)`, short: '香洲店', brand: BRAND, city: '珠海', district: '香洲', region: '珠海', seats: 31, size: 0.75, ads: {} },
+  { id: 's8', name: `${BRAND2}(越秀店)`, short: '越秀店', brand: BRAND2, city: '广州', district: '越秀', region: '广州', seats: 39, size: 0.95, ads: { mt: 1 } },
 ];
 const byName = n => STORES.find(s => s.name === n || s.short === n || s.id === n) || null;
 
@@ -51,7 +51,7 @@ function rev(s, d) {
   if (typeof s === 'string') s = byName(s);
   if (!s || isFuture(d)) return null;
   const f = dayF(d) * s.size * noise(0.09, 'rev', s.id, d);
-  const total = r0(21000 * f);
+  const total = r0(54700 * f); /* 8 家店一个月合计约 1500 万（林总 12-10 定） */
   const takeRate = 0.12 + seed('tk', s.id) * 0.1;
   const takeout = r0(total * takeRate * noise(0.15, 'tko', s.id, d));
   const dine = total - takeout;
@@ -82,7 +82,7 @@ function tuanDay(s, d) {
   const f = dayF(d) * s.size;
   const out = { mt: z6(), dp: z6(), dy: z6(), prods: [] };
   for (const p of PRODUCTS) {
-    const base = { mt: 6, dp: 3.5, dy: 5 }[p.plat] * (p.price > 300 ? 0.35 : p.price < 100 ? 1.6 : 1);
+    const base = 2.5 * { mt: 6, dp: 3.5, dy: 5 }[p.plat] * (p.price > 300 ? 0.35 : p.price < 100 ? 1.6 : 1);
     const payCnt = Math.max(0, r0(base * f * noise(0.35, 'tg', s.id, p.id, d)));
     const verCnt = Math.max(0, r0(payCnt * (0.72 + seed('tv', s.id, p.id, d) * 0.25)));
     const refCnt = seed('tr', s.id, p.id, d) < 0.25 ? 1 : 0;
@@ -101,7 +101,7 @@ function zfDay(s, d) {
   if (typeof s === 'string') s = byName(s);
   if (!s || isFuture(d)) return null;
   const r = rev(s, d);
-  const n = r0(r.tables * (0.55 + seed('zfr', s.id) * 0.3));
+  const n = r0(r.tables * (0.35 + seed('zfr', s.id) * 0.2));
   const bad = seed('zb', s.id, d) < 0.35 ? int(1, 2, 'zbn', s.id, d) : 0;
   const mid = int(0, 3, 'zm', s.id, d);
   const good = Math.max(0, n - bad - mid);
@@ -117,7 +117,7 @@ function repDay(s, d) {
   if (typeof s === 'string') s = byName(s);
   if (!s || isFuture(d)) return null;
   const f = dayF(d) * s.size;
-  const good = r0(9 * f * noise(0.3, 'rg', s.id, d));
+  const good = r0(22 * f * noise(0.3, 'rg', s.id, d));
   const bad = seed('rb', s.id, d) < 0.22 ? 1 : 0;
   return { good, mid: int(0, 2, 'rm', s.id, d), bad, score: r1(4.5 + seed('rs', s.id) * 0.4), dpScore: r1(4.4 + seed('rds', s.id) * 0.5) };
 }
@@ -128,9 +128,9 @@ function spend(s, d) {
   if (!s || isFuture(d)) return null;
   const k = noise(0.2, 'sp', s.id, d);
   return {
-    mt: s.ads.mt ? r0(260 * s.size * k) : 0, /* 美团推广通 */
-    dy: s.ads.dy ? r0(380 * s.size * noise(0.3, 'spd', s.id, d)) : 0, /* 抖音本地推 */
-    xhs: s.ads.xhs ? r0(220 * noise(0.35, 'spx', s.id, d)) : 0, /* 小红书聚光 */
+    mt: s.ads.mt ? r0(600 * s.size * k) : 0, /* 美团推广通 */
+    dy: s.ads.dy ? r0(880 * s.size * noise(0.3, 'spd', s.id, d)) : 0, /* 抖音本地推 */
+    xhs: s.ads.xhs ? r0(500 * noise(0.35, 'spx', s.id, d)) : 0, /* 小红书聚光 */
   };
 }
 /* 门店自己的流量（美团经营宝 + 抖音来客 + 同商圈同行） */
@@ -139,17 +139,17 @@ function traffic(s, d) {
   if (!s || isFuture(d)) return null;
   const f = dayF(d) * s.size, sp = spend(s, d);
   const lift = 1 + (sp.mt ? 0.35 : 0);
-  const mtExpo = r0(5200 * f * lift * noise(0.12, 'te', s.id, d));
+  const mtExpo = r0(12000 * f * lift * noise(0.12, 'te', s.id, d));
   const mtVisit = r0(mtExpo * (0.11 + seed('tvr', s.id) * 0.04));
   const mtBuy = r0(mtVisit * (0.055 + seed('tbr', s.id, d) * 0.02));
-  const peerExpo = r0(4300 * dayF(d) * noise(0.08, 'pe', s.region, d)), peerVisit = r0(peerExpo * 0.1), peerBuy = r0(peerVisit * 0.05);
-  const dyUv = r0(620 * f * (sp.dy ? 1.6 : 1) * noise(0.18, 'du', s.id, d));
+  const peerExpo = r0(9800 * dayF(d) * noise(0.08, 'pe', s.region, d)), peerVisit = r0(peerExpo * 0.1), peerBuy = r0(peerVisit * 0.05);
+  const dyUv = r0(1450 * f * (sp.dy ? 1.6 : 1) * noise(0.18, 'du', s.id, d));
   const dySearch = r0(dyUv * 0.32 * noise(0.2, 'ds', s.id, d));
   const dyClick = r0(dyUv * 0.18);
   return { mtExpo, mtVisit, mtBuy, peerExpo, peerVisit, peerBuy, dyUv, dySearch, dyClick };
 }
 /* 小红书品牌词每天搜索量（整个品牌一份） */
-const xhsBrand = d => isFuture(d) ? null : r0(520 * dayF(d) * noise(0.15, 'xb', d));
+const xhsBrand = d => isFuture(d) ? null : r0(1200 * dayF(d) * noise(0.15, 'xb', d));
 
 /* ---------- 文字素材（全是编的） ---------- */
 const DISHES = ['椒盐濑尿虾', '避风塘炒蟹', '啫啫鸡煲', '烧鹅', '白切鸡', '豉汁蒸排骨', '干炒牛河', '咸蛋黄炒蟹', '砂锅粥', '蒜蓉粉丝扇贝', '姜葱炒花甲', '椒盐九肚鱼', '菠萝咕噜肉', '猪肚鸡', '生滚牛肉粥', '炸两', '豉油皇炒面', '冰镇咕噜肉'];

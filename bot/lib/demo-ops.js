@@ -75,7 +75,7 @@ function storeDay(s, d) {
   /* 美团经营宝：本店和商圈同行 */
   const tr = W.traffic(s, d), f = W.dayF(d) * s.size;
   const core = { view: tr.mtExpo, viewPeer: r2(tr.peerExpo), visit: tr.mtVisit, visitPeer: r2(tr.peerVisit), buy: tr.mtBuy, buyPeer: r2(tr.peerBuy), cvr: tr.mtVisit ? tr.mtBuy / tr.mtVisit : null, cvrPeer: tr.peerVisit ? tr.peerBuy / tr.peerVisit : null,
-    collect: r0(14 * f * noise(0.3, 'col', s.id, d)), collectPeer: r2(6.5 * W.dayF(d) * noise(0.15, 'colp', s.region, d)), checkin: r0(8 * f * noise(0.35, 'chk', s.id, d)), checkinPeer: r2(4.2 * W.dayF(d) * noise(0.15, 'chkp', s.region, d)),
+    collect: r0(30 * f * noise(0.3, 'col', s.id, d)), collectPeer: r2(14 * W.dayF(d) * noise(0.15, 'colp', s.region, d)), checkin: r0(18 * f * noise(0.35, 'chk', s.id, d)), checkinPeer: r2(9 * W.dayF(d) * noise(0.15, 'chkp', s.region, d)),
     review: rp.good + rp.mid + rp.bad, reviewPeer: r2(4.8 * W.dayF(d) * noise(0.15, 'rvp', s.region, d)) };
   const tu = W.tuanDay(s, d);
   const o = Object.assign({}, r, { seats: s.seats, seg, hours, refund, gift, loss, topAll: dishes.concat(drinks), openRate: Math.min(1, r2(0.84 + seed('or', s.id, d) * 0.16 * Math.min(1.2, W.dayF(d)))), mealMin: int(58, 82, 'mm', s.id, d),
