@@ -512,6 +512,16 @@ async function setup() {
         else if (tok) bi.pull(new Date(Date.now() - 3 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y).catch(() => { });
       } catch (e) { await reply(m.message_id, '⚠️ BI 密钥没录进去：' + String(e.message).slice(0, 120) + '\n格式：BI密钥 wbpk_开头的应用Key extro_开头的只读Token extsync_开头的同步凭证（空格隔开，发完撤回）'); }
       return; }
+    if (text && /^\s*GitHub\s*(令牌|密钥|token)/i.test(text) && m.chat_id === dailyChatNow() && sid === boss) { /* 林总录 GitHub 只读令牌（仓库改私密后服务器自动更新要用，12-11）：只存服务器 data/gh-token，不回显 */
+      const ghtok = require('./lib/ghtok'); const t = (text.match(/(github_pat_|ghp_)[A-Za-z0-9_]{20,}/) || [])[0];
+      try { ghtok.set(t); const r = await ghtok.test(t);
+        await reply(m.message_id, `✅ GitHub 令牌已存好（只存在服务器上），请把这条消息撤回。\n试了一下：能读到代码仓库，仓库现在是${r.private ? '私密' : '公开'}的。${r.private ? '' : '\n服务器的自动更新已经改成带令牌拉代码，现在可以把仓库改成私密了。'}${r.write ? '\n⚠️ 这个令牌还能改代码（权限给大了），建议重建一个只勾「Contents: Read-only」的。' : ''}`);
+      } catch (e) { await reply(m.message_id, '⚠️ GitHub 令牌没录进去：' + String(e.message).slice(0, 120) + '\n格式：GitHub令牌 github_pat_开头的一长串（发完撤回）'); }
+      return; }
+    if (text && /^\s*GitHub\s*状态\s*$/i.test(text) && m.chat_id === dailyChatNow()) {
+      const ghtok = require('./lib/ghtok'); if (!ghtok.has()) { await reply(m.message_id, '还没录 GitHub 令牌。在这个群发：GitHub令牌 github_pat_开头的一长串（发完撤回）'); return; }
+      try { const r = await ghtok.test(ghtok.get()); await reply(m.message_id, `GitHub 令牌正常，能读到代码仓库；仓库现在是${r.private ? '私密' : '公开'}的。`); } catch (e) { await reply(m.message_id, '⚠️ GitHub 令牌用不了：' + String(e.message).slice(0, 120)); }
+      return; }
     if (text && /^\s*(BI状态|拉BI)\s*$/i.test(text) && m.chat_id === dailyChatNow()) {
       const st = bi.status(); if (!st.acct && !st.mt) { await reply(m.message_id, '还没录 BI 账号。在这个群发：BI密钥 应用Key 只读Token 同步凭证（发完撤回）'); return; }
       const y = new Date(Date.now() - 864e5 + 8 * 3600e3).toISOString().slice(0, 10), y7 = new Date(Date.now() - 7 * 864e5 + 8 * 3600e3).toISOString().slice(0, 10);
@@ -962,7 +972,7 @@ async function setup() {
   }, 60e3);
   setTimeout(async () => { // 自检：经营日报群昨晚到现在的消息（谁发的、是不是日报）和群成员
     /* 群里会发「巨量密钥 …」「BI密钥 …」「桌访账号 … 密码」这类消息：日志里只留到「密钥/密码/账号」这个词为止，后面一个字不记；别的长串字母数字也遮掉（12-09：12-08 那条巨量密钥的头 12 位被记进过日志） */
-    const logSafe = t => { t = String(t || '').replace(/\s+/g, ' '); const k = t.match(/密钥|密码|账号|用户名|口令|凭证|token|secret|wbpk_|extro_|extsync_/i); if (k) t = t.slice(0, k.index + (/_$/.test(k[0]) ? 0 : k[0].length)) + '（后面不记）'; return t.replace(/[A-Za-z0-9_\-]{12,}/g, '[…]').slice(0, 48); };
+    const logSafe = t => { t = String(t || '').replace(/\s+/g, ' '); const k = t.match(/密钥|密码|账号|用户名|口令|凭证|令牌|token|secret|github_pat_|ghp_|wbpk_|extro_|extsync_/i); if (k) t = t.slice(0, k.index + (/_$/.test(k[0]) ? 0 : k[0].length)) + '（后面不记）'; return t.replace(/[A-Za-z0-9_\-]{12,}/g, '[…]').slice(0, 48); };
     try { const chat = dailyChatNow(); if (!chat) return; const start = Math.floor(Date.now() / 1000) - 16 * 3600; const ms = []; let pt = '';
       do { const d = await call('GET', '/im/v1/messages', null, Object.assign({ container_id_type: 'chat', container_id: chat, start_time: String(start), sort_type: 'ByCreateTimeAsc', page_size: 50 }, pt ? { page_token: pt } : {})); ms.push(...(d.items || [])); pt = d.has_more ? d.page_token : ''; } while (pt);
       log(`[自检·日报群] 近 16 小时 ${ms.length} 条消息：` + ms.map(x => { const f = flatten(x.msg_type, (x.body || {}).content); return `${new Date(+x.create_time + 8 * 3600e3).toISOString().slice(5, 16)} ${(x.sender || {}).sender_type}/${String((x.sender || {}).id || '').slice(-6)} ${x.msg_type} ${logSafe(f.text)}`; }).join(' | '));

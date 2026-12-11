@@ -7,13 +7,16 @@ R=zhibinlin209-cloud/juzhen-assistant
 B=/opt/xiju-bot; A=$B/app; L=$B/data/update.log; S0=$B/data/.deployed-sha
 T=$(mktemp -d); trap 'rm -rf $T' EXIT
 log() { echo "$(date '+%F %T') $*" >> $L; }
-SHA=$(curl -fsS --max-time 15 -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/$R/commits/main 2>/dev/null || true)
+# 仓库改私密后（林总 12-11）：有 data/gh-token（林总在群里发「GitHub令牌 …」录的只读令牌）就带上它，令牌写进临时头文件，不出现在命令行和日志里
+TK=$B/data/gh-token; H=$T/h; : > $H; [ -s $TK ] && printf 'Authorization: Bearer %s\n' "$(head -1 $TK | tr -d '\r\n ')" > $H
+SHA=$(curl -fsS --max-time 15 -H @$H -H 'Accept: application/vnd.github.sha' https://api.github.com/repos/$R/commits/main 2>/dev/null || true)
 if [ -n "$SHA" ] && [ "$SHA" = "$(cat $S0 2>/dev/null)" ]; then exit 0; fi
 # 同一个版本失败（语法不过/启动失败回滚）最多重试 3 次，免得一直重启；以前是一失败就再也不试了
 F=$B/data/.fail-${SHA:-none}; NF=$(cat $F 2>/dev/null || echo 0)
 if [ -n "$SHA" ] && [ "$NF" -ge 3 ]; then echo "$SHA" > $S0; log "版本 ${SHA:0:7} 已失败 3 次，不再试，等下一个版本"; exit 0; fi
 REF=${SHA:-refs/heads/main}
-curl -fsSL --max-time 240 https://codeload.github.com/$R/tar.gz/$REF -o $T/s.tgz || { log "下载失败（$REF），下次再试"; exit 0; }
+if [ -s $H ]; then U=https://api.github.com/repos/$R/tarball/$REF; else U=https://codeload.github.com/$R/tar.gz/$REF; fi
+curl -fsSL --max-time 240 -H @$H $U -o $T/s.tgz || { log "下载失败（$REF），下次再试"; exit 0; }
 tar -xzf $T/s.tgz -C $T || exit 0
 S=$(ls -d $T/*/bot 2>/dev/null | head -1); [ -n "$S" ] || exit 0
 h() { (cd $1 && cat index.js package.json lib/*.js cockpit/* mkt/* 2>/dev/null | sha256sum | cut -c1-16); }

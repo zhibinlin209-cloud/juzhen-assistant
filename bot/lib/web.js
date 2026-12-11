@@ -187,7 +187,7 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
         const bossRead = req.method === 'GET' && /^\/lib\/(mkt\/(tables|rows|file|snap)|log|chatmsgs)$/.test(p) && verify(cookie(req), 'S') && !['mkt', 'ad'].includes(verify(cookie(req), 'S')); // 老板登录驾驶舱后，在同一浏览器里可只读营销表（不用口令）
         if (!bossRead && !ownlib.okKey(req.headers['x-rm-key'])) return sendc(res, 403, JSON.stringify({ ok: false, error: '入库口令不对' }));
         if (p === '/lib/ext/zip' && req.method === 'GET') { // 插件自动更新：代下 GitHub 上最新的代码包（电脑上的更新脚本来取）
-          try { const r = await fetch('https://codeload.github.com/zhibinlin209-cloud/juzhen-assistant/zip/refs/heads/main', { signal: AbortSignal.timeout(90000) }); if (!r.ok) throw new Error('GitHub HTTP ' + r.status); const buf = Buffer.from(await r.arrayBuffer());
+          try { const buf = await require('./ghtok').zip(); /* 仓库改私密后要带 GitHub 令牌（ghtok.js，林总 12-11） */
             res.writeHead(200, { 'content-type': 'application/zip', 'content-length': buf.length, 'cache-control': 'no-store' }); return res.end(buf); } catch (e) { return sendc(res, 502, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
         if (p === '/lib/mkt/export' && exportTable) { try { return sendc(res, 200, JSON.stringify(await exportTable(String(u.searchParams.get('name') || '')))); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
         if (p === '/lib/mkt/file' && download) { // 代下飞书表格里的附件（图片）：只认飞书附件下载地址
