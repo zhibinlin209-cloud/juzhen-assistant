@@ -629,7 +629,7 @@ ${shopLines}
   const UPD = path.join(D, 'up'), CDD = path.join(D, 'cards'); [UPD, CDD].forEach(d => fs.mkdirSync(d, { recursive: true }));
   const bjDay = (t) => new Date((t || Date.now()) + 8 * 3600e3).toISOString().slice(0, 10);
   const jpg = d => { const buf = Buffer.from(String(d || '').replace(/^data:image\/jpeg;base64,/, ''), 'base64'); if (buf.length < 1000 || buf[0] !== 0xff || buf[1] !== 0xd8) throw new Error('只收 jpg 图片'); return buf; };
-  const serveJpg = (res, f) => { if (!f || !fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=604800' }); return res.end(buf); };
+  const serveJpg = async (res, f, tw) => { if (!f || !fs.existsSync(f)) return send(res, 404, ''); /* 12-12 林总嫌卡：列表里的缩略图带 ?w=480 给小图（原图 300–800KB，服务器带宽小，几十张排队要一分多钟）；文件名带修改时间，重交换了图不会拿到旧小图 */ tw = +tw; if (tw >= 120 && tw <= 800) { try { f = await thumbOf(f, path.relative(D, f) + '-' + Math.round(fs.statSync(f).mtimeMs), Math.round(tw / 60) * 60); } catch (e) { } } const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=604800' }); return res.end(buf); };
   const upFile = (bid, f) => /^g[0-9a-z]+$/.test(bid) && /^\d+\.jpg$/.test(f) ? path.join(UPD, bid, f) : null;
   const cardFile = (bid, no, f) => /^g[0-9a-z]+$/.test(bid) && /^\d+\.jpg$/.test(f) ? path.join(CDD, `${bid}-${+no}`, f) : null;
   function checkManual(n, B) {
@@ -1133,7 +1133,7 @@ ${SAMPLE}
       if (sub === '/') { const h = page(); return h ? send(res, 200, h, 'text/html; charset=utf-8') : send(res, 503, '页面更新中'); }
       if (sub === '/data') { const sid = (briefs().find(x => x.id === b.brief) || {}).store; return J(res, { ok: true, share: true, batch: b, layouts: allLayouts(), photos: photosOf(sid).map(f => `${sid}/${f}`).concat(assetsFor(sid), sucaiFor(sid)) }); }
       const pm = sub.match(/^\/photo\/([A-Za-z0-9_-]+)\/(\d+\.jpg)$/); if (pm) { const f = path.join(PD, pm[1], pm[2]); if (!fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); }
-      { const um = sub.match(/^\/up\/(\d+\.jpg)$/); if (um) return serveJpg(res, upFile(bid, um[1])); }
+      { const um = sub.match(/^\/up\/(\d+\.jpg)$/); if (um) return serveJpg(res, upFile(bid, um[1]), u.searchParams.get('w')); }
       if (sub === '/mark' && req.method === 'POST') { const j = JSON.parse(await body(req, 90000) || '{}'); return J(res, { ok: true, note: mark(bid, j.no, j.status === 'ok' ? 'shop_ok' : j.status === 'fix' ? 'shop_fix' : '', j.note ? '【商家】' + j.note : '', '商家', { page: j.page, pages: j.pages }) }); }
       return send(res, 404, '{}');
     }
@@ -1194,7 +1194,7 @@ ${SAMPLE}
     const isBoss = me.role === 'boss', canWork = me.role === 'boss' || me.role === 'ops';
     if (p.startsWith('/api/bp/') && bplib) { if (!canWork) return send(res, 403, '{"ok":false,"error":"爆品库只给老板和运营看"}'); if (p === '/api/bp/hide' && !isBoss) return send(res, 403, '{"ok":false,"error":"删除只有老板能点"}'); if (p === '/api/bp/add') u.searchParams.set('who', me.name || ''); return await bplib.api(p.slice(8), req, res, u, send, glib); } /* 爆品库（林总 12-03：放进攻略平台；老板和运营能看） */
     if (me.role === 'writer' && !/^\/(api\/(me|mine|submit|briefs|asks)|up\/)/.test(p)) return send(res, 403, '{"ok":false,"error":"写手账号只能投稿"}');
-    m = p.match(/^\/up\/(g[0-9a-z]+)\/(\d+\.jpg)$/); if (m) { if (me.role === 'writer' && (getBatch(m[1]) || {}).byId !== me.id) return send(res, 403, ''); return serveJpg(res, upFile(m[1], m[2])); }
+    m = p.match(/^\/up\/(g[0-9a-z]+)\/(\d+\.jpg)$/); if (m) { if (me.role === 'writer' && (getBatch(m[1]) || {}).byId !== me.id) return send(res, 403, ''); return serveJpg(res, upFile(m[1], m[2]), u.searchParams.get('w')); }
     try {
       // 需求箱（林总 2026-11-27：员工对软件有什么需求直接提，不用都经过我）：谁都能提；自己看自己的，老板看全部；处理完写回复
       // 11-30 林总：爆款库选的模板要「一模一样」做成我们自己的固定版式 → 点「做成新版式」排进需求箱，照原帖做好后加进 LAYOUTS（data/gl/layreq.json 记状态）
@@ -1328,7 +1328,7 @@ ${SAMPLE}
         else throw new Error('不认识的操作');
         wj(LTF, T); return J(res, { ok: true, tags: T.list, ut: j.op === 'set' ? T.map[String(j.note)] || [] : undefined }); }
       if (p === '/api/night') return J(res, glib.status());
-      m = p.match(/^\/photo\/([A-Za-z0-9_-]+)\/(\d+\.jpg)$/); if (m) { const f = path.join(PD, m[1], m[2]); if (!fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); }
+      m = p.match(/^\/photo\/([A-Za-z0-9_-]+)\/(\d+\.jpg)$/); if (m) { if (u.searchParams.get('w')) return serveJpg(res, path.join(PD, m[1], m[2]), u.searchParams.get('w')); const f = path.join(PD, m[1], m[2]); if (!fs.existsSync(f)) return send(res, 404, ''); const buf = fs.readFileSync(f); res.writeHead(200, { 'content-type': 'image/jpeg', 'content-length': buf.length, 'cache-control': 'private, max-age=86400' }); return res.end(buf); }
       m = p.match(/^\/api\/photos\/([A-Za-z0-9_-]+)$/);
       if (m && req.method === 'GET') return J(res, { ok: true, photos: photosOf(m[1]), sucai: sucaiFor(m[1]), sucaiAt: SC.at, sucaiOn: !!sucai });
       if (p === '/api/sucai/sync' && req.method === 'POST') { if (!canWork) return J(res, { ok: false, error: '没有权限' }); syncSucai().catch(e => log('[攻略平台] 素材库同步出错：' + e.message)); return J(res, { ok: true, started: true, total: SC.items.length }); }
