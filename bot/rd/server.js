@@ -24,7 +24,7 @@ const log = (...a) => { const s = new Date(Date.now() + 8 * 3600e3).toISOString(
 const rj = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')); } catch (e) { return d; } };
 const wj = (f, v) => { const p = path.join(D, f); fs.writeFileSync(p + '.tmp', JSON.stringify(v)); fs.renameSync(p + '.tmp', p); };
 const DB = {};
-const COLS = { users: [], items: [], recipes: {}, brands: [], visits: [], projects: [], inbox: [], tags: null, alias: {}, usage: [], meta: {}, picks: [] };
+const COLS = { users: [], items: [], recipes: {}, brands: [], visits: [], projects: [], inbox: [], tags: null, alias: {}, usage: [], meta: {}, picks: [], jobs: [] };
 for (const k in COLS) DB[k] = rj(k + '.json', COLS[k]);
 const save = (...ks) => ks.forEach(k => wj(k + '.json', DB[k]));
 const nid = p => p + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
@@ -95,6 +95,58 @@ function cookieUser(req) {
   const s = unsign(decodeURIComponent(c[1])); if (!s) return null; const [k, uid, exp, sv] = s.split('|'); if (k !== 'S' || +exp < now()) return null;
   const u = DB.users.find(x => x.id === uid); if (!u || u.off || String(u.sv || 1) !== sv) return null; return u;
 }
+/* 林总 12-14 批量录入：探店菜单（target=brand）和公司总库（target=lib）共用。图片一页一次（PDF 在页面里先转成图）；Excel / Word / 文本整份读。AI 只拆出原文写了的，核对后才入库 */
+async function readMenu(b) {
+  const lib = b.target === 'lib'; const br = lib ? null : DB.brands.find(x => x.id === b.brandId); if (!lib && !br) throw new Error('要先选是哪个品牌');
+  const has = new Set(DB.items.filter(x => !x.hide && (lib ? x.src === 'in' && !x.base : x.src === 'brand' && x.brandId === br.id)).map(x => x.name));
+  const who = lib ? '我们自己公司（粤迹）的菜品资料' : `一家餐厅（${br.name}）的菜单`;
+  const fields = `"name":"","price":数字或null,"priceRaw":"价格原文","unit":"份/斤/只…","cat":"凉菜/热菜/海鲜/主食/汤/粥/小吃/甜品/饮品…原文看得出才写"${lib ? ',"role":"君/臣/佐/使，原文写了才填"' : ''},"unsure":false`;
+  const common = `逐道列出菜名和价格，按原来的顺序。价格照写（含单位或份量，比如 88/斤、半只 68），一道菜有几个价格（大/中/小、半只/一只）就把原文都写进 priceRaw、price 填最便宜的那个数字。${RULE}不是菜的（店名、标语、套餐说明、电话、合计）不要列。`;
+  const okBox = v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 1000) && v[2] - v[0] >= 30 && v[3] - v[1] >= 30;
+  let r, file = null;
+  const im = String(b.data || '').match(/^data:(image\/(jpeg|png|webp));base64,/);
+  if (im) {
+    file = saveFile(Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'), im[2] === 'jpeg' ? 'jpg' : im[2], 'img');
+    r = await vision(`这是${who}的照片（菜单、菜品表或产品单）。${common}如果这道菜配了菜品照片，给出照片的位置 box: [左, 上, 右, 下]，用千分比（整张图左上角是 0,0，右下角是 1000,1000）；没有照片就不写 box。输出 JSON：{"dishes":[{${fields},"box":[0,0,0,0]}],"warn":["看不清的地方"]}`, [b.data]);
+  } else if (b.file && b.file.data) {
+    const ext = String(b.file.name || '').toLowerCase().split('.').pop(); const buf = Buffer.from(String(b.file.data).replace(/^data:[^,]*,/, ''), 'base64'); let text = '';
+    if (ext === 'xlsx') { const { readXlsx } = require('../lib/xlsx'); text = readXlsx(buf).filter(row => row && row.some(c => String(c || '').trim())).slice(0, 600).map(row => row.map(c => String(c == null ? '' : c).trim()).join('\t')).join('\n'); }
+    else if (ext === 'docx') text = docxText(buf);
+    else if (ext === 'csv' || ext === 'txt') text = buf.toString('utf8');
+    else throw new Error('这种文件读不了：Excel 要 .xlsx（老的 .xls 请另存为 .xlsx），Word 要 .docx，PDF 和照片直接选就行');
+    text = text.slice(0, 40000); if (!text.trim()) throw new Error('文件里没读到字');
+    file = saveFile(buf, ext, 'doc');
+    r = await llmJSON(`下面是${who}（从 ${ext === 'xlsx' ? 'Excel 表格，每行一行、格子之间用制表符隔开' : ext === 'docx' ? 'Word 文档' : '文本文件'}读出来的文字）。${common}输出 JSON：{"dishes":[{${fields}}],"warn":["拿不准的地方"]}\n\n${text}`, '你是餐饮公司的资料整理员，只整理原文，不编造。');
+  } else throw new Error('没收到文件');
+  const dishes = (r.dishes || []).filter(d => d && d.name).slice(0, 400).map(d => ({ name: String(d.name).trim().slice(0, 40), price: d.price == null || d.price === '' || isNaN(+d.price) ? null : +d.price, priceRaw: String(d.priceRaw || '').slice(0, 40), unit: String(d.unit || '份').slice(0, 10), cat: String(d.cat || '').slice(0, 10), role: lib && ['君', '臣', '佐', '使'].includes(d.role) ? d.role : '', box: im && okBox(d.box) ? d.box : null, unsure: !!d.unsure, exists: has.has(String(d.name).trim()) }));
+  return { file: file ? file.f : '', dishes, warn: (r.warn || []).map(String).slice(0, 10) };
+}
+/* 后台读（林总 12-14：传完就能关窗口；一页菜多的要读一两分钟，网页连着等会被网关断掉）。一次只跑一份，服务器重启后接着读 */
+let JOB_RUN = false;
+async function jobKick() {
+  if (JOB_RUN) return; JOB_RUN = true;
+  try {
+    for (;;) {
+      const j = DB.jobs.find(x => x.state === 'queue' || x.state === 'run'); if (!j) break;
+      j.state = 'run'; save('jobs');
+      while (j.done < j.items.length) {
+        const it = j.items[j.done];
+        try {
+          const buf = fs.readFileSync(path.join(UP, it.f)); const b = { target: j.target, brandId: j.brandId };
+          if (it.img) b.data = 'data:image/' + (it.f.endsWith('.png') ? 'png' : it.f.endsWith('.webp') ? 'webp' : 'jpeg') + ';base64,' + buf.toString('base64'); else b.file = { name: it.label, data: buf.toString('base64') };
+          const r = await readMenu(b);
+          r.dishes.forEach(d => j.rows.push(Object.assign(d, { page: it.img ? it.f : '', label: it.label })));
+          r.warn.forEach(w => j.warns.push(it.label + '：' + w));
+        } catch (e) { j.warns.push(it.label + ' 没读出来：' + String(e.message).slice(0, 120)); }
+        j.done++; save('jobs');
+      }
+      j.state = j.rows.length ? 'done' : 'fail'; j.end = now(); save('jobs');
+      log(`后台读完 ${j.label}：${j.rows.length} 道${j.warns.length ? '，' + j.warns.length + ' 条提示' : ''}`);
+    }
+  } catch (e) { log('后台读菜单出错：' + e.message); }
+  JOB_RUN = false;
+}
+setTimeout(() => { DB.jobs = (DB.jobs || []).filter(j => now() - j.at < 30 * 86400e3).slice(-100); jobKick(); }, 3000);
 const FAIL = new Map();
 const canMoney = u => u && (u.role === 'boss' || u.role === 'gm');
 const canEdit = u => !!u; /* 三个角色都能录、能改资料（不做审批） */
@@ -393,31 +445,22 @@ const server = http.createServer(async (req, res) => {
         const b = await jbody(req, 1e5); const r = await fetch(MAIN + '/rd-int/bp/add?who=' + encodeURIComponent(me.name), { method: 'POST', headers: { 'x-rd-secret': ISEC, 'content-type': 'application/json' }, body: JSON.stringify({ text: String(b.text || '').slice(0, 5000), why: String(b.why || '研发中台加入').slice(0, 200) }), signal: AbortSignal.timeout(15000) }); const j = await r.json().catch(() => ({ ok: false })); if (!j.ok) throw new Error(j.error || '爆品库没接住');
         return R(Object.assign({ ok: true }, j));
       }
-      if (a === 'menuread' && POST) { /* 林总 12-14 批量录入：探店菜单（target=brand）和公司总库（target=lib）共用。图片一次一页（页面一页一页调，PDF 在页面里先转成图）；Excel / Word / 文本整份读。AI 只拆出原文写了的，页面上核对后才入库 */
-        const b = await jbody(req, 25e6); const lib = b.target === 'lib'; const br = lib ? null : DB.brands.find(x => x.id === b.brandId); if (!lib && !br) throw new Error('要先选是哪个品牌');
-        const has = new Set(DB.items.filter(x => !x.hide && (lib ? x.src === 'in' && !x.base : x.src === 'brand' && x.brandId === br.id)).map(x => x.name));
-        const who = lib ? '我们自己公司（粤迹）的菜品资料' : `一家餐厅（${br.name}）的菜单`;
-        const fields = `"name":"","price":数字或null,"priceRaw":"价格原文","unit":"份/斤/只…","cat":"凉菜/热菜/海鲜/主食/汤/粥/小吃/甜品/饮品…原文看得出才写"${lib ? ',"role":"君/臣/佐/使，原文写了才填"' : ''},"unsure":false`;
-        const common = `逐道列出菜名和价格，按原来的顺序。价格照写（含单位或份量，比如 88/斤、半只 68），一道菜有几个价格（大/中/小、半只/一只）就把原文都写进 priceRaw、price 填最便宜的那个数字。${RULE}不是菜的（店名、标语、套餐说明、电话、合计）不要列。`;
-        const okBox = v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 1000) && v[2] - v[0] >= 30 && v[3] - v[1] >= 30;
-        let r, file = null;
-        const im = String(b.data || '').match(/^data:(image\/(jpeg|png|webp));base64,/);
-        if (im) {
-          file = saveFile(Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'), im[2] === 'jpeg' ? 'jpg' : im[2], 'img');
-          r = await vision(`这是${who}的照片（菜单、菜品表或产品单）。${common}如果这道菜配了菜品照片，给出照片的位置 box: [左, 上, 右, 下]，用千分比（整张图左上角是 0,0，右下角是 1000,1000）；没有照片就不写 box。输出 JSON：{"dishes":[{${fields},"box":[0,0,0,0]}],"warn":["看不清的地方"]}`, [b.data]);
-        } else if (b.file && b.file.data) {
-          const ext = String(b.file.name || '').toLowerCase().split('.').pop(); const buf = Buffer.from(String(b.file.data).replace(/^data:[^,]*,/, ''), 'base64'); let text = '';
-          if (ext === 'xlsx') { const { readXlsx } = require('../lib/xlsx'); text = readXlsx(buf).filter(row => row && row.some(c => String(c || '').trim())).slice(0, 600).map(row => row.map(c => String(c == null ? '' : c).trim()).join('\t')).join('\n'); }
-          else if (ext === 'docx') text = docxText(buf);
-          else if (ext === 'csv' || ext === 'txt') text = buf.toString('utf8');
-          else throw new Error('这种文件读不了：Excel 要 .xlsx（老的 .xls 请另存为 .xlsx），Word 要 .docx，PDF 和照片直接选就行');
-          text = text.slice(0, 40000); if (!text.trim()) throw new Error('文件里没读到字');
-          file = saveFile(buf, ext, 'doc');
-          r = await llmJSON(`下面是${who}（从 ${ext === 'xlsx' ? 'Excel 表格，每行一行、格子之间用制表符隔开' : ext === 'docx' ? 'Word 文档' : '文本文件'}读出来的文字）。${common}输出 JSON：{"dishes":[{${fields}}],"warn":["拿不准的地方"]}\n\n${text}`, '你是餐饮公司的资料整理员，只整理原文，不编造。');
-        } else throw new Error('没收到文件');
-        const dishes = (r.dishes || []).filter(d => d && d.name).slice(0, 400).map(d => ({ name: String(d.name).trim().slice(0, 40), price: d.price == null || d.price === '' || isNaN(+d.price) ? null : +d.price, priceRaw: String(d.priceRaw || '').slice(0, 40), unit: String(d.unit || '份').slice(0, 10), cat: String(d.cat || '').slice(0, 10), role: lib && ['君', '臣', '佐', '使'].includes(d.role) ? d.role : '', box: im && okBox(d.box) ? d.box : null, unsure: !!d.unsure, exists: has.has(String(d.name).trim()) }));
-        return R({ ok: true, file: file ? file.f : '', dishes, warn: (r.warn || []).map(String).slice(0, 10) });
+      if (a === 'menuread' && POST) { const b = await jbody(req, 25e6); return R(Object.assign({ ok: true }, await readMenu(b))); }
+      if (a === 'menujob' && POST) { /* 交给后台读：页面把图片（PDF 已转成图）和 Excel/Word 一次交上来，马上返回 */
+        const b = await jbody(req, 25e6); let j0 = null; /* 一份一份传（一次传太大会被网关拒）：第一次建，带 id 往里加，go=1 开始读 */
+        if (b.id) { j0 = DB.jobs.find(x => x.id === b.id && x.uid === me.id && x.state === 'up'); if (!j0) throw new Error('这份已经开始读了，或者找不到了'); }
+        const lib = j0 ? j0.target === 'lib' : b.target === 'lib'; const br = lib ? null : DB.brands.find(x => x.id === (j0 ? j0.brandId : b.brandId)); if (!lib && !br) throw new Error('要先选是哪个品牌');
+        const items = [];
+        for (const p of (b.pages || []).slice(0, 10)) { const m = String(p.data || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (!m) continue; items.push({ img: 1, label: String(p.label || '图').slice(0, 60), f: saveFile(Buffer.from(String(p.data).replace(/^data:[^,]*,/, ''), 'base64'), m[1] === 'jpeg' ? 'jpg' : m[1], 'img').f }); }
+        for (const x of (b.files || []).slice(0, 10)) { const ext = String(x.name || '').toLowerCase().split('.').pop(); if (!['xlsx', 'docx', 'csv', 'txt'].includes(ext)) continue; items.push({ label: String(x.name).slice(0, 60), f: saveFile(Buffer.from(String(x.data || '').replace(/^data:[^,]*,/, ''), 'base64'), ext, 'doc').f }); }
+        if (j0) { j0.items.push(...items); if (j0.items.length > 20) j0.items = j0.items.slice(0, 20); if (b.go) { j0.state = 'queue'; j0.label = j0.label.replace(/（\d+ 份）$/, '') + `（${j0.items.length} 份）`; } save('jobs'); if (b.go) jobKick(); return R({ ok: true, id: j0.id }); }
+        if (!items.length) throw new Error('没收到能读的文件');
+        const j = { id: nid('j'), target: lib ? 'lib' : 'brand', brandId: br ? br.id : '', store: String(b.store || '').slice(0, 60), brands: (b.brands || []).filter(k => BRANDS[k]), status: String(b.status || '').slice(0, 8), label: (lib ? '公司总库' : br.name) + (b.store ? ' · ' + String(b.store).slice(0, 30) : '') + `（${items.length} 份）`, items, done: 0, rows: [], warns: [], state: b.go ? 'queue' : 'up', at: now(), by: me.name, uid: me.id };
+        DB.jobs.push(j); save('jobs'); jobKick(); return R({ ok: true, id: j.id, wait: DB.jobs.filter(x => x.state === 'queue' || x.state === 'run').length });
       }
+      if (a === 'jobs' && !POST) { const mine = j => j.uid === me.id || canStatus(me); return R({ ok: true, jobs: DB.jobs.filter(j => mine(j) && j.state !== 'saved' && j.state !== 'gone' && j.state !== 'up').slice(-20).reverse().map(j => ({ id: j.id, label: j.label, state: j.state, done: j.done, total: j.items.length, n: j.rows.length, at: j.at, by: j.by })) }); }
+      if (a === 'job' && !POST) { const j = DB.jobs.find(x => x.id === q.get('id')); if (!j || (j.uid !== me.id && !canStatus(me))) throw new Error('找不到这份'); return R({ ok: true, job: j }); }
+      if (a === 'jobend' && POST) { const b = await jbody(req, 4000); const j = DB.jobs.find(x => x.id === b.id); if (j && (j.uid === me.id || canStatus(me)) && j.state !== 'run') { j.state = b.saved ? 'saved' : 'gone'; save('jobs'); } return R({ ok: true }); }
       if (a === 'libsave' && POST) { /* 公司总库批量入库：同名的菜已经在总库就更新价格/图、补上勾的品牌，不重复建 */
         const b = await jbody(req, 40e6); const brands = (b.brands || []).filter(k => BRANDS[k]); let n = 0, up = 0;
         const st = ['sale', 'dev', 'ready'].includes(b.status) ? b.status : 'dev'; if (st !== 'dev' && st !== 'ready' && !canStatus(me)) throw new Error('只有林总和李总能直接录成「在售」');
