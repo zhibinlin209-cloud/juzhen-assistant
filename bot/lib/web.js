@@ -63,7 +63,7 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
   function adSetupLink(min) { return `${base}login?s=${sign('ad', Date.now() + (min || 30) * 60e3, 'D')}`; }
   function adRemove() { AD = null; try { fs.unlinkSync(AD_F); } catch (e) { } }
   const hasAd = () => !!AD;
-  const AD_OK = p => /^\/api\/(state|content|ads|adfx|zf|tuan)$/.test(p) || p.startsWith('/api/m/'); /* 投流账号能调的接口：只读，没有经营（营业额）、口碑、待拍板、推数据；团购 12-14 林总放开（不给收银台入账那块） */
+  const AD_OK = p => /^\/api\/(state|content|ads|adfx|zf|tuan)$/.test(p) || p.startsWith('/api/m/'); /* 投流账号能调的接口：只读，没有经营（营业额）、口碑、待拍板、推数据；团购 12-14 林总放开（含收银台入账那块） */
   const MKT_OK = p => /^\/api\/(state|content|ads|tuan|zf)$/.test(p) || p.startsWith('/api/m/'); /* 营销部能调的接口：只读，没有经营（营业额，林总 12-08 定不给）、口碑、待拍板、推数据、体检、爆品库 */
   const MKT_DIR = path.join(__dirname, '..', 'mkt'); let mktApi = null; try { mktApi = require(path.join(MKT_DIR, 'api.js')); } catch (e) { log('[驾驶舱] 营销部接口 bot/mkt/api.js 没加载：' + e.message); } /* 营销部自己的页面和接口都在 bot/mkt/（营销部电脑上只许改这个文件夹）；这里出错只影响营销部，不影响老板的驾驶舱 */
   function opsSetupLink(min) { return `${base}login?s=${sign('ops', Date.now() + (min || 30) * 60e3, 'Q')}`; }
@@ -397,7 +397,7 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
           return send(res, 200, JSON.stringify(Object.assign(base, { C, P: Pv, stores, daily: D, last, verdicts: F.tgt ? (F.tgt.stores || []).map(o => ({ store: o.store, verdict: o.verdict, why: o.why, todo: o.todo })) : [], suggest: (F.suggest || []).slice(0, 8), chan: null, oe: oe ? oe.summary(from, to, pf, pt) : null /* 巨量本地推（12-08） */, jg: jgd ? jgd.summary(from, to, pf, pt) : null /* 小红书聚光（12-08） */ })));
         } catch (e) { return send(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
       if ((p === '/api/tuan' || p === '/api/rep') && req.method === 'GET') { if (who === 'ops') return send(res, 403, JSON.stringify({ error: '只老板' })); const from = String(u.searchParams.get('from') || ''), to = String(u.searchParams.get('to') || '');
-        try { if (p === '/api/tuan') { const R = tuan.range(from, to, cmpOf(u)); return send(res, 200, JSON.stringify(Object.assign({ ok: true }, R, { pos: bi && bi.tuanPos && who !== 'ad' ? bi.tuanPos(R.from || from, R.to || to) : null /* 收银台入账的团购（美团管家）不给投流账号 */ }))); }
+        try { if (p === '/api/tuan') { const R = tuan.range(from, to, cmpOf(u)); return send(res, 200, JSON.stringify(Object.assign({ ok: true }, R, { pos: bi && bi.tuanPos ? bi.tuanPos(R.from || from, R.to || to) : null /* 收银台入账的团购（美团管家）：12-14 林总定投流账号也给 */ }))); }
           // 口碑：评分（每店取这段里最后一天）、各平台差评数、差评原文；和上一段比（林总 12-02）
           if (!/^\d{4}-\d{2}-\d{2}$/.test(from) || !/^\d{4}-\d{2}-\d{2}$/.test(to) || from > to) throw new Error('日期不对'); const days = Math.round((Date.parse(to) - Date.parse(from)) / 864e5) + 1; if (days > 120) throw new Error('最多选 120 天');
           const ad = (d, k) => new Date(Date.parse(d + 'T00:00:00Z') + k * 864e5).toISOString().slice(0, 10); const cmp = cmpOf(u); const pf = cmp ? cmp[0] : ad(from, -days), pt = cmp ? cmp[1] : ad(from, -1);
