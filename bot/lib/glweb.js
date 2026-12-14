@@ -885,7 +885,7 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
       let r; try { r = await rosterSrc(t); } catch (e) { RO.diag.push(`${t}：${e.message}`); log(`[攻略平台] 读「${t}」出错：` + e.message); continue; }
       RO.diag.push(`${t}：${(r.rows || []).length} 行，列 ${(r.fields || []).map(f => f.name).slice(0, 12).join('/')}`);
       for (const x of r.rows || []) {
-        { const pn = pick(x, ['发布人员']); if (pn && pn.length <= 30) (PPL[t] = PPL[t] || {})[pn] = ((PPL[t] || {})[pn] || 0) + 1; } /* 各张表里的发布人员（回收链接人员下拉，12-14） */
+        { const pn = pick(x, ['发布人员']); if (pn && pn.length <= 30) { const dt = typeof x['发布日期'] === 'number' ? x['发布日期'] : 1; const o = (PPL[t] = PPL[t] || {}); o[pn] = Math.max(o[pn] || 0, dt); } } /* 值 = 这个人最近一次的发布日期 */ /* 各张表里的发布人员（回收链接人员下拉，12-14） */
         { const rg = pick(x, ['区域定位']); if (rg && rg.length <= 30) (REG[t] = REG[t] || {})[rg] = ((REG[t] || {})[rg] || 0) + 1; }
         const name = pick(x, ['发布人员', '人员', '负责人', '运营人员']); const acct = pick(x, [plat + '昵称', '账号昵称', '账号名称', '昵称', '账号']); if (!name && !acct) continue;
         const k = plat + '|' + (acct || name); const o = M.get(k) || { name, acct, plat, kinds: [], home: '', posts: 0 };
@@ -1345,7 +1345,7 @@ ${SAMPLE}
         if (!(me.role === 'boss' || me.role === 'ops')) return send(res, 403, '{"ok":false,"error":"没有权限"}');
         if (req.method !== 'POST') { let ro = []; try { ro = await roster(); } catch (e) { } /* 抖音账号下拉（林总 12-14）：飞书「抖音素人号-数据」「抖音矩阵号-数据」里的账号名称 + 发布人员 */
           const accs = k => ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(k)).map(r => ({ name: r.name || '', acct: r.acct, posts: r.posts || 0 }));
-          const ppl = t => Object.entries((RO.ppl || {})[t] || {}).sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0])).map(x => x[0]);
+          const ppl = t => Object.entries((RO.ppl || {})[t] || {}).sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0])).map(x => x[0]); /* 最近发过的在前 */
           const regs = t => Object.entries((RO.reg || {})[t] || {}).sort((a, c) => c[1] - a[1]).map(x => x[0]);
           return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice().reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') }, regs: { sr: regs('抖音-素人号-数据'), jz: regs('抖音-矩阵号-数据') }, ppl: { sr: ppl('抖音-素人号-数据'), jz: ppl('抖音-矩阵号-数据') } }); }
         let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
