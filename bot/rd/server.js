@@ -181,7 +181,8 @@ function search(q, u) {
   const brandSel = q.get('b') || 'all'; /* 顶上的品牌切换：内部菜只看这个品牌；全网、探店不分品牌 */
   const kw = String(q.get('q') || '').trim().split(/\s+/).filter(Boolean);
   let L = allItems().filter(x => x.src !== 'in' || brandSel === 'all' || x.brand === brandSel);
-  if (kw.length) L = L.filter(x => { const s = [x.name, x.rawName, x.concept, x.shop, x.city, x.notes, x.idea, (x.tags && Object.values(x.tags).flat().join(' ')) || '', x.src === 'web' ? (x.posts || []).map(p => p.title).join(' ') : ''].join(' '); return kw.every(w => s.includes(w)); });
+  const prodSel = String(q.get('prod') || ''); if (prodSel) L = L.filter(x => x.src === 'web' && x.rawName === prodSel); /* 全网：点进某个产品 */
+  if (kw.length) L = L.filter(x => { const s =[x.name, x.rawName, x.concept, x.shop, x.city, x.notes, x.idea, (x.tags && Object.values(x.tags).flat().join(' ')) || '', x.src === 'web' ? (x.posts || []).map(p => p.title).join(' ') : ''].join(' '); return kw.every(w => s.includes(w)); });
   const pass = (x, skip) => { for (const d in f) { if (d === skip) continue; if (INTERNAL_ONLY.has(d) && x.src !== 'in') return false; const vs = valsOf(x, d); if (!f[d].some(v => vs.includes(v))) return false; } return true; };
   const facets = {};
   for (const d of DIMS) { const C = {}; for (const x of L) if (pass(x, d)) for (const v of valsOf(x, d)) C[v] = (C[v] || 0) + 1; facets[d] = C; }
@@ -197,6 +198,22 @@ function search(q, u) {
   const off = +q.get('off') || 0; const n = Math.min(+q.get('n') || 60, 200);
   const notes = Object.keys(f).filter(d => INTERNAL_ONLY.has(d)).length ? ['「君臣佐使」「状态」只对内部菜有效，选了之后全网和探店的结果不显示'] : [];
   return scrub({ ok: true, total: R.length, cnt, facets, groups, notes, items: out.slice(off, off + n).map(x => card(x)), web: { at: WEB.at, posts: WEB.posts, items: WEB.items.length }, bands: bandList(brandSel === 'all' ? 'yes' : brandSel) }, u);
+}
+/* 全网按产品看（照爆品库「按产品」）：同一个产品的各家店并成一块，带封面图 */
+function webProds(q) {
+  const kw = String(q.get('q') || '').trim().split(/\s+/).filter(Boolean); const cat = q.get('cat') || '';
+  const M = new Map();
+  for (const x of WEB.items) {
+    const s = [x.rawName, x.shop, x.city, x.cat0, (x.posts || []).map(p => p.title).join(' ')].join(' ');
+    if (kw.length && !kw.every(w => s.includes(w))) continue;
+    let g = M.get(x.rawName); if (!g) { g = { prod: x.rawName, cat: x.cat0 || '其他', shops: 0, posts: 0, likes: 0, collects: 0, cities: {}, cover: null, cv: -1 }; M.set(x.rawName, g); }
+    g.shops++; g.posts += x.nPosts || 0; g.likes += x.likes || 0; g.collects += x.collects || 0; if (x.city) g.cities[x.city] = (g.cities[x.city] || 0) + 1;
+    for (const p of x.posts || []) if (p.file && p.likes + p.collects > g.cv) { g.cv = p.likes + p.collects; g.cover = { id: p.id, file: p.file }; }
+  }
+  const all = [...M.values()]; const cats = {}; all.forEach(g => { cats[g.cat] = (cats[g.cat] || 0) + 1; });
+  const L = all.filter(g => !cat || g.cat === cat).sort((a, b) => (b.likes + b.collects * 2) - (a.likes + a.collects * 2));
+  const off = +q.get('off') || 0, n = Math.min(+q.get('n') || 60, 200);
+  return { ok: true, total: L.length, cats, at: WEB.at, posts: WEB.posts, items: L.slice(off, off + n).map(({ cv, cities, ...g }) => Object.assign(g, { cities: Object.entries(cities).sort((a, b) => b[1] - a[1]).slice(0, 3).map(c => c[0]) })) };
 }
 function card(x) {
   const c = { id: x.id, src: x.src, name: x.name, concept: x.concept, price: x.price, priceRaw: x.priceRaw, unit: x.unit, tags: x.tags, brand: x.brand, status: x.status };
@@ -347,6 +364,7 @@ const server = http.createServer(async (req, res) => {
     const R = v => J(req, res, scrub(v, me));
     try {
       if (a === 'search') return J(req, res, search(q, me));
+      if (a === 'webprods') return R(webProds(q));
       if (a === 'dict') return R({ ok: true, tags: { ing: T().ingredient.map(x => x[0]), taste: T().taste, method: T().method, cat: T().cat, role: T().role, scene: T().scene }, bands: T().bands, brands: BRANDS, srcName: SRC_NAME, statusName: STATUS_NAME, alias: DB.alias });
       if (a === 'item' && !POST) {
         const id = q.get('id'); const x = DB.items.find(y => y.id === id) || WEB.items.find(y => y.id === id); if (!x) return R({ ok: false, error: '没有这道菜' });
