@@ -260,12 +260,22 @@ async function bulkImport(target, pre) {
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${lib ? '📥 批量录入公司总库' : '📄 上传菜单，自动录进探店库'}</h2><div class="sm mut">${lib ? '可以传菜品照片、菜单、Excel（.xlsx）、Word（.docx）、PDF，一次可以选几个文件（图片和 PDF 合计最多 10 页）。' : '一次传 1–10 页菜单照片（或 PDF）。'}AI 把每道菜的菜名、价格读出来${lib ? '' : '，菜单上有菜品照片的会自动裁下来'}，你核对完点「入库」才会存。</div></div><div class="bd"><div class="card" id="bkf">
     ${lib ? `<div class="sec">放进哪些品牌（可都不勾，先只放总库）</div><div class="row">${Object.entries(BRS).map(([k, v]) => `<label class="sm"><input type="checkbox" class="bkbr" value="${k}" ${pre === k ? 'checked' : ''}> ${v}</label>`).join('')}</div>${ME.status ? `<div class="sec">状态</div><select id="bkst"><option value="sale">在售（菜单上已经有的）</option><option value="dev">研发中</option><option value="ready">待上架</option></select>` : ''}`
     : `<div class="sec">哪个品牌（别家店）</div><select id="bkb"><option value="">选一个…</option>${brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}<option value="+">＋ 新品牌</option></select><input type="text" id="bkbn" placeholder="新品牌名" style="display:none;margin-top:6px"><div class="sec">哪家门店（可空）</div><input type="text" id="bkstore" placeholder="比如：天河太古汇店">`}
-    <div class="sec">选文件</div><div class="drop" id="bkdrop">点这里选${lib ? '图片 / Excel / Word / PDF' : '菜单照片或 PDF'}（可以多选）<input type="file" id="bkin" multiple accept="${lib ? 'image/*,.pdf,.xlsx,.docx,.csv,.txt' : 'image/*,.pdf'}" style="display:none"></div><div id="bkls" class="sm" style="margin-top:6px"></div>
+    <div class="sec">选文件</div><div class="drop" id="bkdrop">点这里选${lib ? '图片 / Excel / Word / PDF' : '菜单照片或 PDF'}（可以多选）<br><b style="color:#8b1a1a">也可以截图后直接 Ctrl+V 粘贴进来</b>，或者把图片拖进这个框<input type="file" id="bkin" multiple accept="${lib ? 'image/*,.pdf,.xlsx,.docx,.csv,.txt' : 'image/*,.pdf'}" style="display:none"></div><div id="bkls" class="sm" style="margin-top:6px"></div>
     <div class="row" style="margin-top:12px"><button class="btn pri" id="bkgo">开始识别</button><span class="sm mut" id="bkpg"></span></div></div><div id="bkres"></div></div>`);
   let files = [];
   const sb = o.querySelector('#bkb'); if (sb) sb.onchange = () => { o.querySelector('#bkbn').style.display = sb.value === '+' ? '' : 'none'; };
   const inp = o.querySelector('#bkin'); o.querySelector('#bkdrop').onclick = e => { if (e.target !== inp) inp.click(); };
-  inp.onchange = () => { files = [...inp.files]; o.querySelector('#bkls').innerHTML = files.map(f => `📎 ${esc(f.name)}`).join('<br>'); };
+  const showFiles = () => { o.querySelector('#bkls').innerHTML = files.map((f, i) => `<span class="pfile">${/^image\//.test(f.type) ? `<img src="${URL.createObjectURL(f)}" style="height:44px;vertical-align:middle;border-radius:4px"> ` : '📎 '}${esc(f.name)} <a href="#" data-rmf="${i}">去掉</a></span>`).join('<br>'); };
+  const addFiles = list => { const add = [...list].filter(f => f && f.size); if (!add.length) return false; files = files.concat(add); showFiles(); return true; };
+  inp.onchange = () => { addFiles(inp.files); inp.value = ''; };
+  o.querySelector('#bkls').onclick = ev => { const k = ev.target.dataset.rmf; if (k == null) return; ev.preventDefault(); files.splice(+k, 1); showFiles(); };
+  let pasteN = 0;
+  const onPaste = ev => { if (!document.body.contains(o)) { document.removeEventListener('paste', onPaste); return; } if (o.querySelector('#bkf').style.display === 'none') return; /* 林总 12-14：截图直接粘贴进来 */
+    const imgs = [...(ev.clipboardData && ev.clipboardData.items || [])].filter(it => it.kind === 'file' && /^image\//.test(it.type)).map(it => it.getAsFile()).filter(Boolean);
+    if (!imgs.length) { if (ev.target.tagName !== 'INPUT' && ev.target.tagName !== 'TEXTAREA') toast('剪贴板里没有图片：先截图或在图片上点「复制图片」'); return; }
+    ev.preventDefault(); addFiles(imgs.map(f => new File([f], `粘贴的图${++pasteN}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }))); toast(`粘贴了 ${imgs.length} 张图`); };
+  document.addEventListener('paste', onPaste);
+  const dp = o.querySelector('#bkdrop'); dp.ondragover = ev => { ev.preventDefault(); dp.style.background = '#fff3e8'; }; dp.ondragleave = () => { dp.style.background = ''; }; dp.ondrop = ev => { ev.preventDefault(); dp.style.background = ''; addFiles(ev.dataTransfer.files); };
   const pg = t => { o.querySelector('#bkpg').textContent = t; };
   o.querySelector('#bkgo').onclick = async e => {
     if (!files.length) return toast('还没选文件');
