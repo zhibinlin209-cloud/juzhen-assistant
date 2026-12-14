@@ -1341,7 +1341,9 @@ ${SAMPLE}
       // 素人号名单（林总 12-02：以同事发来的最新 Excel 为准）：人员 / 账号 / 主页链接；派发选人时按它带账号
       if (p === '/api/links') { /* 回收链接（林总 12-14）：抖音素人号 / 抖音矩阵号两块，贴发好的抖音链接 → 回填进飞书「抖音素人号-数据」「抖音矩阵号-数据」（和群里登记同一套，只写对应那张表）；记录存 data/gl/links.json；老板、运营能用 */
         if (!(me.role === 'boss' || me.role === 'ops')) return send(res, 403, '{"ok":false,"error":"没有权限"}');
-        if (req.method !== 'POST') return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice(-600).reverse() });
+        if (req.method !== 'POST') { let ro = []; try { ro = await roster(); } catch (e) { } /* 抖音账号下拉（林总 12-14）：飞书「抖音素人号-数据」「抖音矩阵号-数据」里的账号名称 + 发布人员 */
+          const accs = k => ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(k)).map(r => ({ name: r.name || '', acct: r.acct, posts: r.posts || 0 }));
+          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice(-600).reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') } }); }
         let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
         if (q.share) { const kind = q.kind === 'jz' ? 'jz' : 'sr', person = String(q.person || '').replace(/[|~\r\n]/g, ' ').trim().slice(0, 30); return J(res, { ok: true, url: lkUrl(kind, person), days: 90 }); } /* 分享给素人的填写链接（12-14）：带上人员名字就只给这个人填 */
         return J(res, await regLinks(q.kind, q.person, q.acct, q.text, me.name, { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx })); }
