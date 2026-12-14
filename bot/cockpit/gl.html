@@ -1048,7 +1048,7 @@ async function linksPage(m) {
   const [d, pp] = await Promise.all([api('/api/links'), api('/api/people').catch(() => ({ people: [] }))]);
   const list = d.list || [];
   const TA = ((d.accs || {})[LK.kind] || []); /* 飞书这张表里的账号：这个人的排前面 */
-  const lkAccOpts = nm => { const mine = TA.filter(x => nm && x.name === nm), rest = TA.filter(x => !(nm && x.name === nm)); return [...mine, ...rest].map(x => `<option value="${h(x.acct)}">${h(x.name ? x.name + ' · ' : '')}${x.posts ? x.posts + ' 条' : ''}</option>`).join(''); };
+  const lkAccSel = (nm, cur) => `<option value="">不选（按链接自动认）</option>` + [...TA.filter(x => nm && x.name === nm), ...TA.filter(x => !(nm && x.name === nm))].map(x => `<option value="${h(x.acct)}" ${x.acct === cur ? 'selected' : ''}>${h(x.acct)}${x.name ? '（' + h(x.name) + '）' : ''}</option>`).join(''); /* 抖音账号下拉单选（林总 12-14）：飞书对应表里的账号昵称，选了人员这个人的号排前面 */
   const P0 = pp.people || [], P = [...P0, ...[...new Set(TA.map(x => x.name).filter(Boolean))].filter(n => !P0.some(x => x.name === n)).map(n => ({ name: n, accts: {} }))];
   const L = (list || []).filter(x => x.kind === LK.kind), mon = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7), dOf = t => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);
   const nMon = L.filter(x => dOf(x.at).slice(0, 7) === mon && /已回填|已更新/.test(x.st)).length;
@@ -1057,7 +1057,7 @@ async function linksPage(m) {
   <div class="chips" style="margin-bottom:12px">${Object.entries(LKN).map(([k, v]) => `<span class="chip ${LK.kind === k ? 'on' : ''}" data-lkk="${k}" style="font-size:15px;padding:8px 16px">${v}</span>`).join('')}</div>
   <div class="card"><h2 style="margin-top:0">${LKN[LK.kind]} <small>回填到 ${LKT[LK.kind]}</small></h2>
     <div class="row"><span class="hint" style="width:70px">发布人员</span><input id="lkp" list="lkpl" value="${h(LK.person)}" placeholder="选或填人员名字" style="width:220px"><datalist id="lkpl">${P.map(x => `<option value="${h(x.name)}">`).join('')}</datalist></div>
-    <div class="row" style="margin-top:8px"><span class="hint" style="width:70px">抖音账号</span><input id="lka" list="lkal" value="${h(LK.acct)}" placeholder="选或填账号昵称（可空，空着就按链接自动认）" style="width:320px"><datalist id="lkal">${lkAccOpts(LK.person)}</datalist></div>
+    <div class="row" style="margin-top:8px"><span class="hint" style="width:70px">抖音账号</span><select id="lka" style="width:320px;${LKH}">${lkAccSel(LK.person, LK.acct)}</select></div>
     ${LK.kind === 'sr' ? `<div class="row" style="margin-top:8px"><span class="hint" style="width:70px;align-self:center">内容形式</span><select id="lkf" style="width:100%;max-width:640px;${LKH}"><option value="">请选内容形式</option>${LKF6.map(v => `<option ${LK.form === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}
     <div class="row" style="margin-top:8px;align-items:flex-start"><span class="hint" style="width:70px;align-self:center">抖音链接</span><textarea id="lkt" rows="1" style="width:100%;max-width:640px;${LKH}" placeholder="贴抖音分享的链接或整段分享文字，一行一条"></textarea></div>
     ${LK.kind === 'sr' ? [['lkx', '小红书链接'], ['lkd', '大众点评链接'], ['lkw', '贴图号链接']].map(([id, n]) => `<div class="row" style="margin-top:8px"><span class="hint" style="width:70px">${n}</span><input id="${id}" style="width:100%;max-width:640px;${LKH}" placeholder="同一条内容也发了就贴这里（可空）；会写进飞书「小红书矩阵号-数据」"></div>`).join('') : ''}
@@ -1066,7 +1066,7 @@ async function linksPage(m) {
   <div class="card"><h2 style="margin-top:0">${LKN[LK.kind]} 回收记录 <small>本月回填 ${nMon} 条 · 下面是最近 200 条</small></h2>
     ${L.length ? `<table class="wide"><tr><th>时间</th><th>人员</th><th>账号</th><th>链接</th><th>形式</th><th>结果</th><th>谁交的</th></tr>${L.slice(0, 200).map(x => `<tr><td>${dOf(x.at).slice(5)} ${new Date(x.at + 8 * 3600e3).toISOString().slice(11, 16)}</td><td>${h(x.person || '')}</td><td>${h(x.acct || '')}</td><td><a href="${h(x.url)}" target="_blank" rel="noopener">${h(String(x.url).replace(/^https?:\/\//, '').slice(0, 36))}</a>${x.sph ? `<br><small class="hint">视频号 ${h(String(x.sph).replace(/^https?:\/\//, '').slice(0, 30))}</small>` : ''}</td><td>${h(x.form || '')}${x.plats ? `<br><small class="hint">${h(x.plats)}</small>` : ''}</td><td style="color:${col(x.st)};font-weight:600" title="${h(x.err || x.table || '')}">${h(x.st)}</td><td>${h(x.by || '')}</td></tr>`).join('')}</table>` : '<div class="empty">还没有回收过链接</div>'}</div>`;
   m.querySelectorAll('[data-lkk]').forEach(c => c.onclick = () => { LK.kind = c.dataset.lkk; show(); });
-  $('#lkp').oninput = $('#lkp').onchange = () => { $('#lkal').innerHTML = lkAccOpts($('#lkp').value.trim()); }; $('#lka').onchange = () => { const x = TA.find(y => y.acct === $('#lka').value.trim()); if (x && x.name && !$('#lkp').value.trim()) $('#lkp').value = x.name; }; /* 选了账号、人员空着 → 自动带上这个号的发布人员 */
+  $('#lkp').oninput = $('#lkp').onchange = () => { $('#lka').innerHTML = lkAccSel($('#lkp').value.trim(), $('#lka').value); }; $('#lka').onchange = () => { const x = TA.find(y => y.acct === $('#lka').value.trim()); if (x && x.name && !$('#lkp').value.trim()) $('#lkp').value = x.name; }; /* 选了账号、人员空着 → 自动带上这个号的发布人员 */
   if ($('#lkf')) $('#lkf').onchange = () => { LK.form = $('#lkf').value; };
   $('#lkp').onchange = () => { LK.person = $('#lkp').value.trim(); LK.acct = ''; show(); };
   $('#lka').onchange = () => { LK.acct = $('#lka').value.trim(); };
