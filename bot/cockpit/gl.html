@@ -1042,6 +1042,7 @@ function whoSel(id, cur, brands, ours, others, wide) { const o = (v, t) => `<opt
 const whoVal = a => a.store ? 's:' + a.store : a.brand ? 'b:' + a.brand : '';
 const whoArgs = v => ({ store: /^s:/.test(v) ? v.slice(2) : '', brand: /^b:/.test(v) ? v.slice(2) : '' });
 /* 回收链接（林总 12-14）：两块 抖音素人号 / 抖音矩阵号，贴发好的抖音链接 → 服务器 /api/links 回填进飞书对应的表（素人号表 / 矩阵号表），下面列这一块回收过的记录 */
+const LKR9 = ['深圳 华强北', '深圳 白石洲', '深圳 前海', '珠海 玖洲道', '广州 江南西', '惠州 水东街', '佛山 千灯湖', '粤迹 岭南家宴', '粤迹 卓悦中心']; /* 矩阵号「区域定位」固定 9 个（林总 12-14），写法和飞书表里原有的一样（城市 空格 店） */
 const LKH = 'box-sizing:border-box;height:36px;min-height:36px;padding:7px 10px;resize:none;overflow:auto;line-height:20px;font:inherit'; /* 素人号五个链接框一样宽一样高（林总 12-14） */
 const LK = { kind: 'sr', person: '', acct: '', form: '' }; const LKF6 = ['品宣视频', '品宣图文', '单图攻略', '攻略美食图文', '攻略逛吃图文', '互动贴']; /* 素人号「内容形式」（12-14 林总），服务器对到飞书「发布内容」 */ const LKN = { sr: '抖音素人号', jz: '抖音矩阵号' }; const LKT = { sr: '飞书「抖音素人号-数据」', jz: '飞书「抖音矩阵号-数据」' };
 async function linksPage(m) {
@@ -1058,7 +1059,7 @@ async function linksPage(m) {
   <div class="card"><h2 style="margin-top:0">${LKN[LK.kind]} <small>回填到 ${LKT[LK.kind]}</small></h2>
     <div class="row"><span class="hint" style="width:70px">发布人员</span><input id="lkp" list="lkpl" value="${h(LK.person)}" placeholder="选或填人员名字" style="width:220px"><datalist id="lkpl">${P.map(x => `<option value="${h(x.name)}">`).join('')}</datalist></div>
     <div class="row" style="margin-top:8px"><span class="hint" style="width:70px">抖音账号</span><select id="lka" style="width:320px;${LKH}">${lkAccSel(LK.person, LK.acct)}</select></div>
-    ${LK.kind === 'jz' ? `<div class="row" style="margin-top:8px"><span class="hint" style="width:70px;align-self:center">区域定位</span><select id="lkr" style="width:320px;${LKH}"><option value="">不选（按标题自动认）</option>${((d.regs || {}).jz || []).map(v => `<option ${LK.region === v ? 'selected' : ''}>${h(v)}</option>`).join('')}</select></div>` : ''}
+    ${LK.kind === 'jz' ? `<div class="row" style="margin-top:8px"><span class="hint" style="width:70px;align-self:center">区域定位</span><select id="lkr" style="width:320px;${LKH}"><option value="">不选（按标题自动认）</option>${LKR9.map(v => `<option ${LK.region === v ? 'selected' : ''}>${h(v)}</option>`).join('')}</select></div>` : ''}
     ${LK.kind === 'sr' ? `<div class="row" style="margin-top:8px"><span class="hint" style="width:70px;align-self:center">内容形式</span><select id="lkf" style="width:100%;max-width:640px;${LKH}"><option value="">请选内容形式</option>${LKF6.map(v => `<option ${LK.form === v ? 'selected' : ''}>${v}</option>`).join('')}</select></div>` : ''}
     <div class="row" style="margin-top:8px;align-items:flex-start"><span class="hint" style="width:70px;align-self:center">抖音链接</span><textarea id="lkt" rows="1" style="width:100%;max-width:640px;${LKH}" placeholder="贴抖音分享的链接或整段分享文字，一行一条"></textarea></div>
     ${LK.kind === 'sr' ? [['lkx', '小红书链接'], ['lkd', '大众点评链接'], ['lkw', '贴图号链接']].map(([id, n]) => `<div class="row" style="margin-top:8px"><span class="hint" style="width:70px">${n}</span><input id="${id}" style="width:100%;max-width:640px;${LKH}" placeholder="同一条内容也发了就贴这里（可空）；会写进飞书「小红书矩阵号-数据」"></div>`).join('') : ''}
