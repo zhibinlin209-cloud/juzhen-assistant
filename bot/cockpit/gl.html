@@ -1042,7 +1042,7 @@ function whoSel(id, cur, brands, ours, others, wide) { const o = (v, t) => `<opt
 const whoVal = a => a.store ? 's:' + a.store : a.brand ? 'b:' + a.brand : '';
 const whoArgs = v => ({ store: /^s:/.test(v) ? v.slice(2) : '', brand: /^b:/.test(v) ? v.slice(2) : '' });
 /* 回收链接（林总 12-14）：两块 抖音素人号 / 抖音矩阵号，贴发好的抖音链接 → 服务器 /api/links 回填进飞书对应的表（素人号表 / 矩阵号表），下面列这一块回收过的记录 */
-const LKH = 'box-sizing:border-box;height:36px;padding:7px 10px;resize:none;overflow:auto;line-height:20px;font:inherit'; /* 素人号五个链接框一样宽一样高（林总 12-14） */
+const LKH = 'box-sizing:border-box;height:36px;min-height:36px;padding:7px 10px;resize:none;overflow:auto;line-height:20px;font:inherit'; /* 素人号五个链接框一样宽一样高（林总 12-14） */
 const LK = { kind: 'sr', person: '', acct: '', form: '' }; const LKF6 = ['品宣视频', '品宣图文', '单图攻略', '攻略美食图文', '攻略逛吃图文', '互动贴']; /* 素人号「内容形式」（12-14 林总），服务器对到飞书「发布内容」 */ const LKN = { sr: '抖音素人号', jz: '抖音矩阵号' }; const LKT = { sr: '飞书「抖音素人号-数据」', jz: '飞书「抖音矩阵号-数据」' };
 async function linksPage(m) {
   const [d, pp] = await Promise.all([api('/api/links'), api('/api/people').catch(() => ({ people: [] }))]);
