@@ -897,7 +897,7 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
   }
 
   // ---------- 结算（林总 2026-11-27）：写手按「通过」篇数，发布按「已发布」篇数；单价在页面上设，外部达人按派发时填的报价 ----------
-  const RATE0 = { writer: 0, staff: 0, kol: 0, self: 0, comment: 0 };
+  const RATE0 = { writer: 0, staff: 0, kol: 0, self: 0, comment: 0, dsr: 0, djz: 0 }; /* dsr / djz：抖音素人号、抖音矩阵号每条（12-14 林总） */
   const rates = () => Object.assign({}, RATE0, META.rates || {});
   function settle(mon) {
     const R = rates(); const P = new Map(); const add = (key, o, item, amt) => { if (!P.has(key)) P.set(key, Object.assign({ key, n: 0, amt: 0, links: 0, items: [] }, o)); const x = P.get(key); x.n++; x.amt += amt; x.links += item.links || 0; x.items.push(item); }; const WU = META.wunit || {};
@@ -908,6 +908,13 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
         add(pk, { role: kind, name: a.who || a.acct, acct: a.acct, unit: kind === '外部达人' ? null : unit, own }, { bid: b.id, no: n.no, title: n.title, day: bjDay(n.pub.at), url: n.pub.url, acct: a.acct, fee: kind === '外部达人' ? unit : unit * links, links }, kind === '外部达人' ? unit : unit * links); } /* 12-14 林总：员工代发、自己的号按发布条数算钱（单价 × 回收的链接条数）；外部达人还是按篇报价 */
     }
     for (const t of tasks()) for (const f of t.floors) if (f.claim && f.done && f.done.ok !== false && bjDay(f.done.at).slice(0, 7) === mon) add('c:' + f.claim.name, { role: '评论', name: f.claim.name, acct: f.claim.acct, unit: R.comment || 0 }, { title: `第${t.no}组 ${f.seat}楼：${f.text}`, day: bjDay(f.done.at), url: t.url, acct: f.claim.acct, fee: R.comment || 0 }, R.comment || 0);
+    /* 12-14 林总：结算分三大块，抖音素人号 / 抖音矩阵号按「回收链接」里交上来、回填成功的链接条数算（月份按交的那天）；同一条链接交两次只算一次 */
+    const seen = new Set();
+    for (const x of (rj(LKF, { list: [] }).list || [])) { if (!x.person || bjDay(x.at).slice(0, 7) !== mon || !/已回填|已更新|视频号已补上/.test(x.st || '')) continue;
+      const urls = String(x.url || '').split(/\s+/).filter(Boolean).filter(u => !seen.has(x.kind + u)); if (!urls.length) continue; urls.forEach(u => seen.add(x.kind + u)); if (x.sph && !seen.has(x.kind + x.sph)) { seen.add(x.kind + x.sph); urls.push(x.sph); }
+      const jz = x.kind === 'jz', key = (jz ? 'dj:' : 'ds:') + x.person, own = WU[key] !== undefined, unit = own ? WU[key] : (jz ? R.djz : R.dsr) || 0;
+      add(key, { role: jz ? '抖音矩阵号' : '抖音素人号', name: x.person, acct: x.acct || '', unit, own }, { title: [x.form, x.region, x.plats].filter(Boolean).join(' · ') || (jz ? '抖音矩阵号' : '抖音素人号'), day: bjDay(x.at), url: urls[0], acct: x.acct || '', fee: unit * urls.length, links: urls.length }, unit * urls.length);
+      const o = P.get(key); if (x.acct && o.acct && !o.acct.split('、').includes(x.acct)) o.acct += '、' + x.acct; else if (x.acct && !o.acct) o.acct = x.acct; }
     const paid = (META.paid || {})[mon] || {};
     return [...P.values()].map(x => Object.assign(x, { paid: paid[x.key] || null })).sort((a, c) => a.role.localeCompare(c.role) || c.amt - a.amt);
   }
@@ -1368,7 +1375,7 @@ ${SAMPLE}
       if (p === '/api/settle' && req.method === 'GET') { if (me.role === 'review') return send(res, 403, '{"ok":false,"error":"审稿账号看不了结算"}'); /* 审稿账号的导航里本来就没有结算，接口也拦上 */ const mon = /^\d{4}-\d{2}$/.test(u.searchParams.get('month') || '') ? u.searchParams.get('month') : bjDay().slice(0, 7); return J(res, { ok: true, month: mon, rates: rates(), rows: settle(mon) }); }
       if (p === '/api/settle' && req.method === 'POST' && isBoss) { const j = JSON.parse(await body(req, 20000));
         if (j.rates) { const R = {}; for (const k of Object.keys(RATE0)) if (j.rates[k] !== undefined) R[k] = Math.max(0, Math.round(+j.rates[k] * 100) / 100 || 0); META.rates = Object.assign(rates(), R); }
-        if (j.wunit && /^[wp]:/.test(j.wunit.key || '') && String(j.wunit.key).length < 200) { META.wunit = META.wunit || {}; const v = String(j.wunit.v ?? '').trim(); if (v === '') delete META.wunit[j.wunit.key]; else META.wunit[j.wunit.key] = Math.max(0, Math.round(+v * 100) / 100 || 0); }
+        if (j.wunit && /^([wp]|d[sj]):/.test(j.wunit.key || '') && String(j.wunit.key).length < 200) { META.wunit = META.wunit || {}; const v = String(j.wunit.v ?? '').trim(); if (v === '') delete META.wunit[j.wunit.key]; else META.wunit[j.wunit.key] = Math.max(0, Math.round(+v * 100) / 100 || 0); }
         if (j.paid && /^\d{4}-\d{2}$/.test(j.month)) { META.paid = META.paid || {}; const m2 = META.paid[j.month] = META.paid[j.month] || {}; if (j.undo) delete m2[j.paid]; else m2[j.paid] = { at: Date.now(), who: me.name, amt: +j.amt || 0 }; }
         saveMeta(); return J(res, { ok: true }); }
       if (p === '/api/ctask' && req.method === 'GET') { const L = tasks().slice(0, 120).map(t => Object.assign({}, t, { floors: t.floors.map(f => Object.assign({}, f, { shot: f.done ? `${t.id}/${f.seat}.jpg` : '' })) })); return J(res, { ok: true, list: L, hall: canWork ? hallUrl() : '', pubs: pubs().filter(x => x.pub).slice(0, 40).map(x => ({ url: x.pub.url, title: x.title, acct: x.acct })), plays: Object.fromEntries(Object.entries(PLAYS).map(([k, v]) => [k, v[0]])) }); }
