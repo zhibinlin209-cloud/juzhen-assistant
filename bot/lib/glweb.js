@@ -1208,7 +1208,7 @@ ${SAMPLE}
       if (sub === '/') return send(res, 200, lkPage(), 'text/html; charset=utf-8');
       if (sub === '/data') { const nm = lp || String(u.searchParams.get('name') || '').trim().slice(0, 30); const mine = nm ? (rj(LKF, { list: [] }).list || []).filter(x => x.kind === kind && x.person === nm).slice(-40).reverse().map(x => ({ d: bjDay(x.at).slice(5), acct: x.acct, url: x.url, st: x.st })) : [];
         let ro = []; try { ro = await roster(); } catch (e) { } const tb = kind === 'jz' ? '抖音矩阵号-数据' : '抖音素人号-数据'; /* 分享填写页也有发布人员、抖音账号下拉（林总 12-14，和电脑端一样从飞书对应表里读） */
-        const allAccts = ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(kind === 'jz' ? '矩阵号' : '素人号')).map(r => ({ acct: r.acct, name: r.name || '' })), people = Object.entries((RO.ppl || {})[tb] || {}).sort((a, c) => c[1] - a[1]).map(x => x[0]);
+        const allAccts = ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(kind === 'jz' ? '矩阵号' : '素人号')).map(r => ({ acct: r.acct, name: r.name || '' })), people = Object.entries((RO.ppl || {})[kind === 'jz' ? '抖音-矩阵号-数据' : '抖音-素人号-数据'] || {}).sort((a, c) => c[1] - a[1]).map(x => x[0]);
         return J(res, { ok: true, kind, kindName: kind === 'jz' ? '抖音矩阵号' : '抖音素人号', table: tb, person: lp || '', accts: nm ? await lkAccts(nm) : [], allAccts: lp ? allAccts.filter(x => x.name === lp) : allAccts, people: lp ? [] : people, mine }); }
       if (sub === '/sub' && req.method === 'POST') { let q = {}; try { q = JSON.parse(await body(req, 1e5) || '{}'); } catch (e) { }
         const nm = lp || String(q.person || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30); if (!nm) return J(res, { ok: false, error: '先填你的名字' });
