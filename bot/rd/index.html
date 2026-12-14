@@ -61,6 +61,7 @@ table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{backgro
 .nms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.it.nm{padding:8px 12px;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chk{display:inline-block;background:#fff3cd;color:#8a5a00;border:1px solid #f0d58a;border-radius:6px;font-size:11px;padding:0 5px;margin-left:4px;vertical-align:middle;font-weight:normal}
 table.pr input{padding:4px 6px}table.vc td,table.vc th{text-align:center;white-space:nowrap}table.vc td:first-child{text-align:left}table.vc td.chg{background:#fff3cd;font-weight:600}tr.tot td{border-top:2px solid #e6dccd}
+.chip{display:inline-block;padding:3px 10px;border:1px solid #ddd;border-left-width:4px;border-radius:14px;font-size:13px;cursor:pointer;background:#fff}.chip.on{background:#8b1a1a;color:#fff;border-color:#8b1a1a}.pbar{height:6px;background:#eee;border-radius:3px;overflow:hidden}.pbar i{display:block;height:100%;background:#2e7d32}table.pjt td{vertical-align:middle}
 #jobbar{position:fixed;right:14px;bottom:14px;z-index:60;max-width:380px;display:flex;flex-direction:column;gap:8px}#jobbar .jb{background:#fff;border:1px solid #e6dccd;border-left:4px solid #c76a00;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px #0002;font-size:14px}#jobbar .jb.ok{border-left-color:#2e7d32}#jobbar .jb.bad{border-left-color:#b71c1c}
 table.bk input{padding:4px 6px;font-size:14px}table.bk .gi img{width:56px;height:56px}
 .roleban{display:flex;align-items:center;gap:10px;border-left:5px solid;border-radius:8px;padding:6px 10px;margin-top:8px}
@@ -621,12 +622,57 @@ async function brandPage() {
 }
 
 /* ---------------- 研发项目 ---------------- */
-const PST = { doing: '在做', pause: '暂停', drop: '不做了', done: '已定稿' };
+const PST = { todo: '未开始', doing: '研发中', trial: '试菜中', done: '已完成', pause: '暂停', drop: '不做了' };
+const PSC = { todo: '#9e9e9e', doing: '#c76a00', trial: '#1f6fb2', done: '#2e7d32', pause: '#757575', drop: '#bdbdbd' };
 async function projPage() {
   const j = await api('projects?b=' + S.b); if (!j.ok) return;
-  $('#main').innerHTML = `<div class="row"><div class="grow sec" style="margin:0">研发项目（${j.items.length}）· 不做审批，只记在研什么、参考了什么、做到哪</div><button class="btn pri" id="np">＋ 新建研发</button></div>
-  ${['doing', 'pause', 'done', 'drop'].map(s => { const L = j.items.filter(p => p.status === s); return L.length ? `<div class="sec">${PST[s]}（${L.length}）</div>${L.map(p => `<div class="card" data-p="${p.id}" style="cursor:pointer"><div class="row"><b class="grow">${esc(p.name)}</b><span class="tg">${BR[p.brand]}</span><span class="mut xs">${fmtD(p.up || p.at)}</span></div><div class="sm mut">${esc(p.note || '')}</div>${p.refCards.length ? `<div class="xs mut">参考：${p.refCards.map(c => esc(c.name)).join('、')}</div>` : ''}</div>`).join('')}` : ''; }).join('') || '<div class="empty">还没有研发项目。在产品库里看到好产品，点「拿来研发」就能建。</div>'}`;
-  $('#main').onclick = e => { const t = e.target; if (t.id === 'np') newProject({}); const c = t.closest('[data-p]'); if (c) openProject(c.dataset.p); };
+  S.pf = S.pf || 'all'; S.pq = S.pq || '';
+  const all = j.items; const cnt = k => all.filter(p => p.status === k).length;
+  const L = all.filter(p => (S.pf === 'all' ? p.status !== 'drop' : p.status === S.pf) && (!S.pq || [p.name, p.cat, p.note, p.adjust].join(' ').includes(S.pq)));
+  const seqN = p => { const n = parseFloat(p.seq); return isNaN(n) ? 1e9 : n; };
+  L.sort((a, b) => seqN(a) - seqN(b) || (b.up || b.at) - (a.up || a.at));
+  const cats = []; L.forEach(p => { const c = p.cat || '其他'; if (!cats.includes(c)) cats.push(c); });
+  const stSel = p => `<select class="pst" data-pst="${p.id}" style="width:auto;padding:3px 6px;border-left:4px solid ${PSC[p.status] || '#999'}">${Object.entries(PST).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>`;
+  $('#main').innerHTML = `<div class="row"><div class="grow sec" style="margin:0">研发项目（${all.length}）· 一道菜一个，标好 未开始 / 研发中 / 试菜中 / 已完成</div><button class="btn" id="pimp">📥 导入研发表（Excel / Word）</button><button class="btn pri" id="np">＋ 新建研发</button></div>
+    <div class="row" style="margin:8px 0;flex-wrap:wrap"><span class="chip ${S.pf === 'all' ? 'on' : ''}" data-pf="all">全部 ${all.filter(p => p.status !== 'drop').length}</span>${Object.entries(PST).map(([k, v]) => cnt(k) ? `<span class="chip ${S.pf === k ? 'on' : ''}" data-pf="${k}" style="border-color:${PSC[k]}">${v} ${cnt(k)}</span>` : '').join('')}<input type="text" id="pq" value="${esc(S.pq)}" placeholder="搜菜名、分类、调整方向…" style="max-width:240px"></div>
+    ${L.length ? cats.map(c => { const G = L.filter(p => (p.cat || '其他') === c); return `<div class="card"><div class="rgh"><b>${esc(c)}</b> <span class="mut sm">${G.length} 道</span></div><table class="rc pjt">${G.map(p => `<tr data-p="${p.id}" style="cursor:pointer"><td class="xs mut" style="width:32px">${esc(p.seq || '')}</td><td><b>${esc(p.name)}</b>${p.store ? ` <span class="xs mut">${esc(p.store)}</span>` : ''}${p.adjust ? `<div class="xs mut">${esc(p.adjust)}</div>` : p.note ? `<div class="xs mut">${esc(p.note.slice(0, 60))}</div>` : ''}</td><td class="sm" style="width:110px">${esc(p.price || '')}</td><td style="width:90px">${p.progress != null ? `<div class="pbar"><i style="width:${p.progress}%"></i></div><span class="xs mut">${p.progress}%</span>` : ''}</td><td style="width:100px">${stSel(p)}</td></tr>`).join('')}</table></div>`; }).join('') : `<div class="empty">${all.length ? '这个状态下没有' : '还没有研发项目。可以点「📥 导入研发表」把现在的研发进度表导进来，或者在产品库里点「拿来研发」'}</div>`}`;
+  const M = $('#main');
+  M.onchange = async e => { const t = e.target; if (t.dataset.pst) { e.stopPropagation(); const r = await api('project', { id: t.dataset.pst, status: t.value }); if (r.ok) { toast('改成「' + PST[t.value] + '」'); projPage(); } } };
+  M.oninput = e => { if (e.target.id === 'pq') { clearTimeout(S.pqT); S.pqT = setTimeout(() => { S.pq = e.target.value.trim(); projPage().then(() => { const i = $('#pq'); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } }); }, 400); } };
+  M.onclick = e => { const t = e.target; if (t.closest('select')) return; if (t.id === 'np') return newProject({}); if (t.id === 'pimp') return projImport(); if (t.dataset.pf) { S.pf = t.dataset.pf; return projPage(); } const c = t.closest('[data-p]'); if (c) openProject(c.dataset.p); };
+}
+async function projImport() {
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>📥 导入研发表</h2><div class="sm mut">传现在用的研发进度表（Excel .xlsx 或 Word .docx）。一道菜一个研发项目；同一个品牌里已经有同名的，就更新状态、进度和调整方向，不重复建。导入前先给你看一遍。</div></div><div class="bd"><div class="card">
+    <div class="sec">给哪个品牌</div><select id="ib"><option value="yj" ${S.b === 'yj' ? 'selected' : ''}>粤迹</option><option value="yes" ${S.b === 'yes' ? 'selected' : ''}>也是大排档</option></select>
+    <div class="sec">哪家店 / 哪一批（可空）</div><input type="text" id="is" placeholder="比如：卓悦INTOWN">
+    <div class="sec">选文件</div><input type="file" id="if" accept=".xlsx,.docx,.csv,.txt"><div class="row" style="margin-top:10px"><button class="btn pri" id="igo">读一下</button><span class="sm mut" id="ipg"></span></div></div><div id="ires"></div></div>`);
+  o.querySelector('#igo').onclick = async e => {
+    const f = o.querySelector('#if').files[0]; if (!f) return toast('先选文件');
+    e.target.disabled = true; o.querySelector('#ipg').textContent = '正在读…（Excel 有表头的几秒；Word 要 AI 整理，半分钟左右）';
+    const r = await api('pjparse', { file: { name: f.name, data: await fileData(f) } }); e.target.disabled = false; o.querySelector('#ipg').textContent = '';
+    if (!r.ok) return;
+    const m = (r.title || '').match(/([一-龥A-Za-z0-9]+)\s*[0-9]+\s*款/); if (m && !o.querySelector('#is').value) o.querySelector('#is').value = (r.title.match(/·\s*([^\s　｜]+)/) || [])[1] || '';
+    const rows = r.rows; const sc = k => rows.filter(x => x.status === k).length;
+    o.querySelector('#ires').innerHTML = `<div class="card"><div class="row"><b class="grow">读出来 ${rows.length} 道（${r.how}）</b><label class="sm"><input type="checkbox" id="iall" checked> 全选</label></div>
+      <div class="sm mut" style="margin:4px 0 8px">${esc(r.title || '')}<br>${Object.entries(PST).map(([k, v]) => sc(k) ? `${v} ${sc(k)}` : '').filter(Boolean).join(' · ')}。状态可以在这里先改，导入以后也能随时改。</div>
+      <div style="max-height:55vh;overflow:auto"><table class="rc"><tr><th></th><th>序号</th><th>分类</th><th>菜品</th><th>单价</th><th>状态</th><th>进度</th><th>调整方向</th></tr>
+      ${rows.map((x, i) => `<tr data-i="${i}"><td><input type="checkbox" data-on checked></td><td class="xs">${esc(x.seq || '')}</td><td class="xs">${esc(x.cat || '')}</td><td><b>${esc(x.name)}</b>${x.note ? `<div class="xs mut">${esc(x.note.slice(0, 50))}</div>` : ''}</td><td class="xs">${esc(x.price || '')}</td><td><select data-s style="width:auto;padding:2px">${Object.entries(PST).map(([k, v]) => `<option value="${k}" ${x.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select><div class="xs mut">${esc(x.statusRaw || '')}</div></td><td class="xs">${x.progress != null ? Math.round(x.progress) + '%' : ''}</td><td class="xs">${esc(x.adjust || '')}</td></tr>`).join('')}</table></div>
+      <div class="row" style="margin-top:10px"><button class="btn pri" id="iok">导入</button></div></div>`;
+    const R = o.querySelector('#ires');
+    R.onchange = ev => { if (ev.target.id === 'iall') R.querySelectorAll('[data-on]').forEach(c => { c.checked = ev.target.checked; }); };
+    R.querySelector('#iok').onclick = async ev => {
+      const pick = [...R.querySelectorAll('tr[data-i]')].filter(tr => tr.querySelector('[data-on]').checked).map(tr => Object.assign({}, rows[tr.dataset.i], { status: tr.querySelector('[data-s]').value }));
+      if (!pick.length) return toast('一道都没勾');
+      ev.target.disabled = true; const rr = await api('pjimport', { brand: o.querySelector('#ib').value, store: o.querySelector('#is').value.trim(), src: f.name, rows: pick });
+      if (!rr.ok) { ev.target.disabled = false; return; }
+      toast(`导入了：新建 ${rr.n} 道${rr.up ? '，更新 ' + rr.up + ' 道' : ''}`, 4000); o.remove(); S.pf = 'all'; location.hash = 'proj'; projPage();
+    };
+  };
+}
+async function pjEdit(p) {
+  const F = [['cat', '分类'], ['price', '单价'], ['band', '价格带'], ['progress', '试菜进度（%）'], ['owner', '负责人'], ['store', '哪家店 / 哪一批'], ['note', '产品和工艺特点'], ['adjust', '不通过原因 · 调整方向']];
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>改资料：${esc(p.name)}</h2></div><div class="bd"><div class="card"><div class="sec">菜名</div><input type="text" data-k="name" value="${esc(p.name)}">${F.map(([k, n]) => `<div class="sec">${n}</div>${k === 'note' || k === 'adjust' ? `<textarea data-k="${k}">${esc(p[k] || '')}</textarea>` : `<input type="text" data-k="${k}" value="${esc(p[k] ?? '')}">`}`).join('')}<div class="row" style="margin-top:10px"><button class="btn pri" id="ok">保存</button></div></div></div>`);
+  o.querySelector('#ok').onclick = async () => { const b = { id: p.id }; o.querySelectorAll('[data-k]').forEach(el => { b[el.dataset.k] = el.value.trim(); }); const r = await api('project', b); if (r.ok) { toast('改好了'); o.remove(); openProject(p.id); projPage(); } };
 }
 function newProject(o0) {
   const o = modal(`<button class="x">×</button><div class="hd"><h2>新建研发</h2></div><div class="bd"><div class="card"><div class="sec">做什么菜</div><input type="text" id="nm" value="${esc(o0.name || '')}"><div class="sec">给哪个品牌</div><select id="br"><option value="">请选</option><option value="yes" ${S.b === 'yes' ? 'selected' : ''}>也是大排档</option><option value="yj" ${S.b === 'yj' ? 'selected' : ''}>粤迹</option></select><div class="sec">一句话说明（为什么做、想做成什么样）</div><textarea id="nt"></textarea><div id="mic" style="margin:6px 0"></div><div class="sec">负责人</div><input type="text" id="ow" value="${esc(ME.role === 'rd' ? ME.name : '')}">${o0.ref ? '<div class="sm mut" style="margin-top:6px">会把刚才那道菜带进来当参考。</div>' : ''}<div class="row" style="margin-top:10px"><button class="btn pri" id="ok">建好</button></div></div></div>`);
@@ -636,11 +682,14 @@ function newProject(o0) {
 async function openProject(id) {
   const j = await api('projects?b=all'); const p = (j.items || []).find(x => x.id === id); if (!p) return;
   document.querySelectorAll('.ov[data-p]').forEach(o => o.remove());
-  const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(p.name)}</h2><div class="sm mut">${BR[p.brand]} · ${PST[p.status]} · 负责人 ${esc(p.owner || '—')} · ${esc(p.by)} ${fmtD(p.at)} 建</div></div><div class="bd">
-    <div class="card"><div class="sm" style="white-space:pre-wrap">${esc(p.note || '没写说明')}</div><div class="row" style="margin-top:8px">${Object.entries(PST).filter(([k]) => k !== p.status && k !== 'done').map(([k, v]) => `<button class="btn sm" data-st="${k}">${v}</button>`).join('')}${p.status !== 'done' ? '<button class="btn sm pri" id="fin">✅ 定稿</button>' : ''}${p.finalItem ? `<button class="btn sm" data-it="${p.finalItem}">打开产品档案</button>` : ''}</div></div>
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(p.name)}</h2><div class="sm mut">${BR[p.brand]}${p.store ? ' · ' + esc(p.store) : ''}${p.cat ? ' · ' + esc(p.cat) : ''} · 负责人 ${esc(p.owner || '—')} · ${esc(p.by)} ${fmtD(p.at)} 建</div></div><div class="bd">
+    <div class="card"><div class="row"><span class="sm">状态</span><select id="pst" style="width:auto;border-left:4px solid ${PSC[p.status] || '#999'}">${Object.entries(PST).map(([k, v]) => `<option value="${k}" ${p.status === k ? 'selected' : ''}>${v}</option>`).join('')}</select>${p.progress != null ? `<span class="sm">试菜进度 ${p.progress}%</span>` : ''}<span class="grow"></span><button class="btn sm" id="pedit">改资料</button></div>
+      <div class="stats" style="margin-top:8px">${[['单价', p.price], ['价格带', p.band]].filter(x => x[1]).map(([k, v]) => `<div class="stat"><div class="xs mut">${k}</div><b>${esc(v)}</b></div>`).join('')}</div>
+      <div class="sm" style="white-space:pre-wrap;margin-top:6px"><b>产品和工艺特点：</b>${esc(p.note || '没写')}</div>${p.adjust ? `<div class="warn" style="margin-top:6px"><b>不通过原因 · 调整方向：</b>${esc(p.adjust)}</div>` : ''}<div class="row" style="margin-top:8px">${!p.finalItem ? '<button class="btn sm pri" id="fin">✅ 定稿，建产品档案</button>' : ''}${p.finalItem ? `<button class="btn sm" data-it="${p.finalItem}">打开产品档案</button>` : ''}</div></div>
     <div class="card" id="pvbox"></div>
     <div class="sec">参考的产品（${p.refCards.length}）</div><div class="grid">${p.refCards.map(itemCard).join('')}</div><div class="xs mut">在产品库任意一道菜里点「拿来研发」可以继续加参考。</div>
     <div class="sec">记录</div><div class="card">${(p.log || []).slice().reverse().map(l => `<div class="sm">${fmtD(l.at)} <b>${esc(l.by)}</b>：${esc(l.what)}</div>`).join('') || '<div class="mut sm">还没有记录</div>'}<div class="row" style="margin-top:8px"><input type="text" id="say" class="grow" placeholder="记一句（试吃意见、改了什么…）"><button class="btn" id="sayok">记下</button></div><div id="mic" style="margin-top:6px"></div></div></div>`);
+  o.querySelector('#pst').onchange = async e => { const r = await api('project', { id, status: e.target.value }); if (r.ok) { toast('改成「' + PST[e.target.value] + '」'); openProject(id); if (S.tab === 'proj') projPage(); } };
   o.dataset.p = id; let PV = []; pjVersions(p, o.querySelector('#pvbox')).then(v => { PV = v; });
   o.querySelector('#mic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '试吃反馈、研发记录' }, a)); if (r.ok) o.querySelector('#say').value = r.text; }));
   o.onclick = async e => { const t = e.target; if (t.classList.contains('x') || t === o) return o.remove();
@@ -649,6 +698,7 @@ async function openProject(id) {
     if (t.dataset.st) { const why = prompt('写一句原因（可空）'); if (why === null) return; await api('project', { id, status: t.dataset.st, why }); openProject(id); }
     if (t.id === 'sayok') { const s = o.querySelector('#say').value.trim(); if (!s) return; await api('project', { id, say: s }); openProject(id); }
     if (t.id === 'fin') finalize(p, PV);
+    if (t.id === 'pedit') pjEdit(p);
   };
 }
 async function finalize(p, PV) {

@@ -415,6 +415,33 @@ function setPrice(p, by) {
   if (x.amt !== amt || x.q !== q || x.u !== u) { if (x.amt != null) x.hist = [...(x.hist || []), { amt: x.amt, q: x.q, u: x.u, at: x.at, by: x.by }].slice(-20); x.amt = amt; x.q = q; x.u = u; x.at = now(); x.by = by; }
   return x;
 }
+/* 研发项目状态（林总 12-14：每道菜标 未开始 / 研发中 / 试菜中 / 已完成） */
+const PJ_ST = { todo: '未开始', doing: '研发中', trial: '试菜中', done: '已完成', pause: '暂停', drop: '不做了' };
+function pjStatusOf(t) { t = String(t || ''); if (/通过|完成|定稿|上线/.test(t)) return 'done'; if (/试菜|试吃|测试/.test(t)) return 'trial'; if (/暂停|搁置/.test(t)) return 'pause'; if (/不做|放弃|取消|淘汰/.test(t)) return 'drop'; if (/研发|进行|在做/.test(t)) return 'doing'; if (/未开始|没开始|待/.test(t) || !t.trim()) return 'todo'; return 'doing'; }
+async function pjParse(file) {
+  const ext = String(file.name || '').toLowerCase().split('.').pop(); const buf = Buffer.from(String(file.data || '').replace(/^data:[^,]*,/, ''), 'base64');
+  if (ext === 'xlsx') {
+    const { readXlsx } = require('../lib/xlsx'); const rows = readXlsx(buf).map(r => (r || []).map(c => String(c == null ? '' : c).trim()));
+    const hi = rows.findIndex(r => r.some(c => /^(菜品|菜名|产品|品名|菜品名称)$/.test(c)));
+    if (hi >= 0) { /* 有表头的照表头认列，不过 AI，一行不漏 */
+      const H = rows[hi]; const col = re => H.findIndex(c => re.test(c));
+      const C = { seq: col(/^序号|^编号/), cat: col(/分类|品类|类别/), name: col(/^(菜品|菜名|产品|品名|菜品名称)$/), price: col(/单价|售价|价格$/), note: col(/特点|工艺|描述|说明|做法/), statusRaw: col(/状态/), progress: col(/进度/), adjust: col(/原因|调整|意见|问题|备注/), band: col(/价格带/) };
+      let cat = ''; const out = [];
+      for (const r of rows.slice(hi + 1)) {
+        const g = k => C[k] >= 0 ? r[C[k]] || '' : ''; if (C.cat >= 0 && g('cat')) cat = g('cat'); const name = g('name'); if (!name) continue;
+        let pg = g('progress').replace('%', ''); pg = pg === '' || isNaN(+pg) ? null : (+pg <= 1 ? +pg * 100 : +pg);
+        out.push({ seq: g('seq'), cat, name, price: g('price'), note: g('note'), statusRaw: g('statusRaw'), status: pjStatusOf(g('statusRaw')), progress: pg, adjust: g('adjust'), band: g('band') });
+      }
+      const title = rows.slice(0, hi).map(r => r.filter(Boolean).join(' ')).filter(Boolean).join('｜').slice(0, 200);
+      return { rows: out, title, how: '按表头读' };
+    }
+    var text = rows.filter(r => r.some(Boolean)).slice(0, 600).map(r => r.join('\t')).join('\n');
+  } else if (ext === 'docx') text = docxText(buf); else if (ext === 'csv' || ext === 'txt') text = buf.toString('utf8');
+  else throw new Error('读不了这种文件：Excel 要 .xlsx（老的 .xls 另存为 .xlsx），Word 要 .docx');
+  if (!String(text || '').trim()) throw new Error('文件里没读到字');
+  const r = await llmJSON(`下面是餐厅的菜品研发进度资料。逐道菜列出：序号、分类、菜名、单价（照原文）、产品和工艺特点、研发状态原文、试菜进度（百分数，原文是 0.9 就写 90，没写留空）、不通过原因或调整方向、价格带。${RULE}输出 JSON：{"rows":[{"seq":"","cat":"","name":"","price":"","note":"","statusRaw":"","progress":null,"adjust":"","band":""}],"title":"资料标题"}\n\n${String(text).slice(0, 30000)}`, '你是餐饮公司的资料整理员，只整理原文，不编造。');
+  return { rows: (r.rows || []).filter(x => x && x.name).map(x => Object.assign(x, { status: pjStatusOf(x.statusRaw) })), title: String(r.title || '').slice(0, 200), how: 'AI 整理' };
+}
 async function aiRecipeFromText(text, cur) {
   const ctx = cur ? `\n这道菜当前版本的配料（口述里只说了改动的部分，没提到的配料沿用当前版本，照原样带上）：${JSON.stringify(cur.groups)}\n当前步骤：${String(cur.steps || '').slice(0, 1500)}` : '';
   const r = await llmJSON(`把下面的研发记录整理成配方 JSON。${RULE}${ctx}\n成本：原文说了某样东西花多少钱，写进那一行的 cost（元）；原文说了原材料的单价（比如「盐 500 克 2 块」「乳鸽一只 18 块」），另外写进 prices。说的是一类东西的总价（比如「盐这些调味料大概 2 块 8」），就单独一行（名字照原话，比如「调味料（盐等）」）只写 cost，不编用量。\n输出格式：${RECIPE_SHAPE}\n另外加一个字段 "changes": ["这次口述/文字里明确说到的改动，一条一句"]。\n\n原文：\n${String(text).slice(0, 12000)}`);
@@ -575,13 +602,31 @@ const server = http.createServer(async (req, res) => {
       if (a === 'brand' && POST) { const b = await jbody(req, 1e6); let br = b.id ? DB.brands.find(x => x.id === b.id) : null; if (!br) { if (!b.name) throw new Error('品牌名不能空'); br = { id: nid('b'), at: now(), by: me.name }; DB.brands.push(br); } for (const k of ['name', 'positioning', 'avg', 'signature', 'notes', 'audience']) if (b[k] !== undefined) br[k] = String(b[k]).slice(0, 2000); save('brands'); return R({ ok: true, id: br.id }); }
       if (a === 'visit' && POST) { const b = await jbody(req, 1e6); let v = b.id ? DB.visits.find(x => x.id === b.id) : null; if (!v) { if (!b.brandId) throw new Error('要先选品牌'); v = { id: nid('v'), brandId: b.brandId, at: now(), by: me.name }; DB.visits.push(v); } for (const k of ['date', 'store', 'city', 'area', 'takeaway', 'menu', 'experience']) if (b[k] !== undefined) v[k] = String(b[k]).slice(0, 5000); save('visits'); return R({ ok: true, id: v.id }); }
       if (a === 'projects' && !POST) return R({ ok: true, items: DB.projects.filter(x => q.get('b') === 'all' || !q.get('b') || x.brand === q.get('b')).sort((x, y) => (y.up || y.at) - (x.up || x.at)).map(pj => ({ ...pj, refCards: (pj.refs || []).map(id => { const x = DB.items.find(y => y.id === id) || WEB.items.find(y => y.id === id); return x ? card(x) : { id, name: '（已不在库里）' }; }) })) });
+      if (a === 'pjparse' && POST) { /* 林总 12-14：导入研发进度表（Excel / Word），先拆出来给页面核对 */ const b = await jbody(req, 25e6); return R(Object.assign({ ok: true }, await pjParse(b.file || {}))); }
+      if (a === 'pjimport' && POST) { /* 核对后导入：同品牌同名的研发更新，没有的新建（一道菜一个研发项目） */
+        const b = await jbody(req, 4e6); if (!BRANDS[b.brand]) throw new Error('要选给哪个品牌'); let n = 0, up = 0;
+        for (const r of (b.rows || []).slice(0, 500)) {
+          const name = String(r.name || '').trim().slice(0, 40); if (!name) continue;
+          let pj = DB.projects.find(x => x.brand === b.brand && x.name === name && x.status !== 'drop'); const isNew = !pj;
+          if (!pj) { pj = { id: nid('p'), name, brand: b.brand, status: 'todo', refs: [], log: [], at: now(), by: me.name }; DB.projects.push(pj); n++; } else up++;
+          for (const k of ['cat', 'price', 'note', 'adjust', 'band', 'seq']) if (r[k] != null && String(r[k]).trim() !== '') pj[k] = String(r[k]).trim().slice(0, 2000);
+          if (b.store) pj.store = String(b.store).slice(0, 60);
+          if (r.progress != null && r.progress !== '' && !isNaN(+r.progress)) pj.progress = Math.max(0, Math.min(100, Math.round(+r.progress)));
+          const st = PJ_ST[r.status] ? r.status : pjStatusOf(r.statusRaw);
+          if (st && st !== pj.status) { if (!isNew) pj.log.push({ at: now(), by: me.name, what: `状态改成「${PJ_ST[st]}」（导入研发表）` }); pj.status = st; }
+          pj.log.push({ at: now(), by: me.name, what: (isNew ? '从研发表导入' : '研发表更新') + (b.src ? '：' + String(b.src).slice(0, 40) : '') + (r.adjust ? '｜' + String(r.adjust).slice(0, 200) : '') }); pj.up = now();
+        }
+        save('projects'); log(`${me.name} 导入研发表：新建 ${n}、更新 ${up}`); return R({ ok: true, n, up });
+      }
       if (a === 'project' && POST) {
         const b = await jbody(req, 1e6); let pj = b.id ? DB.projects.find(x => x.id === b.id) : null;
         if (!pj) { if (!b.name) throw new Error('名字不能空'); if (!BRANDS[b.brand]) throw new Error('要选给哪个品牌做'); pj = { id: nid('p'), status: 'doing', refs: [], log: [], at: now(), by: me.name }; DB.projects.push(pj); }
-        for (const k of ['name', 'brand', 'owner', 'note']) if (b[k] !== undefined) pj[k] = String(b[k]).slice(0, 2000);
+        for (const k of ['name', 'brand', 'owner', 'note', 'cat', 'price', 'adjust', 'band', 'store', 'seq']) if (b[k] !== undefined) pj[k] = String(b[k]).slice(0, 2000);
+        if (b.progress !== undefined) pj.progress = b.progress === '' || b.progress == null ? null : Math.max(0, Math.min(100, Math.round(+b.progress)));
         if (b.addRef) { if (!pj.refs.includes(b.addRef)) pj.refs.push(b.addRef); }
         if (b.delRef) pj.refs = pj.refs.filter(x => x !== b.delRef);
-        if (b.status && b.status !== pj.status) { pj.log.push({ at: now(), by: me.name, what: `状态改成「${{ doing: '在做', pause: '暂停', drop: '不做了', done: '已定稿' }[b.status]}」` + (b.why ? '：' + b.why : '') }); pj.status = b.status; }
+        if (b.status && b.status !== pj.status) { if (!PJ_ST[b.status]) throw new Error('状态不对'); pj.log.push({ at: now(), by: me.name, what: `状态改成「${PJ_ST[b.status]}」` + (b.why ? '：' + b.why : '') }); pj.status = b.status; }
+        pj.up = now();
         if (b.say) pj.log.push({ at: now(), by: me.name, what: String(b.say).slice(0, 1000) });
         if (b.finalize) { /* 定稿：新菜建档（待上架），老菜生成新版本；不自动变在售 */
           let x = b.finalize.itemId ? DB.items.find(y => y.id === b.finalize.itemId && y.src === 'in') : null;
@@ -677,4 +722,4 @@ server.listen(PORT, '127.0.0.1', () => log(`已启动（本机 ${PORT} 端口）
 setTimeout(syncWeb, 20e3); setInterval(syncWeb, 3600e3);
 setTimeout(backup, 60e3); setInterval(backup, 3600e3);
 process.on('uncaughtException', e => log('出错：' + (e.stack || e.message).slice(0, 400)));
-module.exports = { _t: { autoTags, band, conceptOf, search, diffRec, addVersion, DB } };
+module.exports = { _t: { autoTags, band, conceptOf, search, diffRec, addVersion, pjParse, pjStatusOf, DB } };
