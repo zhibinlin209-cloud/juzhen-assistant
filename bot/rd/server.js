@@ -96,6 +96,37 @@ function cookieUser(req) {
   const u = DB.users.find(x => x.id === uid); if (!u || u.off || String(u.sv || 1) !== sv) return null; return u;
 }
 /* 林总 12-14 批量录入：探店菜单（target=brand）和公司总库（target=lib）共用。图片一页一次（PDF 在页面里先转成图）；Excel / Word / 文本整份读。AI 只拆出原文写了的，核对后才入库 */
+/* 批量入库（核对后点入库、后台读完自动入库都走这里）。总库：同名已在总库就更新价格/图、补品牌；探店：每道进这个品牌的探店库，菜单原图记一条探店记录 */
+function saveLib(by, b) {
+const brands = (b.brands || []).filter(k => BRANDS[k]); let n = 0, up = 0;
+  const st = ['sale', 'dev', 'ready'].includes(b.status) ? b.status : 'dev';
+  for (const d of (b.dishes || []).slice(0, 400)) {
+    const name = String(d.name || '').trim().slice(0, 40); if (!name) continue;
+    let img = ''; const mm = String(d.crop || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (mm) img = saveFile(Buffer.from(String(d.crop).replace(/^data:[^,]*,/, ''), 'base64'), mm[1] === 'jpeg' ? 'jpg' : mm[1], 'img').f;
+    const price = d.price === '' || d.price == null || isNaN(+d.price) ? null : +d.price; const src = String(b.src || '批量录入').slice(0, 40);
+    const old = DB.items.find(x => x.src === 'in' && !x.hide && !x.base && x.name === name);
+    if (old) { if (price != null) old.price = price; if (img) old.imgs = [img, ...(old.imgs || [])].slice(0, 20); if (brands.length) setBrands(old, [...brandsOf(old), ...brands]); (old.hist = old.hist || []).push({ at: now(), by, what: src + '：更新价格/图/品牌' }); up++; continue; }
+    const at = autoTags(name); const x = { id: nid('i'), src: 'in', brand: null, name, rawName: name, price, unit: String(d.unit || '份').slice(0, 10), status: st, concept: conceptOf(name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat: String(d.cat || '').slice(0, 10) || at.cat, role: ['君', '臣', '佐', '使'].includes(d.role) ? d.role : '', scene: [] }, tagsSrc: { other: '按菜名自动' + (d.cat ? '，分类看原文' : '') }, check: d.unsure ? 'AI 读的时候拿不准，核对一下菜名和价格' : '', ai: !!b.ai, imgs: img ? [img] : [], files: b.file ? [String(b.file).slice(0, 40)] : [], at: now(), by, hist: [{ at: now(), by, what: src }] };
+    setBrands(x, brands); DB.items.push(x); n++;
+  }
+  save('items'); log(`${by} 批量录入总库：新增 ${n} 道、更新 ${up} 道`); return { n, up };
+}
+function saveBrand(by, b) {
+const br = DB.brands.find(x => x.id === b.brandId); if (!br) throw new Error('要先选是哪个品牌');
+  const pages = (b.pages || []).filter(f => /^img\/[0-9a-f]{16}\.(jpg|png|webp)$/.test(f)).slice(0, 10);
+  const v = { id: nid('v'), brandId: br.id, date: today(), store: String(b.store || '').slice(0, 60), city: '', area: '', takeaway: '', menus: pages, source: `上传菜单 ${pages.length} 页`, at: now(), by }; DB.visits.push(v);
+  let n = 0, up = 0;
+  for (const d of (b.dishes || []).slice(0, 300)) {
+    const name = String(d.name || '').trim().slice(0, 40); if (!name) continue;
+    let img = ''; const mm = String(d.crop || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (mm) img = saveFile(Buffer.from(String(d.crop).replace(/^data:[^,]*,/, ''), 'base64'), mm[1] === 'jpeg' ? 'jpg' : mm[1], 'img').f;
+    const price = d.price === '' || d.price == null || isNaN(+d.price) ? null : +d.price;
+    const old = DB.items.find(x => x.src === 'brand' && x.brandId === br.id && !x.hide && x.name === name);
+    if (old) { if (price != null) old.price = price; if (d.priceRaw) old.priceRaw = String(d.priceRaw).slice(0, 40); if (img) old.imgs = [img, ...(old.imgs || [])].slice(0, 20); (old.hist = old.hist || []).push({ at: now(), by, what: '上传菜单更新价格/图' }); up++; continue; }
+    const at = autoTags(name); const cat = String(d.cat || '').slice(0, 10) || at.cat;
+    DB.items.push({ id: nid('i'), src: 'brand', brand: null, brandId: br.id, visitId: v.id, name, rawName: name, price, priceRaw: String(d.priceRaw || '').slice(0, 40), unit: String(d.unit || '份').slice(0, 10), concept: conceptOf(name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat, scene: [] }, tagsSrc: { other: '按菜名自动' + (d.cat ? '，分类看菜单' : '') }, notes: '', check: d.unsure ? 'AI 读的时候拿不准，核对一下菜名和价格' : '', ai: !!b.ai, imgs: img ? [img] : [], menuPage: String(d.page || ''), at: now(), by, hist: [{ at: now(), by, what: '上传菜单录入' }] }); n++;
+  }
+  save('items', 'visits'); log(`${by} 上传 ${br.name} 菜单 ${pages.length} 页：新增 ${n} 道、更新 ${up} 道`); return { n, up };
+}
 async function readMenu(b) {
   const lib = b.target === 'lib'; const br = lib ? null : DB.brands.find(x => x.id === b.brandId); if (!lib && !br) throw new Error('要先选是哪个品牌');
   const has = new Set(DB.items.filter(x => !x.hide && (lib ? x.src === 'in' && !x.base : x.src === 'brand' && x.brandId === br.id)).map(x => x.name));
@@ -122,7 +153,12 @@ async function readMenu(b) {
   return { file: file ? file.f : '', dishes, warn: (r.warn || []).map(String).slice(0, 10) };
 }
 /* 后台读（林总 12-14：传完就能关窗口；一页菜多的要读一两分钟，网页连着等会被网关断掉）。一次只跑一份，服务器重启后接着读 */
-let JOB_RUN = false;
+let JOB_RUN = false, CV = undefined;
+async function cropSrv(rel, box) { /* 按 AI 给的千分比位置从菜单原图裁菜图（服务器上有 @napi-rs/canvas；没有就不裁） */
+  if (CV === undefined) { try { CV = require('@napi-rs/canvas'); } catch (e) { CV = null; log('没有 canvas，后台读菜单不裁菜图'); } }
+  if (!CV || !box) return '';
+  try { const im = await CV.loadImage(fs.readFileSync(path.join(UP, rel))); const x = box[0] / 1000 * im.width, y = box[1] / 1000 * im.height, w = (box[2] - box[0]) / 1000 * im.width, h = (box[3] - box[1]) / 1000 * im.height; const k = Math.min(1, 600 / Math.max(w, h)); const c = CV.createCanvas(Math.max(1, Math.round(w * k)), Math.max(1, Math.round(h * k))); c.getContext('2d').drawImage(im, x, y, w, h, 0, 0, c.width, c.height); return 'data:image/jpeg;base64,' + c.toBuffer('image/jpeg', 82).toString('base64'); } catch (e) { return ''; }
+}
 async function jobKick() {
   if (JOB_RUN) return; JOB_RUN = true;
   try {
@@ -140,13 +176,22 @@ async function jobKick() {
         } catch (e) { j.warns.push(it.label + ' 没读出来：' + String(e.message).slice(0, 120)); }
         j.done++; save('jobs');
       }
-      j.state = j.rows.length ? 'done' : 'fail'; j.end = now(); save('jobs');
-      log(`后台读完 ${j.label}：${j.rows.length} 道${j.warns.length ? '，' + j.warns.length + ' 条提示' : ''}`);
+      /* 林总 12-14：读完直接入库，不用再点确认；拿不准的在卡片上标「待核对」 */
+      if (j.rows.length) {
+        try {
+          const dishes = []; for (const d of j.rows) dishes.push(Object.assign({}, d, { crop: d.box && d.page ? await cropSrv(d.page, d.box) : '' }));
+          const pages = j.items.filter(x => x.img).map(x => x.f);
+          const r = j.target === 'lib' ? saveLib(j.by, { dishes, brands: j.brands, status: j.status, file: (j.items[0] || {}).f || '', src: '批量录入（' + j.items.map(x => x.label).join('、').slice(0, 30) + '）', ai: 1 }) : saveBrand(j.by, { brandId: j.brandId, store: j.store, pages, dishes, ai: 1 });
+          j.n = r.n; j.up = r.up; j.unsure = j.rows.filter(d => d.unsure).length; j.state = 'saved';
+        } catch (e) { j.state = 'fail'; j.warns.push('入库没成功：' + String(e.message).slice(0, 120)); }
+      } else j.state = 'fail';
+      j.end = now(); save('jobs');
+      log(`后台读完 ${j.label}：读出 ${j.rows.length} 道${j.state === 'saved' ? `，新增 ${j.n}、更新 ${j.up}` : ''}${j.warns.length ? '，' + j.warns.length + ' 条提示' : ''}`);
     }
   } catch (e) { log('后台读菜单出错：' + e.message); }
   JOB_RUN = false;
 }
-setTimeout(() => { DB.jobs = (DB.jobs || []).filter(j => now() - j.at < 30 * 86400e3).slice(-100); jobKick(); }, 3000);
+setTimeout(() => { DB.jobs = (DB.jobs || []).filter(j => now() - j.at < 30 * 86400e3).slice(-100); DB.jobs.forEach(j => { if (j.state === 'done') j.state = 'run'; }); /* 上一版读完要人点入库的，改成接着自动入库 */ jobKick(); }, 3000);
 const FAIL = new Map();
 const canMoney = u => u && (u.role === 'boss' || u.role === 'gm');
 const canEdit = u => !!u; /* 三个角色都能录、能改资料（不做审批） */
@@ -274,6 +319,7 @@ function webProds(q) {
 function card(x) {
   const c = { id: x.id, src: x.src, name: x.name, concept: x.concept, price: x.price, priceRaw: x.priceRaw, unit: x.unit, tags: x.tags, brand: x.brand, brands: x.src === 'in' ? brandsOf(x) : undefined, status: x.status, band: band(x.price, x.src === 'in' ? (x.brand || 'yes') : 'other') };
   if (x.src === 'in') { const p = x.perf || {}; c.perf = p.yq != null ? { avg: p.avg, pen: p.pen, ptrend: p.ptrend, rf_rate: p.rf_rate, zrate: p.zrate } : null; c.hasRecipe = !!DB.recipes[x.id]; c.img = (x.imgs || [])[0] || ''; }
+  if (x.check) c.check = x.check;
   if (x.src === 'brand') { const b = DB.brands.find(y => y.id === x.brandId); c.brandName = b ? b.name : ''; c.notes = x.notes; c.img = (x.imgs || [])[0] || ''; }
   if (x.src === 'web') { c.shop = x.shop; c.city = x.city; c.nPosts = x.nPosts; c.likes = x.likes; c.collects = x.collects; c.top = (x.posts || [])[0] || null; }
   return c;
@@ -455,42 +501,14 @@ const server = http.createServer(async (req, res) => {
         for (const x of (b.files || []).slice(0, 10)) { const ext = String(x.name || '').toLowerCase().split('.').pop(); if (!['xlsx', 'docx', 'csv', 'txt'].includes(ext)) continue; items.push({ label: String(x.name).slice(0, 60), f: saveFile(Buffer.from(String(x.data || '').replace(/^data:[^,]*,/, ''), 'base64'), ext, 'doc').f }); }
         if (j0) { j0.items.push(...items); if (j0.items.length > 20) j0.items = j0.items.slice(0, 20); if (b.go) { j0.state = 'queue'; j0.label = j0.label.replace(/（\d+ 份）$/, '') + `（${j0.items.length} 份）`; } save('jobs'); if (b.go) jobKick(); return R({ ok: true, id: j0.id }); }
         if (!items.length) throw new Error('没收到能读的文件');
-        const j = { id: nid('j'), target: lib ? 'lib' : 'brand', brandId: br ? br.id : '', store: String(b.store || '').slice(0, 60), brands: (b.brands || []).filter(k => BRANDS[k]), status: String(b.status || '').slice(0, 8), label: (lib ? '公司总库' : br.name) + (b.store ? ' · ' + String(b.store).slice(0, 30) : '') + `（${items.length} 份）`, items, done: 0, rows: [], warns: [], state: b.go ? 'queue' : 'up', at: now(), by: me.name, uid: me.id };
+        const j = { id: nid('j'), target: lib ? 'lib' : 'brand', brandId: br ? br.id : '', store: String(b.store || '').slice(0, 60), brands: (b.brands || []).filter(k => BRANDS[k]), status: b.status === 'sale' && !canStatus(me) ? 'dev' : String(b.status || '').slice(0, 8), label: (lib ? '公司总库' : br.name) + (b.store ? ' · ' + String(b.store).slice(0, 30) : '') + `（${items.length} 份）`, items, done: 0, rows: [], warns: [], state: b.go ? 'queue' : 'up', at: now(), by: me.name, uid: me.id };
         DB.jobs.push(j); save('jobs'); jobKick(); return R({ ok: true, id: j.id, wait: DB.jobs.filter(x => x.state === 'queue' || x.state === 'run').length });
       }
-      if (a === 'jobs' && !POST) { const mine = j => j.uid === me.id || canStatus(me); return R({ ok: true, jobs: DB.jobs.filter(j => mine(j) && j.state !== 'saved' && j.state !== 'gone' && j.state !== 'up').slice(-20).reverse().map(j => ({ id: j.id, label: j.label, state: j.state, done: j.done, total: j.items.length, n: j.rows.length, at: j.at, by: j.by })) }); }
+      if (a === 'jobs' && !POST) { const mine = j => j.uid === me.id || canStatus(me); const all = q.get('all') === '1'; return R({ ok: true, jobs: DB.jobs.filter(j => mine(j) && j.state !== 'up' && j.state !== 'gone' && (all || (!j.seen && (j.state === 'queue' || j.state === 'run' || now() - (j.end || j.at) < 3 * 86400e3)))).slice(-30).reverse().map(j => ({ id: j.id, label: j.label, state: j.state, done: j.done, total: j.items.length, read: j.rows.length, n: j.n || 0, up: j.up || 0, unsure: j.unsure || 0, warns: j.warns.length, target: j.target, brandId: j.brandId, at: j.at, end: j.end, by: j.by })) }); }
       if (a === 'job' && !POST) { const j = DB.jobs.find(x => x.id === q.get('id')); if (!j || (j.uid !== me.id && !canStatus(me))) throw new Error('找不到这份'); return R({ ok: true, job: j }); }
-      if (a === 'jobend' && POST) { const b = await jbody(req, 4000); const j = DB.jobs.find(x => x.id === b.id); if (j && (j.uid === me.id || canStatus(me)) && j.state !== 'run') { j.state = b.saved ? 'saved' : 'gone'; save('jobs'); } return R({ ok: true }); }
-      if (a === 'libsave' && POST) { /* 公司总库批量入库：同名的菜已经在总库就更新价格/图、补上勾的品牌，不重复建 */
-        const b = await jbody(req, 40e6); const brands = (b.brands || []).filter(k => BRANDS[k]); let n = 0, up = 0;
-        const st = ['sale', 'dev', 'ready'].includes(b.status) ? b.status : 'dev'; if (st !== 'dev' && st !== 'ready' && !canStatus(me)) throw new Error('只有林总和李总能直接录成「在售」');
-        for (const d of (b.dishes || []).slice(0, 400)) {
-          const name = String(d.name || '').trim().slice(0, 40); if (!name) continue;
-          let img = ''; const mm = String(d.crop || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (mm) img = saveFile(Buffer.from(String(d.crop).replace(/^data:[^,]*,/, ''), 'base64'), mm[1] === 'jpeg' ? 'jpg' : mm[1], 'img').f;
-          const price = d.price === '' || d.price == null || isNaN(+d.price) ? null : +d.price; const src = String(b.src || '批量录入').slice(0, 40);
-          const old = DB.items.find(x => x.src === 'in' && !x.hide && !x.base && x.name === name);
-          if (old) { if (price != null) old.price = price; if (img) old.imgs = [img, ...(old.imgs || [])].slice(0, 20); if (brands.length) setBrands(old, [...brandsOf(old), ...brands]); (old.hist = old.hist || []).push({ at: now(), by: me.name, what: src + '：更新价格/图/品牌' }); up++; continue; }
-          const at = autoTags(name); const x = { id: nid('i'), src: 'in', brand: null, name, rawName: name, price, unit: String(d.unit || '份').slice(0, 10), status: st, concept: conceptOf(name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat: String(d.cat || '').slice(0, 10) || at.cat, role: ['君', '臣', '佐', '使'].includes(d.role) ? d.role : '', scene: [] }, tagsSrc: { other: '按菜名自动' + (d.cat ? '，分类看原文' : '') }, imgs: img ? [img] : [], files: b.file ? [String(b.file).slice(0, 40)] : [], at: now(), by: me.name, hist: [{ at: now(), by: me.name, what: src }] };
-          setBrands(x, brands); DB.items.push(x); n++;
-        }
-        save('items'); log(`${me.name} 批量录入总库：新增 ${n} 道、更新 ${up} 道`); return R({ ok: true, n, up });
-      }
-      if (a === 'menusave' && POST) { /* 核对后一次入库：每道菜进这个品牌的探店库；菜单原图记在一条探店记录里 */
-        const b = await jbody(req, 40e6); const br = DB.brands.find(x => x.id === b.brandId); if (!br) throw new Error('要先选是哪个品牌');
-        const pages = (b.pages || []).filter(f => /^img\/[0-9a-f]{16}\.(jpg|png|webp)$/.test(f)).slice(0, 10);
-        const v = { id: nid('v'), brandId: br.id, date: today(), store: String(b.store || '').slice(0, 60), city: '', area: '', takeaway: '', menus: pages, source: `上传菜单 ${pages.length} 页`, at: now(), by: me.name }; DB.visits.push(v);
-        let n = 0, up = 0;
-        for (const d of (b.dishes || []).slice(0, 300)) {
-          const name = String(d.name || '').trim().slice(0, 40); if (!name) continue;
-          let img = ''; const mm = String(d.crop || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (mm) img = saveFile(Buffer.from(String(d.crop).replace(/^data:[^,]*,/, ''), 'base64'), mm[1] === 'jpeg' ? 'jpg' : mm[1], 'img').f;
-          const price = d.price === '' || d.price == null || isNaN(+d.price) ? null : +d.price;
-          const old = DB.items.find(x => x.src === 'brand' && x.brandId === br.id && !x.hide && x.name === name);
-          if (old) { if (price != null) old.price = price; if (d.priceRaw) old.priceRaw = String(d.priceRaw).slice(0, 40); if (img) old.imgs = [img, ...(old.imgs || [])].slice(0, 20); (old.hist = old.hist || []).push({ at: now(), by: me.name, what: '上传菜单更新价格/图' }); up++; continue; }
-          const at = autoTags(name); const cat = String(d.cat || '').slice(0, 10) || at.cat;
-          DB.items.push({ id: nid('i'), src: 'brand', brand: null, brandId: br.id, visitId: v.id, name, rawName: name, price, priceRaw: String(d.priceRaw || '').slice(0, 40), unit: String(d.unit || '份').slice(0, 10), concept: conceptOf(name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat, scene: [] }, tagsSrc: { other: '按菜名自动' + (d.cat ? '，分类看菜单' : '') }, notes: '', imgs: img ? [img] : [], menuPage: String(d.page || ''), at: now(), by: me.name, hist: [{ at: now(), by: me.name, what: '上传菜单录入' }] }); n++;
-        }
-        save('items', 'visits'); log(`${me.name} 上传 ${br.name} 菜单 ${pages.length} 页：新增 ${n} 道、更新 ${up} 道`); return R({ ok: true, n, up });
-      }
+      if (a === 'jobend' && POST) { const b = await jbody(req, 4000); const j = DB.jobs.find(x => x.id === b.id); if (j && (j.uid === me.id || canStatus(me))) { j.seen = 1; if (b.saved) j.state = 'saved'; save('jobs'); } return R({ ok: true }); }
+      if (a === 'libsave' && POST) { const b = await jbody(req, 40e6); if (b.status === 'sale' && !canStatus(me)) throw new Error('只有林总和李总能直接录成「在售」'); return R(Object.assign({ ok: true }, saveLib(me.name, b))); }
+      if (a === 'menusave' && POST) { const b = await jbody(req, 40e6); return R(Object.assign({ ok: true }, saveBrand(me.name, b))); }
       if (a === 'picks' && !POST) return R({ ok: true, items: DB.picks });
       if (a === 'pick' && POST) { /* 加入 / 移出「我们的全网爆品库」 */
         const b = await jbody(req, 1e5);
@@ -521,7 +539,8 @@ const server = http.createServer(async (req, res) => {
         if (!x.tags) { const at = autoTags(x.name, x.notes); x.tags = { ing: at.ing, taste: at.taste, method: at.method, cat: b.base ? '基础酱料' : at.cat, role: '', scene: [] }; x.tagsSrc = { other: '按菜名自动' }; }
         if (b.concept !== undefined) { const c = String(b.concept).trim(); if (c) { DB.alias[x.rawName.replace(/[（(].*?[）)]/g, '')] = c; save('alias'); } x.concept = c || conceptOf(x.rawName); } else if (!x.concept) x.concept = conceptOf(x.rawName);
         if (b.imgs) x.imgs = b.imgs.slice(0, 20);
-        if (b.hide !== undefined) { x.hide = b.hide ? now() : undefined; (x.hist = x.hist || []).push({ at: now(), by: me.name, what: b.hide ? '藏起来（不删）' : '放回来' }); }
+        if (x.check && (b.checked || b.name !== undefined || b.price !== undefined)) { delete x.check; (x.hist = x.hist || []).push({ at: now(), by: me.name, what: '核对过了' }); } /* AI 录入拿不准的：人改过名字/价格或点「没问题」就去掉「待核对」 */
+        if (b.hide !== undefined) { x.hide = b.hide ? now() : undefined; (x.hist = x.hist || []).push({ at: now(), by: me.name, what: b.hide ? '删除（藏起来，可以放回来）' : '放回来' }); }
         save('items'); return R({ ok: true, id: x.id });
       }
       if (a === 'img' && POST) { /* 给一道菜（内部菜、探店菜）传图，传的这张当首图；del=文件 去掉一张 */
@@ -534,6 +553,7 @@ const server = http.createServer(async (req, res) => {
         return R({ ok: true, imgs: x.imgs });
       }
       if (a === 'recipe' && POST) { const b = await jbody(req, 2e6); const x = DB.items.find(y => y.id === b.id && y.src === 'in'); if (!x) throw new Error('只有内部菜能存配方'); const v = addVersion(x.id, b.recipe || {}, me, b.src); return R({ ok: true, v }); }
+      if (a === 'trash' && !POST) { /* 删掉的菜（其实是藏起来的），可以放回来 */ const src = q.get('src') === 'brand' ? 'brand' : 'in'; return R({ ok: true, items: DB.items.filter(x => x.hide && !x.base && x.src === src).sort((a, b) => b.hide - a.hide).slice(0, 300).map(x => Object.assign(card(x), { hideAt: x.hide, hideBy: ((x.hist || []).filter(h => /藏起来|删除/.test(h.what)).pop() || {}).by || '' })) }); }
       if (a === 'bases') return R({ ok: true, items: DB.items.filter(x => x.base && !x.hide && (q.get('b') === 'all' || !q.get('b') || x.brand === q.get('b'))).map(x => ({ id: x.id, name: x.name, brand: x.brand, versions: (DB.recipes[x.id] || { versions: [] }).versions.map(v => ({ v: v.v, at: v.at, basis: v.basis })) })) });
       if (a === 'brands' && !POST) return R({ ok: true, brands: DB.brands.map(b => ({ ...b, visits: DB.visits.filter(v => v.brandId === b.id).sort((x, y) => (y.date || '').localeCompare(x.date || '')), dishes: DB.items.filter(x => x.src === 'brand' && x.brandId === b.id && !x.hide).map(card) })) });
       if (a === 'brand' && POST) { const b = await jbody(req, 1e6); let br = b.id ? DB.brands.find(x => x.id === b.id) : null; if (!br) { if (!b.name) throw new Error('品牌名不能空'); br = { id: nid('b'), at: now(), by: me.name }; DB.brands.push(br); } for (const k of ['name', 'positioning', 'avg', 'signature', 'notes', 'audience']) if (b[k] !== undefined) br[k] = String(b[k]).slice(0, 2000); save('brands'); return R({ ok: true, id: br.id }); }
