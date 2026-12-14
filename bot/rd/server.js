@@ -389,6 +389,61 @@ const server = http.createServer(async (req, res) => {
         const b = await jbody(req, 1e5); const r = await fetch(MAIN + '/rd-int/bp/add?who=' + encodeURIComponent(me.name), { method: 'POST', headers: { 'x-rd-secret': ISEC, 'content-type': 'application/json' }, body: JSON.stringify({ text: String(b.text || '').slice(0, 5000), why: String(b.why || '研发中台加入').slice(0, 200) }), signal: AbortSignal.timeout(15000) }); const j = await r.json().catch(() => ({ ok: false })); if (!j.ok) throw new Error(j.error || '爆品库没接住');
         return R(Object.assign({ ok: true }, j));
       }
+      if (a === 'menuread' && POST) { /* 林总 12-14 批量录入：探店菜单（target=brand）和公司总库（target=lib）共用。图片一次一页（页面一页一页调，PDF 在页面里先转成图）；Excel / Word / 文本整份读。AI 只拆出原文写了的，页面上核对后才入库 */
+        const b = await jbody(req, 25e6); const lib = b.target === 'lib'; const br = lib ? null : DB.brands.find(x => x.id === b.brandId); if (!lib && !br) throw new Error('要先选是哪个品牌');
+        const has = new Set(DB.items.filter(x => !x.hide && (lib ? x.src === 'in' && !x.base : x.src === 'brand' && x.brandId === br.id)).map(x => x.name));
+        const who = lib ? '我们自己公司（粤迹）的菜品资料' : `一家餐厅（${br.name}）的菜单`;
+        const fields = `"name":"","price":数字或null,"priceRaw":"价格原文","unit":"份/斤/只…","cat":"凉菜/热菜/海鲜/主食/汤/粥/小吃/甜品/饮品…原文看得出才写"${lib ? ',"role":"君/臣/佐/使，原文写了才填"' : ''},"unsure":false`;
+        const common = `逐道列出菜名和价格，按原来的顺序。价格照写（含单位或份量，比如 88/斤、半只 68），一道菜有几个价格（大/中/小、半只/一只）就把原文都写进 priceRaw、price 填最便宜的那个数字。${RULE}不是菜的（店名、标语、套餐说明、电话、合计）不要列。`;
+        const okBox = v => Array.isArray(v) && v.length === 4 && v.every(n => typeof n === 'number' && n >= 0 && n <= 1000) && v[2] - v[0] >= 30 && v[3] - v[1] >= 30;
+        let r, file = null;
+        const im = String(b.data || '').match(/^data:(image\/(jpeg|png|webp));base64,/);
+        if (im) {
+          file = saveFile(Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'), im[2] === 'jpeg' ? 'jpg' : im[2], 'img');
+          r = await vision(`这是${who}的照片（菜单、菜品表或产品单）。${common}如果这道菜配了菜品照片，给出照片的位置 box: [左, 上, 右, 下]，用千分比（整张图左上角是 0,0，右下角是 1000,1000）；没有照片就不写 box。输出 JSON：{"dishes":[{${fields},"box":[0,0,0,0]}],"warn":["看不清的地方"]}`, [b.data]);
+        } else if (b.file && b.file.data) {
+          const ext = String(b.file.name || '').toLowerCase().split('.').pop(); const buf = Buffer.from(String(b.file.data).replace(/^data:[^,]*,/, ''), 'base64'); let text = '';
+          if (ext === 'xlsx') { const { readXlsx } = require('../lib/xlsx'); text = readXlsx(buf).filter(row => row && row.some(c => String(c || '').trim())).slice(0, 600).map(row => row.map(c => String(c == null ? '' : c).trim()).join('\t')).join('\n'); }
+          else if (ext === 'docx') text = docxText(buf);
+          else if (ext === 'csv' || ext === 'txt') text = buf.toString('utf8');
+          else throw new Error('这种文件读不了：Excel 要 .xlsx（老的 .xls 请另存为 .xlsx），Word 要 .docx，PDF 和照片直接选就行');
+          text = text.slice(0, 40000); if (!text.trim()) throw new Error('文件里没读到字');
+          file = saveFile(buf, ext, 'doc');
+          r = await llmJSON(`下面是${who}（从 ${ext === 'xlsx' ? 'Excel 表格，每行一行、格子之间用制表符隔开' : ext === 'docx' ? 'Word 文档' : '文本文件'}读出来的文字）。${common}输出 JSON：{"dishes":[{${fields}}],"warn":["拿不准的地方"]}\n\n${text}`, '你是餐饮公司的资料整理员，只整理原文，不编造。');
+        } else throw new Error('没收到文件');
+        const dishes = (r.dishes || []).filter(d => d && d.name).slice(0, 400).map(d => ({ name: String(d.name).trim().slice(0, 40), price: d.price == null || d.price === '' || isNaN(+d.price) ? null : +d.price, priceRaw: String(d.priceRaw || '').slice(0, 40), unit: String(d.unit || '份').slice(0, 10), cat: String(d.cat || '').slice(0, 10), role: lib && ['君', '臣', '佐', '使'].includes(d.role) ? d.role : '', box: im && okBox(d.box) ? d.box : null, unsure: !!d.unsure, exists: has.has(String(d.name).trim()) }));
+        return R({ ok: true, file: file ? file.f : '', dishes, warn: (r.warn || []).map(String).slice(0, 10) });
+      }
+      if (a === 'libsave' && POST) { /* 公司总库批量入库：同名的菜已经在总库就更新价格/图、补上勾的品牌，不重复建 */
+        const b = await jbody(req, 40e6); const brands = (b.brands || []).filter(k => BRANDS[k]); let n = 0, up = 0;
+        const st = ['sale', 'dev', 'ready'].includes(b.status) ? b.status : 'dev'; if (st !== 'dev' && st !== 'ready' && !canStatus(me)) throw new Error('只有林总和李总能直接录成「在售」');
+        for (const d of (b.dishes || []).slice(0, 400)) {
+          const name = String(d.name || '').trim().slice(0, 40); if (!name) continue;
+          let img = ''; const mm = String(d.crop || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (mm) img = saveFile(Buffer.from(String(d.crop).replace(/^data:[^,]*,/, ''), 'base64'), mm[1] === 'jpeg' ? 'jpg' : mm[1], 'img').f;
+          const price = d.price === '' || d.price == null || isNaN(+d.price) ? null : +d.price; const src = String(b.src || '批量录入').slice(0, 40);
+          const old = DB.items.find(x => x.src === 'in' && !x.hide && !x.base && x.name === name);
+          if (old) { if (price != null) old.price = price; if (img) old.imgs = [img, ...(old.imgs || [])].slice(0, 20); if (brands.length) setBrands(old, [...brandsOf(old), ...brands]); (old.hist = old.hist || []).push({ at: now(), by: me.name, what: src + '：更新价格/图/品牌' }); up++; continue; }
+          const at = autoTags(name); const x = { id: nid('i'), src: 'in', brand: null, name, rawName: name, price, unit: String(d.unit || '份').slice(0, 10), status: st, concept: conceptOf(name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat: String(d.cat || '').slice(0, 10) || at.cat, role: ['君', '臣', '佐', '使'].includes(d.role) ? d.role : '', scene: [] }, tagsSrc: { other: '按菜名自动' + (d.cat ? '，分类看原文' : '') }, imgs: img ? [img] : [], files: b.file ? [String(b.file).slice(0, 40)] : [], at: now(), by: me.name, hist: [{ at: now(), by: me.name, what: src }] };
+          setBrands(x, brands); DB.items.push(x); n++;
+        }
+        save('items'); log(`${me.name} 批量录入总库：新增 ${n} 道、更新 ${up} 道`); return R({ ok: true, n, up });
+      }
+      if (a === 'menusave' && POST) { /* 核对后一次入库：每道菜进这个品牌的探店库；菜单原图记在一条探店记录里 */
+        const b = await jbody(req, 40e6); const br = DB.brands.find(x => x.id === b.brandId); if (!br) throw new Error('要先选是哪个品牌');
+        const pages = (b.pages || []).filter(f => /^img\/[0-9a-f]{16}\.(jpg|png|webp)$/.test(f)).slice(0, 10);
+        const v = { id: nid('v'), brandId: br.id, date: today(), store: String(b.store || '').slice(0, 60), city: '', area: '', takeaway: '', menus: pages, source: `上传菜单 ${pages.length} 页`, at: now(), by: me.name }; DB.visits.push(v);
+        let n = 0, up = 0;
+        for (const d of (b.dishes || []).slice(0, 300)) {
+          const name = String(d.name || '').trim().slice(0, 40); if (!name) continue;
+          let img = ''; const mm = String(d.crop || '').match(/^data:image\/(jpeg|png|webp);base64,/); if (mm) img = saveFile(Buffer.from(String(d.crop).replace(/^data:[^,]*,/, ''), 'base64'), mm[1] === 'jpeg' ? 'jpg' : mm[1], 'img').f;
+          const price = d.price === '' || d.price == null || isNaN(+d.price) ? null : +d.price;
+          const old = DB.items.find(x => x.src === 'brand' && x.brandId === br.id && !x.hide && x.name === name);
+          if (old) { if (price != null) old.price = price; if (d.priceRaw) old.priceRaw = String(d.priceRaw).slice(0, 40); if (img) old.imgs = [img, ...(old.imgs || [])].slice(0, 20); (old.hist = old.hist || []).push({ at: now(), by: me.name, what: '上传菜单更新价格/图' }); up++; continue; }
+          const at = autoTags(name); const cat = String(d.cat || '').slice(0, 10) || at.cat;
+          DB.items.push({ id: nid('i'), src: 'brand', brand: null, brandId: br.id, visitId: v.id, name, rawName: name, price, priceRaw: String(d.priceRaw || '').slice(0, 40), unit: String(d.unit || '份').slice(0, 10), concept: conceptOf(name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat, scene: [] }, tagsSrc: { other: '按菜名自动' + (d.cat ? '，分类看菜单' : '') }, notes: '', imgs: img ? [img] : [], menuPage: String(d.page || ''), at: now(), by: me.name, hist: [{ at: now(), by: me.name, what: '上传菜单录入' }] }); n++;
+        }
+        save('items', 'visits'); log(`${me.name} 上传 ${br.name} 菜单 ${pages.length} 页：新增 ${n} 道、更新 ${up} 道`); return R({ ok: true, n, up });
+      }
       if (a === 'picks' && !POST) return R({ ok: true, items: DB.picks });
       if (a === 'pick' && POST) { /* 加入 / 移出「我们的全网爆品库」 */
         const b = await jbody(req, 1e5);

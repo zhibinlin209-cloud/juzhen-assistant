@@ -59,6 +59,7 @@ table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{backgro
 .pk{display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.pk img,.pk .pki{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:#eee;display:flex;align-items:center;justify-content:center}
 .wtt{display:block;color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;line-height:1.35;max-height:2.7em;overflow:hidden}
 .nms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.it.nm{padding:8px 12px;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+table.bk input{padding:4px 6px;font-size:14px}table.bk .gi img{width:56px;height:56px}
 .roleban{display:flex;align-items:center;gap:10px;border-left:5px solid;border-radius:8px;padding:6px 10px;margin-top:8px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mut);margin:4px 0 6px}
 .sech{display:flex;align-items:center;gap:10px;margin:18px 0 6px;flex-wrap:wrap}.sech h2{margin:0;font-size:18px}
@@ -134,9 +135,9 @@ async function libLoad() {
   const dimOrder = lt === 'brand' ? ['cat', 'band', 'ing', 'taste', 'method', 'scene'] : lt === 'all' ? ['brand', 'cat', 'role', 'band', 'ing', 'taste', 'method', 'status', 'scene'] : ['role', 'cat', 'band', 'ing', 'taste', 'method', 'status', 'scene'];
   const optsOf = d => { const C = F[d] || {}; let keys = Object.keys(C); if (d === 'band') keys = j.bands.filter(b => C[b] != null).concat(keys.filter(k => !j.bands.includes(k))); else if (d === 'role') keys = ['君', '臣', '佐', '使'].filter(k => C[k] != null); else keys.sort((a, b) => C[b] - C[a]); return keys.map(v => `<span class="chip ${(S.f[d] || []).includes(v) ? 'on' : ''}" data-k="${d}" data-v="${esc(v)}">${esc(d === 'status' ? STN[v] || v : d === 'brand' ? BRS[v] || v : v)}<i>${C[v]}</i></span>`).join('') || '<span class="mut sm">没有</span>'; };
   const empty = t => `<div class="empty">${S.q || nf ? '没有符合的' : t}</div>`;
-  const head = lt === 'all' ? `<div class="sech"><h2>🏛 粤迹公司总库</h2><span class="mut sm">${j.cnt.in} 道 · 公司所有的内部菜，各品牌从这里选</span><button class="btn sm pri addb" data-add="all">＋ 新增菜品</button></div>`
-    : isBr ? `<div class="sech"><h2>${lt === 'yes' ? '🦐 也是大排档' : '🏮 粤迹'}</h2><span class="mut sm">${j.cnt.in} 道在用</span><button class="btn sm pri addb" data-pick="${lt}">＋ 从总库选菜</button><button class="btn sm addb" data-add="${lt}">＋ 新增菜品</button></div>`
-    : `<div class="sech"><h2>🏪 探店库</h2><span class="mut sm">${j.cnt.brand} 道 · 每次探店带回来的别家菜单</span><button class="btn sm pri addb" data-add="brand">＋ 新增探店菜</button><a class="btn sm addb" href="#brand">按品牌 / 探店记录看</a></div>`;
+  const head = lt === 'all' ? `<div class="sech"><h2>🏛 粤迹公司总库</h2><span class="mut sm">${j.cnt.in} 道 · 公司所有的内部菜，各品牌从这里选</span><button class="btn sm pri addb" data-add="all">＋ 新增菜品</button><button class="btn sm pri addb" data-bulk="lib">📥 批量录入（图片 / Excel / Word / PDF）</button></div>`
+    : isBr ? `<div class="sech"><h2>${lt === 'yes' ? '🦐 也是大排档' : '🏮 粤迹'}</h2><span class="mut sm">${j.cnt.in} 道在用</span><button class="btn sm pri addb" data-pick="${lt}">＋ 从总库选菜</button><button class="btn sm addb" data-add="${lt}">＋ 新增菜品</button><button class="btn sm addb" data-bulk="lib:${lt}">📥 批量录入</button></div>`
+    : `<div class="sech"><h2>🏪 探店库</h2><span class="mut sm">${j.cnt.brand} 道 · 每次探店带回来的别家菜单</span><button class="btn sm pri addb" data-bulk="brand">📄 上传菜单（1–10 页）</button><button class="btn sm addb" data-add="brand">＋ 新增一道探店菜</button><a class="btn sm addb" href="#brand">按品牌 / 探店记录看</a></div>`;
   const filt = `<div class="row" style="margin:2px 0 6px"><button id="fbt" class="btn sm ${S.open ? 'pri' : ''}">筛选 ${nf ? '(' + nf + ')' : ''} ▾</button>${chipsOn ? `<span class="fbar" style="padding:0">${chipsOn}<span class="chip" id="fclr">清空筛选</span></span>` : ''}</div>
     ${S.open ? `<div class="fpanel">${dimOrder.map(d => `<h4>${d === 'brand' ? '用在哪个品牌' : DIMN[d]}${d === 'band' ? '（' + (lt === 'yj' ? '粤迹' : lt === 'brand' ? '外面的店' : '也是大排档') + '口径）' : ''}</h4><div class="opts">${optsOf(d)}</div>`).join('')}</div>` : ''}`;
   const legend = `<div class="legend">${['君', '臣', '佐', '使'].map(r => `<span>${roleBadge(r)} ${ROLE[r].d}</span>`).join('')}</div>`;
@@ -218,6 +219,7 @@ document.addEventListener('click', async e => { const t = e.target.closest('[dat
 async function addDish(kind) {
   const isIn = kind !== 'brand'; const toAll = kind === 'all'; const brands = isIn ? [] : ((await api('brands')).brands || []);
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${toAll ? '新增菜品（进粤迹公司总库）' : isIn ? '新增' + BRS[kind] + '菜品' : '新增探店菜'}</h2>${isIn ? `<div class="sm mut">${toAll ? '菜先进总库；下面勾上的品牌会同时在用。' : '菜会进粤迹公司总库，同时放进' + BRS[kind] + '。'}</div>` : ''}</div><div class="bd"><div class="card">
+    <div class="warn">一次要录很多？<a href="#" data-bulk="${isIn ? 'lib' + (toAll ? '' : ':' + kind) : 'brand'}">${isIn ? '📥 批量录入（图片 / Excel / Word / PDF）' : '📄 上传菜单（1–10 页），自动拆成一道道菜'}</a></div>
     ${isIn ? '' : `<div class="sec">哪个品牌（别家店）</div><select id="ab"><option value="">选一个…</option>${brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}<option value="+">＋ 新品牌</option></select><input type="text" id="abn" placeholder="新品牌名" style="display:none;margin-top:6px">`}
     ${toAll ? `<div class="sec">用在哪些品牌（可都不勾，先只放总库）</div><div class="row">${Object.entries(BRS).map(([k, v]) => `<label class="sm"><input type="checkbox" class="abr" value="${k}"> ${v}</label>`).join('')}</div>` : ''}<div class="sec">菜名</div><input type="text" id="an" placeholder="比如：椒盐濑尿虾">
     <div class="row"><div class="grow"><div class="sec">价格（元，可空）</div><input type="number" id="ap"></div><div class="grow"><div class="sec">计价单位</div><input type="text" id="au" value="份"></div></div>
@@ -243,6 +245,79 @@ async function addDish(kind) {
     toast('已新增'); o.remove(); refreshAfter(r.id);
   };
 }
+/* 批量录入（林总 12-14）：探店上传菜单 1–10 页、公司总库传图片 / Excel / Word / PDF。AI 拆成一道道菜 → 这里核对 → 一次入库 */
+function imgToJpeg(src, max) { return new Promise((ok, no) => { const im = new Image(); im.onload = () => { const k = Math.min(1, max / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => no(new Error('这张图打不开')); im.src = src; }); }
+let PDFJS = null;
+async function pdfPages(file, left) { /* PDF 在浏览器里一页一页转成图（pdf.js 从 cdnjs 按需加载） */
+  if (!PDFJS) { await new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; s.onload = ok; s.onerror = () => no(new Error('PDF 工具没加载上，检查网络，或者把 PDF 截图成图片再传')); document.head.appendChild(s); }); PDFJS = window.pdfjsLib; PDFJS.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js'; }
+  const doc = await PDFJS.getDocument({ data: new Uint8Array(await file.arrayBuffer()) }).promise; const out = [];
+  for (let i = 1; i <= Math.min(doc.numPages, left); i++) { const pg = await doc.getPage(i); const v0 = pg.getViewport({ scale: 1 }); const vp = pg.getViewport({ scale: Math.min(3, 1600 / Math.max(v0.width, v0.height)) }); const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise; out.push(c.toDataURL('image/jpeg', 0.85)); }
+  return out;
+}
+function cropBox(src, box) { return new Promise(ok => { const im = new Image(); im.onload = () => { const x = box[0] / 1000 * im.width, y = box[1] / 1000 * im.height, w = (box[2] - box[0]) / 1000 * im.width, h = (box[3] - box[1]) / 1000 * im.height; const k = Math.min(1, 600 / Math.max(w, h)); const c = document.createElement('canvas'); c.width = Math.max(1, Math.round(w * k)); c.height = Math.max(1, Math.round(h * k)); c.getContext('2d').drawImage(im, x, y, w, h, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.82)); }; im.onerror = () => ok(''); im.src = src; }); }
+async function bulkImport(target, pre) {
+  const lib = target === 'lib'; const brands = lib ? [] : ((await api('brands')).brands || []);
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>${lib ? '📥 批量录入公司总库' : '📄 上传菜单，自动录进探店库'}</h2><div class="sm mut">${lib ? '可以传菜品照片、菜单、Excel（.xlsx）、Word（.docx）、PDF，一次可以选几个文件（图片和 PDF 合计最多 10 页）。' : '一次传 1–10 页菜单照片（或 PDF）。'}AI 把每道菜的菜名、价格读出来${lib ? '' : '，菜单上有菜品照片的会自动裁下来'}，你核对完点「入库」才会存。</div></div><div class="bd"><div class="card" id="bkf">
+    ${lib ? `<div class="sec">放进哪些品牌（可都不勾，先只放总库）</div><div class="row">${Object.entries(BRS).map(([k, v]) => `<label class="sm"><input type="checkbox" class="bkbr" value="${k}" ${pre === k ? 'checked' : ''}> ${v}</label>`).join('')}</div>${ME.status ? `<div class="sec">状态</div><select id="bkst"><option value="sale">在售（菜单上已经有的）</option><option value="dev">研发中</option><option value="ready">待上架</option></select>` : ''}`
+    : `<div class="sec">哪个品牌（别家店）</div><select id="bkb"><option value="">选一个…</option>${brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}<option value="+">＋ 新品牌</option></select><input type="text" id="bkbn" placeholder="新品牌名" style="display:none;margin-top:6px"><div class="sec">哪家门店（可空）</div><input type="text" id="bkstore" placeholder="比如：天河太古汇店">`}
+    <div class="sec">选文件</div><div class="drop" id="bkdrop">点这里选${lib ? '图片 / Excel / Word / PDF' : '菜单照片或 PDF'}（可以多选）<input type="file" id="bkin" multiple accept="${lib ? 'image/*,.pdf,.xlsx,.docx,.csv,.txt' : 'image/*,.pdf'}" style="display:none"></div><div id="bkls" class="sm" style="margin-top:6px"></div>
+    <div class="row" style="margin-top:12px"><button class="btn pri" id="bkgo">开始识别</button><span class="sm mut" id="bkpg"></span></div></div><div id="bkres"></div></div>`);
+  let files = [];
+  const sb = o.querySelector('#bkb'); if (sb) sb.onchange = () => { o.querySelector('#bkbn').style.display = sb.value === '+' ? '' : 'none'; };
+  const inp = o.querySelector('#bkin'); o.querySelector('#bkdrop').onclick = e => { if (e.target !== inp) inp.click(); };
+  inp.onchange = () => { files = [...inp.files]; o.querySelector('#bkls').innerHTML = files.map(f => `📎 ${esc(f.name)}`).join('<br>'); };
+  const pg = t => { o.querySelector('#bkpg').textContent = t; };
+  o.querySelector('#bkgo').onclick = async e => {
+    if (!files.length) return toast('还没选文件');
+    let brandId = '';
+    if (!lib) { brandId = sb.value; if (!brandId) return toast('要选是哪个品牌'); if (brandId === '+') { const bn = o.querySelector('#bkbn').value.trim(); if (!bn) return toast('写一下新品牌名'); const rb = await api('brand', { name: bn }); if (!rb.ok) return; brandId = rb.id; sb.insertAdjacentHTML('beforeend', `<option value="${rb.id}">${esc(bn)}</option>`); sb.value = rb.id; o.querySelector('#bkbn').style.display = 'none'; } }
+    e.target.disabled = true;
+    /* 先把图片、PDF 拆成一页一页（最多 10 页），其它文件整份交 */
+    const jobs = []; let pages = 0;
+    try {
+      for (const f of files) {
+        const ext = f.name.toLowerCase().split('.').pop();
+        if (/^image\//.test(f.type)) { if (pages >= 10) continue; jobs.push({ img: await imgToJpeg(URL.createObjectURL(f), 1600), label: f.name }); pages++; }
+        else if (ext === 'pdf') { pg('正在打开 PDF…'); const ps = await pdfPages(f, 10 - pages); ps.forEach((d, i) => jobs.push({ img: d, label: `${f.name} 第 ${i + 1} 页` })); pages += ps.length; }
+        else jobs.push({ file: { name: f.name, data: await fileData(f) }, label: f.name });
+      }
+    } catch (err) { toast(err.message, 4000); e.target.disabled = false; pg(''); return; }
+    if (files.some(f => /^image\//.test(f.type) || /\.pdf$/i.test(f.name)) && pages >= 10) toast('图片和 PDF 合计只读前 10 页', 3000);
+    const rows = [], pageFiles = [], warns = [], docs = [];
+    for (let i = 0; i < jobs.length; i++) {
+      const jb = jobs[i]; pg(`正在读 ${i + 1} / ${jobs.length}：${jb.label}（每页大约半分钟）`);
+      const r = await api('menuread', jb.img ? { target, brandId, data: jb.img } : { target, brandId, file: jb.file });
+      if (!r.ok) { warns.push(`${jb.label} 没读出来：${r.error || ''}`); continue; }
+      if (jb.img) pageFiles.push(r.file); else if (r.file) docs.push(r.file);
+      (r.warn || []).forEach(w => warns.push(`${jb.label}：${w}`));
+      for (const d of r.dishes) rows.push(Object.assign(d, { page: r.file, label: jb.label, crop: d.box && jb.img ? await cropBox(jb.img, d.box) : '' }));
+    }
+    pg(''); e.target.disabled = false;
+    if (!rows.length) { o.querySelector('#bkres').innerHTML = `<div class="card"><div class="empty">一道菜都没读出来</div>${warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}</div>`; return; }
+    o.querySelector('#bkf').style.display = 'none';
+    const roleSel = d => `<select data-f="role" style="width:auto;padding:4px"><option value="">—</option>${['君', '臣', '佐', '使'].map(r => `<option ${d.role === r ? 'selected' : ''}>${r}</option>`).join('')}</select>`;
+    o.querySelector('#bkres').innerHTML = `<div class="card"><div class="row"><b class="grow">读出来 ${rows.length} 道，核对一下</b><label class="sm"><input type="checkbox" id="bkall" checked> 全选</label></div>
+      <div class="sm mut" style="margin:4px 0 8px">黄色的是 AI 拿不准的；标「已有」的会更新价格${lib ? '和品牌' : ''}，不会重复建。不要的取消勾选。菜图点 × 可以不要。</div>
+      ${warns.map(w => `<div class="warn">${esc(w)}</div>`).join('')}
+      <table class="rc bk"><tr><th></th><th>图</th><th>菜名</th><th>价格</th><th>单位</th><th>分类</th>${lib ? '<th>君臣佐使</th>' : ''}<th>原文</th></tr>
+      ${rows.map((d, i) => `<tr data-i="${i}" class="${d.unsure ? 'uns' : ''}"><td><input type="checkbox" data-f="on" checked></td><td>${d.crop ? `<span class="gi"><img src="${d.crop}"><button class="gdel" data-nocrop="${i}">×</button></span>` : '<span class="mut xs">—</span>'}</td><td><input data-f="name" value="${esc(d.name)}">${d.exists ? '<span class="tg">已有</span>' : ''}</td><td style="width:80px"><input data-f="price" inputmode="decimal" value="${d.price ?? ''}"></td><td style="width:60px"><input data-f="unit" value="${esc(d.unit || '份')}"></td><td style="width:80px"><input data-f="cat" value="${esc(d.cat || '')}"></td>${lib ? `<td>${roleSel(d)}</td>` : ''}<td class="xs mut">${esc(d.priceRaw || '')}<br>${esc(d.label)}</td></tr>`).join('')}</table>
+      <div class="row" style="position:sticky;bottom:0;background:#fff;padding:10px 0"><button class="btn pri" id="bkok">入库</button><span class="sm mut" id="bkn"></span></div></div>`;
+    const R = o.querySelector('#bkres'); const cnt = () => { o.querySelector('#bkn').textContent = `勾了 ${R.querySelectorAll('[data-f="on"]:checked').length} 道`; }; cnt();
+    R.onchange = ev => { if (ev.target.id === 'bkall') R.querySelectorAll('[data-f="on"]').forEach(c => { c.checked = ev.target.checked; }); cnt(); };
+    R.onclick = async ev => {
+      const nc = ev.target.dataset.nocrop; if (nc != null) { rows[nc].crop = ''; ev.target.closest('td').innerHTML = '<span class="mut xs">—</span>'; return; }
+      if (ev.target.id !== 'bkok') return;
+      const pick = [...R.querySelectorAll('tr[data-i]')].filter(tr => tr.querySelector('[data-f="on"]').checked).map(tr => { const d = rows[tr.dataset.i]; const g = f => { const el = tr.querySelector(`[data-f="${f}"]`); return el ? el.value.trim() : ''; }; return { name: g('name'), price: g('price'), unit: g('unit'), cat: g('cat'), role: g('role'), priceRaw: d.priceRaw, crop: d.crop, page: d.page }; }).filter(d => d.name);
+      if (!pick.length) return toast('一道都没勾');
+      ev.target.disabled = true; toast('正在入库…', 1500);
+      const r = lib ? await api('libsave', { dishes: pick, brands: [...o.querySelectorAll('.bkbr:checked')].map(i => i.value), status: (o.querySelector('#bkst') || {}).value || 'dev', file: docs[0] || pageFiles[0] || '', src: '批量录入（' + files.map(f => f.name).join('、').slice(0, 30) + '）' })
+        : await api('menusave', { brandId, store: o.querySelector('#bkstore').value.trim(), pages: pageFiles, dishes: pick });
+      if (!r.ok) { ev.target.disabled = false; return; }
+      toast(`入库了：新增 ${r.n} 道${r.up ? '，更新 ' + r.up + ' 道' : ''}`, 3500); o.remove(); if (S.tab === 'lib') libLoad(); else go();
+    };
+  };
+}
+document.addEventListener('click', e => { const t = e.target.closest('[data-bulk]'); if (!t) return; e.stopPropagation(); e.preventDefault(); const ov = t.closest('.ov'); if (ov) ov.remove(); const [tg, pre] = t.dataset.bulk.split(':'); bulkImport(tg, pre); }, true);
 /* 全网爆品：先按产品（带封面），点进产品看各家店 */
 async function webLoad() {
   const L = $('#lib');
