@@ -93,11 +93,11 @@ function go() { $('#bsw').style.display = ''; ({ lib: libPage, brand: brandPage,
 
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && !t.dataset.bad) { t.dataset.bad = 1; t.removeAttribute('src'); t.alt = ''; t.classList.add('imgbad'); } }, true); /* 图拿不到时不显示破图标 */
 /* ---------------- 产品库 ---------------- */
-/* 林总 12-14：「全部」太乱 → 分成 夜市大排档菜品 / 粤式菜品 / 探店 / 全网爆品；内部菜按君臣佐使分组、分颜色；全网单独点进去按产品看、带图 */
+/* 林总 12-14：「全部」太乱 → 分成 也是大排档菜品 / 粤迹菜品 / 探店 / 全网爆品；内部菜按君臣佐使分组、分颜色；全网单独点进去按产品看、带图 */
 const ROLE = { 君: { c: '#b71c1c', bg: '#fdecea', d: '招牌爆品：撑门面、带客人来' }, 臣: { c: '#c76a00', bg: '#fff1df', d: '主力菜：销量的大头' }, 佐: { c: '#1f6fb2', bg: '#e6f0fa', d: '搭配菜：素菜小炒，凑一桌' }, 使: { c: '#2e7d32', bg: '#e8f4e8', d: '引流小食、饮品：价低带点单' }, '': { c: '#8a8478', bg: '#f1ede4', d: '还没定君臣佐使' } };
 const roleOf = x => (x.tags && ROLE[x.tags.role] && x.tags.role) || '';
 const roleBadge = (r, big) => `<span class="rb${big ? ' big' : ''}" style="background:${ROLE[r].c}">${r || '未定'}</span>`;
-const LT = [['home', '🏠 总览'], ['yes', '🦐 夜市大排档菜品'], ['yj', '🏮 粤式菜品'], ['brand', '🏪 探店'], ['web', '🌐 全网爆品']];
+const LT = [['home', '🏠 总览'], ['yes', '🦐 也是大排档菜品'], ['yj', '🏮 粤迹菜品'], ['brand', '🏪 探店'], ['web', '🌐 全网爆品']];
 async function libPage() {
   const m = $('#main'); $('#bsw').style.display = 'none'; /* 产品库用下面的分区，不用顶上的品牌切换 */
   if (!m.querySelector('#sq')) m.innerHTML = `<div class="sb"><input id="sq" type="text" placeholder="搜菜名、食材、店名…（多个词用空格）" value="${esc(S.q)}"><button class="btn pri" id="sgo">搜</button></div><div id="lib"></div>`;
@@ -130,8 +130,8 @@ async function libLoad() {
   const empty = t => `<div class="empty">${S.q || nf ? '没有符合的' : t}</div>`;
   const secH = (k, title, n, sub) => `<div class="sech"><h2>${title}</h2><span class="mut sm">${n} ${sub}</span>${lt === 'home' ? `<a class="more" data-lt="${k}">进去看 →</a>` : ''}</div>`;
   let body = '';
-  const yesH = lim => secH('yes', '🦐 夜市大排档菜品', cnt.yes, '道 · 也是大排档') + (rY.items.length ? byRole(rY.items, lim, 'yes') : empty('还没有'));
-  const yjH = lim => secH('yj', '🏮 粤式菜品', cnt.yj, '道 · 粤迹') + (rJ.items.length ? byRole(rJ.items, lim, 'yj') : empty('还没有粤迹的菜：在「录入」里上传粤迹研发记录，品牌选粤迹'));
+  const yesH = lim => secH('yes', '🦐 也是大排档菜品', cnt.yes, '道') + (rY.items.length ? byRole(rY.items, lim, 'yes') : empty('还没有'));
+  const yjH = lim => secH('yj', '🏮 粤迹菜品', cnt.yj, '道') + (rJ.items.length ? byRole(rJ.items, lim, 'yj') : empty('还没有粤迹的菜：在「录入」里上传粤迹研发记录，品牌选粤迹'));
   const brH = lim => secH('brand', '🏪 探店', cnt.brand, '道 · 别家店吃到的') + (rB.items.length ? `<div class="grid">${(lim ? rB.items.slice(0, lim) : rB.items).map(itemCard).join('')}</div>${lim && rB.items.length > lim ? `<a class="more blk" data-lt="brand">看全部 ${rB.items.length} 道 →</a>` : ''}` : empty('还没有探店记录'));
   if (lt === 'home') {
     const W = rW && rW.ok ? rW : { items: [], total: 0, posts: 0 };
