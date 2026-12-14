@@ -880,18 +880,19 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
     if (!rosterSrc) return []; if (Date.now() - RO.at < 10 * 60e3 && RO.list.length) return RO.list;
     if (!roP) roP = roster0().finally(() => { roP = null; }); if (RO.list.length) { roP.catch(() => { }); return RO.list; } return roP; }
   async function roster0() {
-    const M = new Map(); RO.diag = [];
+    const M = new Map(); RO.diag = []; const REG = {}; /* 区域定位（12-14）：各张抖音表里用过的区域定位，回收链接下拉用 */
     for (const [t, plat, kind] of ROSTER_T) {
       let r; try { r = await rosterSrc(t); } catch (e) { RO.diag.push(`${t}：${e.message}`); log(`[攻略平台] 读「${t}」出错：` + e.message); continue; }
       RO.diag.push(`${t}：${(r.rows || []).length} 行，列 ${(r.fields || []).map(f => f.name).slice(0, 12).join('/')}`);
       for (const x of r.rows || []) {
+        { const rg = pick(x, ['区域定位']); if (rg && rg.length <= 30) (REG[t] = REG[t] || {})[rg] = ((REG[t] || {})[rg] || 0) + 1; }
         const name = pick(x, ['发布人员', '人员', '负责人', '运营人员']); const acct = pick(x, [plat + '昵称', '账号昵称', '账号名称', '昵称', '账号']); if (!name && !acct) continue;
         const k = plat + '|' + (acct || name); const o = M.get(k) || { name, acct, plat, kinds: [], home: '', posts: 0 };
         if (!o.name && name) o.name = name; if (!o.kinds.includes(kind)) o.kinds.push(kind); if (!o.home) o.home = pick(x, [plat + '主页链接', '主页链接', '账号主页', '主页']); if (kind !== '分发名单') o.posts++; M.set(k, o);
       }
     }
     if (!M.size && RO.list.length) return RO.list; /* 飞书没读到：留着旧名单，下次再试 */
-    RO = { diag: RO.diag, at: M.size ? Date.now() : 0, list: [...M.values()].sort((a, c) => a.plat.localeCompare(c.plat) || (a.name || '').localeCompare(c.name || '')) }; return RO.list;
+    RO = { diag: RO.diag, reg: REG, at: M.size ? Date.now() : 0, list: [...M.values()].sort((a, c) => a.plat.localeCompare(c.plat) || (a.name || '').localeCompare(c.name || '')) }; return RO.list;
   }
 
   // ---------- 结算（林总 2026-11-27）：写手按「通过」篇数，发布按「已发布」篇数；单价在页面上设，外部达人按派发时填的报价 ----------
@@ -1058,14 +1059,14 @@ ${text}`, ['qwen-plus', 'deepseek-v4.1-flash']);
     if (!lines.length && !hasEx) return { ok: false, error: '没认出链接（抖音要 v.douyin.com 短链或 douyin.com 的链接）' };
     if (hasEx && lines.length > 1) return { ok: false, error: '填了小红书 / 点评 / 贴图号的时候，抖音一次只交一条（它们是同一条内容）' };
     if (lines.length > 10) return { ok: false, error: '一次最多 10 条，分几次交' };
-    const form = kind === 'sr' && LK_FORM[more.form] ? more.form : '', sphs = String(more.sph || '').split(/\n+/).map(x => x.trim()).filter(x => /channels\.weixin\.qq\.com|weixin\.qq\.com\/sph|^https?:\/\/\S*sph/i.test(x)); /* 视频号链接按顺序和抖音链接一条对一条 */
+    const region = String(more.region || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30), form = kind === 'sr' && LK_FORM[more.form] ? more.form : '', sphs = String(more.sph || '').split(/\n+/).map(x => x.trim()).filter(x => /channels\.weixin\.qq\.com|weixin\.qq\.com\/sph|^https?:\/\/\S*sph/i.test(x)); /* 视频号链接按顺序和抖音链接一条对一条 */
     const LL = rj(LKF, { list: [] }), out = [];
     const LKTTL = [];
     for (const [li, ln] of lines.entries()) { const url = (ln.match(/https?:\/\/[^\s，。]+/) || [ln])[0]; let r = null, err = ''; const sph = sphs.length === lines.length ? sphs[li] : lines.length === 1 ? (sphs[0] || '') : '';
-      try { r = await register.douyin([person ? `人员：${person}` : '', acct ? `账号：${acct}` : '', ln, sph].filter(Boolean).join('\n'), { hint: only, only, extra: form ? { 发布内容: LK_FORM[form] } : null }); } catch (e) { err = String(e.message || e).slice(0, 120); }
+      try { r = await register.douyin([person ? `人员：${person}` : '', acct ? `账号：${acct}` : '', ln, sph].filter(Boolean).join('\n'), { hint: only, only, extra: form || region ? Object.assign(form ? { 发布内容: LK_FORM[form] } : {}, region ? { 区域定位: region } : {}) : null }); } catch (e) { err = String(e.message || e).slice(0, 120); }
       const st = err ? '失败' : !r ? '没认出链接' : r.created.length ? '已回填' : r.updated.length ? '已更新' : r.dups.length ? '飞书里已经有了' : r.noCol.length ? '表里没有链接那一列' : r.noAcct.length ? '没认出账号' : '没写进去';
       const tb = r && ([...r.created, ...r.updated, ...r.dups][0] || {}).table || ''; { const t0 = r && ([...r.created, ...r.updated, ...r.dups][0] || {}).title; if (t0) LKTTL.push(t0); } /* 抖音的标题给同一条内容的小红书那行当标题用 */
-      const it = { at: Date.now(), by, kind, person, acct, url, form, sph, st: st === '飞书里已经有了' && r && r.dups[0] && r.dups[0].sphAdded ? '视频号已补上' : st, table: tb, err }; out.push(it); (LL.list = LL.list || []).push(it); }
+      const it = { at: Date.now(), by, kind, person, acct, url, form, region, sph, st: st === '飞书里已经有了' && r && r.dups[0] && r.dups[0].sphAdded ? '视频号已补上' : st, table: tb, err }; out.push(it); (LL.list = LL.list || []).push(it); }
     if (hasEx) { const links = [ex.xhs, ex.dp, ex.wx].filter(Boolean); let r = null, err = ''; const ttl = (LKTTL[0] || '').replace(/\s+/g, ' ').trim();
       try { if (!register.text) throw new Error('登记功能没接上'); r = await register.text([person ? `人员：${person}` : '', ttl, ...links].filter(Boolean).join('\n'), { type: LK_NT[form] || '' }); } catch (e) { err = String(e.message || e).slice(0, 120); }
       const st = err ? '失败' : r && (r.created || []).length ? '已回填' : r && (r.updated || []).length ? '已更新' : r && (r.dups || []).length ? '飞书里已经有了' : '没写进去';
@@ -1198,7 +1199,7 @@ ${SAMPLE}
       if (sub === '/sub' && req.method === 'POST') { let q = {}; try { q = JSON.parse(await body(req, 1e5) || '{}'); } catch (e) { }
         const nm = lp || String(q.person || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30); if (!nm) return J(res, { ok: false, error: '先填你的名字' });
         const day = bjDay(), cnt = (rj(LKF, { list: [] }).list || []).filter(x => x.by === '分享链接' && x.person === nm && bjDay(x.at) === day).length; if (cnt >= 40) return J(res, { ok: false, error: '今天交得太多了，明天再交，或找运营' }); /* 一个人一天最多 40 条，防误刷 */
-        return J(res, await regLinks(kind, nm, q.acct, q.text, '分享链接', { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx })); }
+        return J(res, await regLinks(kind, nm, q.acct, q.text, '分享链接', { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx, region: q.region })); }
       return send(res, 404, '{}');
     }
     // 评论任务大厅（不用登录，凭大厅链接）
@@ -1343,10 +1344,11 @@ ${SAMPLE}
         if (!(me.role === 'boss' || me.role === 'ops')) return send(res, 403, '{"ok":false,"error":"没有权限"}');
         if (req.method !== 'POST') { let ro = []; try { ro = await roster(); } catch (e) { } /* 抖音账号下拉（林总 12-14）：飞书「抖音素人号-数据」「抖音矩阵号-数据」里的账号名称 + 发布人员 */
           const accs = k => ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(k)).map(r => ({ name: r.name || '', acct: r.acct, posts: r.posts || 0 }));
-          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice(-600).reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') } }); }
+          const regs = t => Object.entries((RO.reg || {})[t] || {}).sort((a, c) => c[1] - a[1]).map(x => x[0]);
+          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice(-600).reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') }, regs: { sr: regs('抖音-素人号-数据'), jz: regs('抖音-矩阵号-数据') } }); }
         let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
         if (q.share) { const kind = q.kind === 'jz' ? 'jz' : 'sr', person = String(q.person || '').replace(/[|~\r\n]/g, ' ').trim().slice(0, 30); return J(res, { ok: true, url: lkUrl(kind, person), days: 90 }); } /* 分享给素人的填写链接（12-14）：带上人员名字就只给这个人填 */
-        return J(res, await regLinks(q.kind, q.person, q.acct, q.text, me.name, { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx })); }
+        return J(res, await regLinks(q.kind, q.person, q.acct, q.text, me.name, { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx, region: q.region })); }
       if (p === '/api/srlist') { const SRF = path.join(D, 'srlist.json');
         if (req.method !== 'POST') return J(res, { ok: true, list: rj(SRF, { rows: [] }) });
         if (!isBoss) return send(res, 403, '{"ok":false,"error":"只有林总能换名单"}');

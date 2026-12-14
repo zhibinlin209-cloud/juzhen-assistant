@@ -487,6 +487,7 @@ function createCore({ cfg, api, log, store }) {
       const byAcc = acc && T.personOf.get(P.norm(acc)); const person = pf && ((E.person && (pf.type === 3 || pf.type === 4 ? pickPerson(E.person, pf.options || [], acc) : (pf.options || []).find(o => P.norm(o) === P.norm(E.person)))) || (byAcc && (pf.options || []).find(o => o === byAcc)) || (senderName && (pf.options || []).find(o => senderName.includes(o) || o.includes(senderName))));
       if (person) f[pf.name] = pf.type === 4 ? [person] : person;
       const rg = T.meta.find(x => x.name === '区域定位'); const region = regionOf(p.title); if (rg && region) f['区域定位'] = region;
+      if (opt.extra && opt.extra.区域定位 && rg) { const v = String(opt.extra.区域定位).trim(); const ov = rg.type === 3 ? (rg.options || []).find(o => String(o).trim() === v) : v; if (ov) f['区域定位'] = ov; } /* 回收链接里选的区域定位（12-14），优先于按标题猜的 */
       if (opt.extra && opt.extra.发布内容) { const cf = T.meta.find(x => x.name === '发布内容'); const v = String(opt.extra.发布内容).trim(); const ov = cf && cf.type === 3 && (cf.options || []).find(o => String(o).trim() === v); if (ov) f['发布内容'] = ov; else if (cf && cf.type === 1) f['发布内容'] = v; } /* 攻略平台「回收链接」选的内容形式（12-14），只认表里已有的选项 */
       if (exId) { // 重写：覆盖原来那一行（同一张表；账号读不出时保留原账号；发布时间读不出时保留原日期）
         const U = dupT; if (!p.time) delete f['发布日期']; if (U !== T) { Object.keys(f).forEach(k => { if (!U.meta.some(x => x.name === k)) delete f[k]; }); }
