@@ -58,6 +58,7 @@ table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{backgro
 .cg{background:#fff8;border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:8px 0}
 .pk{display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.pk img,.pk .pki{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:#eee;display:flex;align-items:center;justify-content:center}
 .wtt{display:block;color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;line-height:1.35;max-height:2.7em;overflow:hidden}
+.nms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.it.nm{padding:8px 12px;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .roleban{display:flex;align-items:center;gap:10px;border-left:5px solid;border-radius:8px;padding:6px 10px;margin-top:8px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mut);margin:4px 0 6px}
 .sech{display:flex;align-items:center;gap:10px;margin:18px 0 6px;flex-wrap:wrap}.sech h2{margin:0;font-size:18px}
@@ -144,7 +145,7 @@ async function libLoad() {
   let body;
   if (!j.items.length) body = empty(lt === 'yj' ? '粤迹还没选菜：点「从总库选菜」，或在「录入」里上传粤迹研发记录' : lt === 'brand' ? '还没有探店菜' : '还没有菜');
   else if (isBr) body = legend + groupBy(j.items, roleOf, ['君', '臣', '佐', '使', ''], (r, v) => `<div class="rg" style="border-color:${ROLE[r].c};background:${ROLE[r].bg}"><div class="rgh">${roleBadge(r)} <b>${r ? ROLE[r].d.split('：')[0] : '还没定君臣佐使'}</b> <span class="mut sm">${v.length} 道${r ? ' · ' + ROLE[r].d.split('：')[1] : ''}</span></div><div class="grid">${v.map(itemCard).join('')}</div></div>`);
-  else if (lt === 'all') body = groupBy(j.items, x => (x.tags && x.tags.cat) || '没分类', [], (k, v) => `<div class="cg"><div class="rgh"><b>${esc(k)}</b> <span class="mut sm">${v.length} 道</span></div><div class="grid">${v.map(itemCard).join('')}</div></div>`);
+  else if (lt === 'all') body = groupBy(j.items, x => (x.tags && x.tags.cat) || '没分类', [], (k, v) => `<div class="cg"><div class="rgh"><b>${esc(k)}</b> <span class="mut sm">${v.length} 道</span></div><div class="nms">${v.map(x => `<div class="it nm" data-id="${x.id}">${esc(x.name)}</div>`).join('')}</div></div>`); /* 林总 12-14：总库只看菜名，点进去才看图和详细 */
   else body = groupBy(j.items, x => x.brandName || '没写是哪家', [], (k, v) => `<div class="cg"><div class="rgh"><b>🏪 ${esc(k)}</b> <span class="mut sm">${v.length} 道</span></div><div class="grid">${v.map(itemCard).join('')}</div></div>`);
   L.innerHTML = libTabs(lt, cnt) + head + filt + body;
   L.onclick = libClick;
