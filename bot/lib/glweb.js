@@ -1045,6 +1045,39 @@ ${text}`, ['qwen-plus', 'deepseek-v4.1-flash']);
     if (!done.length) return; wj(AF, A); const SN = { done: '已改好', no: '暂不做', doing: '等你点头' };
     if (bossDm) setTimeout(() => bossDm(`📮 攻略平台需求箱处理了 ${done.length} 条：\n` + done.map(x => `· ${x.by}：「${x.text.slice(0, 40)}」→ ${SN[x.status]}${x.reply ? '（' + x.reply.slice(0, 60) + '）' : ''}`).join('\n')).catch(() => { }), 60000); }
   try { mergeReplies(); } catch (e) { log('[攻略平台] 需求箱回复写回出错：' + e.message); }
+  /* ===== 回收链接（12-14 林总）：老板/运营在「回收链接」里交，或把分享链接 /l/<签名> 发给素人自己填（不用登录、90 天有效）；都回填进飞书对应的抖音表 ===== */
+  const LKF = path.join(D, 'links.json');
+  const lkUrl = (kind, person) => `${base}l/${sign(`L|${kind}~${person || ''}~${META.lkv || 1}|${Date.now() + 90 * 864e5}`)}`;
+  async function regLinks(kind0, person0, acct0, text0, by) {
+    if (!register || !register.douyin) return { ok: false, error: '登记功能没接上，等服务器更新后再试' };
+    const kind = kind0 === 'jz' ? 'jz' : 'sr', only = kind === 'jz' ? '矩阵' : '素人', person = String(person0 || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30), acct = String(acct0 || '').replace(/[\r\n]/g, ' ').trim().slice(0, 40);
+    const lines = String(text0 || '').split(/\n+/).map(x => x.trim()).filter(x => /douyin\.com|iesdouyin\.com/i.test(x));
+    if (!lines.length) return { ok: false, error: '没认出抖音链接（要 v.douyin.com 短链或 douyin.com 的链接）' };
+    if (lines.length > 10) return { ok: false, error: '一次最多 10 条，分几次交' };
+    const LL = rj(LKF, { list: [] }), out = [];
+    for (const ln of lines) { const url = (ln.match(/https?:\/\/[^\s，。]+/) || [ln])[0]; let r = null, err = '';
+      try { r = await register.douyin([person ? `人员：${person}` : '', acct ? `账号：${acct}` : '', ln].filter(Boolean).join('\n'), { hint: only, only }); } catch (e) { err = String(e.message || e).slice(0, 120); }
+      const st = err ? '失败' : !r ? '没认出链接' : r.created.length ? '已回填' : r.updated.length ? '已更新' : r.dups.length ? '飞书里已经有了' : r.noCol.length ? '表里没有链接那一列' : r.noAcct.length ? '没认出账号' : '没写进去';
+      const tb = r && ([...r.created, ...r.updated, ...r.dups][0] || {}).table || '';
+      const it = { at: Date.now(), by, kind, person, acct, url, st, table: tb, err }; out.push(it); (LL.list = LL.list || []).push(it); }
+    LL.list = LL.list.slice(-3000); wj(LKF, LL); log(`[攻略平台] 回收链接 ${by} ${only} ${out.length} 条：${out.map(x => x.st).join('、')}`);
+    return { ok: true, items: out };
+  }
+  async function lkAccts(person) { /* 这个人的抖音号：素人号名单优先，再加营销部表格里的 */ const S = new Set(); (rj(path.join(D, 'srlist.json'), { rows: [] }).rows || []).forEach(r => { if (r.person === person && r.plat === 'dy') S.add(r.acct); }); try { (await roster()).forEach(r => { if (r.name === person && r.plat === '抖音' && r.acct) S.add(r.acct); }); } catch (e) { } return [...S]; }
+  const lkPage = () => `<!doctype html><html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>交抖音链接</title><style>body{margin:0;background:#f4f6fa;font:15px/1.6 -apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#1b2433}main{max-width:560px;margin:0 auto;padding:18px}h1{font-size:20px;margin:6px 0 2px}.s{color:#5b6b82;font-size:13px}.c{background:#fff;border-radius:12px;padding:14px;margin:12px 0;box-shadow:0 1px 3px #0001}label{display:block;font-weight:600;margin:10px 0 4px}input,select,textarea{width:100%;box-sizing:border-box;font:inherit;padding:9px 10px;border:1px solid #d9e0ea;border-radius:8px;background:#fff}button{width:100%;margin-top:12px;padding:12px;border:0;border-radius:10px;background:#fe2c55;color:#fff;font:inherit;font-weight:700}button:disabled{opacity:.5}table{width:100%;border-collapse:collapse;font-size:13px}td{padding:6px 4px;border-top:1px solid #eef2f7;vertical-align:top;word-break:break-all}.ok{color:#16a34a;font-weight:600}.no{color:#dc2626;font-weight:600}.du{color:#888;font-weight:600}#ms{margin-top:8px;font-size:14px}</style></head><body><main><h1 id="t">交抖音链接</h1><div class="s" id="st"></div>
+<div class="c"><div id="pw"><label>你的名字</label><input id="p" placeholder="填你的名字"></div><label>抖音账号</label><select id="a"></select><input id="a2" placeholder="账号昵称（可空，空着就按链接自动认）" style="display:none;margin-top:6px"><label>发好的抖音链接</label><textarea id="x" rows="5" placeholder="在抖音里点「分享 → 复制链接」，粘贴到这里；一行一条，一次最多 10 条"></textarea><button id="go">交上去</button><div id="ms"></div></div>
+<div class="c"><b>我交过的</b><div id="li" class="s">加载中…</div></div></main><script>
+const B=location.pathname.replace(/[/]+$/,'');const $=i=>document.getElementById(i);const h=t=>String(t==null?'':t).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));let D=null;
+const cl=s=>/已回填|已更新/.test(s)?'ok':/已经有了/.test(s)?'du':'no';
+async function load(){const q=D&&!D.person?('?name='+encodeURIComponent($('p').value.trim())):'';const r=await fetch(B+'/data'+q,{cache:'no-store'});D=await r.json();if(!D.ok){document.querySelector('main').innerHTML='<h1>链接失效</h1><p>找运营要一个新的链接。</p>';return;}
+$('t').textContent='交抖音链接 · '+D.kindName;$('st').textContent='交上去的链接会自动登记进「'+D.table+'」。';if(D.person){$('pw').style.display='none';$('st').textContent=D.person+'，你好！'+$('st').textContent;}
+$('a').innerHTML=(D.accts||[]).map(a=>'<option>'+h(a)+'</option>').join('')+'<option value="">'+((D.accts||[]).length?'不是这几个，自己填':'自己填')+'</option>';$('a').onchange();
+$('li').innerHTML=(D.mine||[]).length?'<table>'+D.mine.map(x=>'<tr><td>'+h(x.d)+'</td><td>'+h(x.acct||'')+'<br><a href="'+h(x.url)+'" target="_blank">'+h(String(x.url).replace(/^https?:[/][/]/,'').slice(0,34))+'</a></td><td class="'+cl(x.st)+'">'+h(x.st)+'</td></tr>').join('')+'</table>':'还没交过';}
+$('a').onchange=()=>{$('a2').style.display=$('a').value?'none':'block';};
+$('p').onchange=()=>load();
+$('go').onclick=async()=>{const text=$('x').value.trim();if(!text){$('ms').textContent='先粘贴链接';return;}if(!D.person&&!$('p').value.trim()){$('ms').textContent='先填你的名字';return;}const b=$('go');b.disabled=true;$('ms').textContent='正在登记…一条大概要几秒';
+try{const r=await fetch(B+'/sub',{method:'POST',headers:{'content-type':'application/json'},body:JSON.stringify({person:$('p').value.trim(),acct:$('a').value||$('a2').value.trim(),text})});const j=await r.json();if(!j.ok)throw new Error(j.error||'没交上');const ok=j.items.filter(x=>/已回填|已更新/.test(x.st)).length;$('ms').innerHTML='<span class="ok">登记好 '+ok+' 条</span>'+(j.items.length>ok?'，<span class="no">'+(j.items.length-ok)+' 条没登记上，看下面的结果</span>':'');$('x').value='';load();}catch(e){$('ms').innerHTML='<span class="no">'+h(e.message)+'</span>';}b.disabled=false;};
+load();</script></body></html>`;
   const hallKey = () => { if (!META.hallKey) { META.hallKey = crypto.randomBytes(9).toString('base64url'); saveMeta(); } return META.hallKey; };
   const hallUrl = () => `${base}h/${hallKey()}`;
   setTimeout(() => { try { tasks().forEach(t => { let ch = false; t.floors.forEach(f => { if (t.status === 'draft' && f.img && !f.imgBy && !f.wantImg) { f.wantImg = true; f.img = ''; ch = true; } if (t.status !== 'done' && !f.done && /yes\s*大排档/i.test(f.text)) { f.text = f.text.replace(/(yes|YES|Yes)\s*(也是)?\s*大排档/g, 'YES也是大排档'); ch = true; } }); if (ch) saveTask(t); }); } catch (e) { } }, 5e3); // 之前自动配的图改成让领的人自己选
@@ -1143,6 +1176,21 @@ ${SAMPLE}
     if (m) { if (m[1] !== META.askKey) return send(res, 403, 'no'); const A = rj(AF, { items: [] }); const pend = A.items.filter(x => x.status === 'todo');
       const esc = t => String(t).replace(/[&<>]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;' }[c]));
       return send(res, 200, `<!doctype html><meta charset="utf-8"><title>需求箱</title><h1>待处理 ${pend.length} 条</h1>` + pend.map(x => `<article><h2>编号 ${x.id}</h2><p>提的人：${esc(x.by)}（${esc(ROLE[x.role] || x.role)}）｜页面：${esc(x.page || '-')}｜时间：${new Date(x.at + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ')}</p><blockquote>${esc(x.text)}</blockquote></article>`).join('') + (pend.length ? '' : '<p>NONE 没有待处理的需求</p>'), 'text/html; charset=utf-8'); }
+    // 回收链接分享页（不用登录，凭签名链接；12-14 林总：发给素人自己填发好的抖音链接）
+    m = p.match(/^\/l\/([A-Za-z0-9_-]+\.[A-Za-z0-9_-]+)(\/.*)?$/);
+    if (m) {
+      const w = verify(m[1], 'L'); const [lk, lp, lv] = String(w || '').split('~');
+      if (!w || String(lv) !== String(META.lkv || 1)) return send(res, 403, shell('链接失效', '<form><h1>链接已失效</h1><p>找运营要一个新的链接。</p></form>'), 'text/html; charset=utf-8');
+      const kind = lk === 'jz' ? 'jz' : 'sr', sub = m[2] || '/';
+      if (sub === '/') return send(res, 200, lkPage(), 'text/html; charset=utf-8');
+      if (sub === '/data') { const nm = lp || String(u.searchParams.get('name') || '').trim().slice(0, 30); const mine = nm ? (rj(LKF, { list: [] }).list || []).filter(x => x.kind === kind && x.person === nm).slice(-40).reverse().map(x => ({ d: bjDay(x.at).slice(5), acct: x.acct, url: x.url, st: x.st })) : [];
+        return J(res, { ok: true, kind, kindName: kind === 'jz' ? '抖音矩阵号' : '抖音素人号', table: kind === 'jz' ? '抖音矩阵号-数据' : '抖音素人号-数据', person: lp || '', accts: nm ? await lkAccts(nm) : [], mine }); }
+      if (sub === '/sub' && req.method === 'POST') { let q = {}; try { q = JSON.parse(await body(req, 1e5) || '{}'); } catch (e) { }
+        const nm = lp || String(q.person || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30); if (!nm) return J(res, { ok: false, error: '先填你的名字' });
+        const day = bjDay(), cnt = (rj(LKF, { list: [] }).list || []).filter(x => x.by === '分享链接' && x.person === nm && bjDay(x.at) === day).length; if (cnt >= 40) return J(res, { ok: false, error: '今天交得太多了，明天再交，或找运营' }); /* 一个人一天最多 40 条，防误刷 */
+        return J(res, await regLinks(kind, nm, q.acct, q.text, '分享链接')); }
+      return send(res, 404, '{}');
+    }
     // 评论任务大厅（不用登录，凭大厅链接）
     m = p.match(/^\/h\/([A-Za-z0-9_-]{8,})(\/.*)?$/);
     if (m) {
@@ -1283,22 +1331,10 @@ ${SAMPLE}
       // 素人号名单（林总 12-02：以同事发来的最新 Excel 为准）：人员 / 账号 / 主页链接；派发选人时按它带账号
       if (p === '/api/links') { /* 回收链接（林总 12-14）：抖音素人号 / 抖音矩阵号两块，贴发好的抖音链接 → 回填进飞书「抖音素人号-数据」「抖音矩阵号-数据」（和群里登记同一套，只写对应那张表）；记录存 data/gl/links.json；老板、运营能用 */
         if (!(me.role === 'boss' || me.role === 'ops')) return send(res, 403, '{"ok":false,"error":"没有权限"}');
-        const LF = path.join(D, 'links.json'), LL = rj(LF, { list: [] });
-        if (req.method !== 'POST') return J(res, { ok: true, list: (LL.list || []).slice(-600).reverse() });
-        if (!register || !register.douyin) return J(res, { ok: false, error: '登记功能没接上，等服务器更新后再试' });
+        if (req.method !== 'POST') return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice(-600).reverse() });
         let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
-        const kind = q.kind === 'jz' ? 'jz' : 'sr', only = kind === 'jz' ? '矩阵' : '素人', person = String(q.person || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30), acct = String(q.acct || '').replace(/[\r\n]/g, ' ').trim().slice(0, 40);
-        const lines = String(q.text || '').split(/\n+/).map(x => x.trim()).filter(x => /douyin\.com|iesdouyin\.com/i.test(x));
-        if (lines.length > 10) return J(res, { ok: false, error: '一次最多 10 条，分几次交' });
-        if (!lines.length) return J(res, { ok: false, error: '没认出抖音链接（要 v.douyin.com 短链或 douyin.com 的链接）' });
-        const out = [];
-        for (const ln of lines) { const url = (ln.match(/https?:\/\/[^\s，。]+/) || [ln])[0]; let r = null, err = '';
-          try { r = await register.douyin([person ? `人员：${person}` : '', acct ? `账号：${acct}` : '', ln].filter(Boolean).join('\n'), { hint: only, only }); } catch (e) { err = String(e.message || e).slice(0, 120); }
-          const st = err ? '失败' : !r ? '没认出链接' : r.created.length ? '已回填' : r.updated.length ? '已更新' : r.dups.length ? '飞书里已经有了' : r.noCol.length ? '表里没有链接那一列' : r.noAcct.length ? '没认出账号' : '没写进去';
-          const tb = r && ([...r.created, ...r.updated, ...r.dups][0] || {}).table || '';
-          const it = { at: Date.now(), by: me.name, kind, person, acct, url, st, table: tb, err }; out.push(it); (LL.list = LL.list || []).push(it); }
-        LL.list = LL.list.slice(-3000); wj(LF, LL); log(`[攻略平台] 回收链接 ${me.name} ${only} ${out.length} 条：${out.map(x => x.st).join('、')}`);
-        return J(res, { ok: true, items: out }); }
+        if (q.share) { const kind = q.kind === 'jz' ? 'jz' : 'sr', person = String(q.person || '').replace(/[|~\r\n]/g, ' ').trim().slice(0, 30); return J(res, { ok: true, url: lkUrl(kind, person), days: 90 }); } /* 分享给素人的填写链接（12-14）：带上人员名字就只给这个人填 */
+        return J(res, await regLinks(q.kind, q.person, q.acct, q.text, me.name)); }
       if (p === '/api/srlist') { const SRF = path.join(D, 'srlist.json');
         if (req.method !== 'POST') return J(res, { ok: true, list: rj(SRF, { rows: [] }) });
         if (!isBoss) return send(res, 403, '{"ok":false,"error":"只有林总能换名单"}');
