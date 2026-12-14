@@ -267,8 +267,11 @@ const D_days = (daily, keys, cols, fmtTip) => { const tot = x => keys.reduce((t,
 const PLC = { mt: '#ffc300', dp: '#ff8a3d', dy: '#e83e8c' }, PLN = { mt: '美团', dp: '点评', dy: '抖音' };
 /* 团购页：总览 + 每家店一页（洛琳 12-08） */
 let TUL = [];
-function tuTabs(D) { const L = D.storeList || (D.stores || []).map(x => x.store); if (L.length) TUL = L; const cur = (DQ.tuan || {}).store || ''; return `<div class="full rkp" id="tuTabs"><button class="rkt${!cur ? ' on' : ''}" data-tus="" style="--c:#a78bfa">📋 总览</button>${TUL.map(s => `<button class="rkt${cur === s ? ' on' : ''}" data-tus="${esc(s)}" style="--c:#a78bfa">${esc(D_sh(s))}</button>`).join('')}</div>`; }
+let TUS0 = ''; /* 上次看的分店：点「门店」先回到这家 */
+function tuTabs(D) { const L = D.storeList || (D.stores || []).map(x => x.store); if (L.length) TUL = L; const cur = (DQ.tuan || {}).store || ''; if (cur) TUS0 = cur; /* 12-14 林总：页签只留「总览」「门店」，分店在下拉里选 */
+  const sel = cur || TUS0 || TUL[0] || ''; return `<div class="full rkp" id="tuTabs" style="align-items:center"><button class="rkt${!cur ? ' on' : ''}" data-tus="" style="--c:#a78bfa">📋 总览</button><button class="rkt${cur ? ' on' : ''}" data-tus="${esc(sel)}" style="--c:#a78bfa">🏠 门店</button>${TUL.length ? `<select id="tuSel" style="font:inherit;font-size:14px;padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink)">${TUL.map(s => `<option value="${esc(s)}"${s === sel ? ' selected' : ''}>${esc(D_sh(s))}</option>`).join('')}</select>` : ''}</div>`; }
 document.addEventListener('click', e => { const b = e.target.closest('[data-tus]'); if (!b || !DQ.tuan) return; e.preventDefault(); DQ.tuan.store = b.dataset.tus; dqLoad('tuan'); });
+document.addEventListener('change', e => { if (e.target.id !== 'tuSel' || !DQ.tuan) return; DQ.tuan.store = TUS0 = e.target.value; dqLoad('tuan'); });
 function tuanStoreView(D) {
   const cn = esc(D.cmpName || '上一段'), PL = ['mt', 'dp', 'dy'], per = D_per(D.from, D.to), nm = esc(D_sh(D.store));
   const pdays = Math.round((Date.parse(D.pt) - Date.parse(D.pf)) / 864e5) + 1, prevOk = D.phas.mt >= pdays * 0.8 && D.phas.dy >= pdays * 0.8;
