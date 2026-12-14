@@ -880,11 +880,12 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
     if (!rosterSrc) return []; if (Date.now() - RO.at < 10 * 60e3 && RO.list.length) return RO.list;
     if (!roP) roP = roster0().finally(() => { roP = null; }); if (RO.list.length) { roP.catch(() => { }); return RO.list; } return roP; }
   async function roster0() {
-    const M = new Map(); RO.diag = []; const REG = {}; /* 区域定位（12-14）：各张抖音表里用过的区域定位，回收链接下拉用 */
+    const M = new Map(); RO.diag = []; const REG = {}, PPL = {}; /* 区域定位（12-14）：各张抖音表里用过的区域定位，回收链接下拉用 */
     for (const [t, plat, kind] of ROSTER_T) {
       let r; try { r = await rosterSrc(t); } catch (e) { RO.diag.push(`${t}：${e.message}`); log(`[攻略平台] 读「${t}」出错：` + e.message); continue; }
       RO.diag.push(`${t}：${(r.rows || []).length} 行，列 ${(r.fields || []).map(f => f.name).slice(0, 12).join('/')}`);
       for (const x of r.rows || []) {
+        { const pn = pick(x, ['发布人员']); if (pn && pn.length <= 30) (PPL[t] = PPL[t] || {})[pn] = ((PPL[t] || {})[pn] || 0) + 1; } /* 各张表里的发布人员（回收链接人员下拉，12-14） */
         { const rg = pick(x, ['区域定位']); if (rg && rg.length <= 30) (REG[t] = REG[t] || {})[rg] = ((REG[t] || {})[rg] || 0) + 1; }
         const name = pick(x, ['发布人员', '人员', '负责人', '运营人员']); const acct = pick(x, [plat + '昵称', '账号昵称', '账号名称', '昵称', '账号']); if (!name && !acct) continue;
         const k = plat + '|' + (acct || name); const o = M.get(k) || { name, acct, plat, kinds: [], home: '', posts: 0 };
@@ -892,7 +893,7 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
       }
     }
     if (!M.size && RO.list.length) return RO.list; /* 飞书没读到：留着旧名单，下次再试 */
-    RO = { diag: RO.diag, reg: REG, at: M.size ? Date.now() : 0, list: [...M.values()].sort((a, c) => a.plat.localeCompare(c.plat) || (a.name || '').localeCompare(c.name || '')) }; return RO.list;
+    RO = { diag: RO.diag, reg: REG, ppl: PPL, at: M.size ? Date.now() : 0, list: [...M.values()].sort((a, c) => a.plat.localeCompare(c.plat) || (a.name || '').localeCompare(c.name || '')) }; return RO.list;
   }
 
   // ---------- 结算（林总 2026-11-27）：写手按「通过」篇数，发布按「已发布」篇数；单价在页面上设，外部达人按派发时填的报价 ----------
@@ -1344,8 +1345,9 @@ ${SAMPLE}
         if (!(me.role === 'boss' || me.role === 'ops')) return send(res, 403, '{"ok":false,"error":"没有权限"}');
         if (req.method !== 'POST') { let ro = []; try { ro = await roster(); } catch (e) { } /* 抖音账号下拉（林总 12-14）：飞书「抖音素人号-数据」「抖音矩阵号-数据」里的账号名称 + 发布人员 */
           const accs = k => ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(k)).map(r => ({ name: r.name || '', acct: r.acct, posts: r.posts || 0 }));
+          const ppl = t => Object.entries((RO.ppl || {})[t] || {}).sort((a, c) => c[1] - a[1] || a[0].localeCompare(c[0])).map(x => x[0]);
           const regs = t => Object.entries((RO.reg || {})[t] || {}).sort((a, c) => c[1] - a[1]).map(x => x[0]);
-          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice().reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') }, regs: { sr: regs('抖音-素人号-数据'), jz: regs('抖音-矩阵号-数据') } }); }
+          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice().reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') }, regs: { sr: regs('抖音-素人号-数据'), jz: regs('抖音-矩阵号-数据') }, ppl: { sr: ppl('抖音-素人号-数据'), jz: ppl('抖音-矩阵号-数据') } }); }
         let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
         if (q.share) { const kind = q.kind === 'jz' ? 'jz' : 'sr', person = String(q.person || '').replace(/[|~\r\n]/g, ' ').trim().slice(0, 30); return J(res, { ok: true, url: lkUrl(kind, person), days: 90 }); } /* 分享给素人的填写链接（12-14）：带上人员名字就只给这个人填 */
         return J(res, await regLinks(q.kind, q.person, q.acct, q.text, me.name, { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx, region: q.region })); }
