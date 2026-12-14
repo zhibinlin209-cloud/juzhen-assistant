@@ -887,7 +887,8 @@ ${prev && prev.title ? `6. 上一版标题是「${prev.title}」，这次写得�
       RO.diag.push(`${t}：${(r.rows || []).length} 行，列 ${(r.fields || []).map(f => f.name).slice(0, 12).join('/')}`);
       for (const x of r.rows || []) {
         { const blk = LK_BLK[t]; if (blk) { const pn = pick(x, ['发布人员', '人员']), ac = pick(x, [plat + '昵称', '账号昵称', '账号名称', '昵称', '账号']); if (pn || ac) { const k2 = blk + '|' + ac + '|' + pn; const o = PUB.get(k2) || { blk, acct: ac, name: pn, main: blk === 'xhs' ? '小红书' : '抖音', sync: {}, posts: 0, home: '', last: 0 }; o.posts++; if (!o.home) o.home = pick(x, [plat + '主页链接', '主页链接', '账号主页', '主页']); if (typeof x['发布日期'] === 'number') o.last = Math.max(o.last, x['发布日期']);
-            for (const [re, nm] of LK_SYNC) if (nm !== o.main && Object.keys(x).some(k => re.test(k) && /https?:/.test(String(x[k] || '')))) o.sync[nm] = (o.sync[nm] || 0) + 1; PUB.set(k2, o); } } }
+            const mon = typeof x['发布日期'] === 'number' ? bjDay(x['发布日期']).slice(0, 7) : '', mm = (o.m = o.m || {})[mon] = (o.m || {})[mon] || { posts: 0, c: {} }; mm.posts++; /* 按月记每个平台几条（结算页发布名单按月筛，林总 12-14） */
+            for (const [re, nm] of LK_SYNC) if (Object.keys(x).some(k => re.test(k) && /https?:/.test(String(x[k] || '')))) { if (nm !== o.main) o.sync[nm] = (o.sync[nm] || 0) + 1; mm.c[nm] = (mm.c[nm] || 0) + 1; } PUB.set(k2, o); } } }
         { const pn = pick(x, ['发布人员']); if (pn && pn.length <= 30) { const dt = typeof x['发布日期'] === 'number' ? x['发布日期'] : 1; const o = (PPL[t] = PPL[t] || {}); o[pn] = Math.max(o[pn] || 0, dt); } } /* 值 = 这个人最近一次的发布日期 */ /* 各张表里的发布人员（回收链接人员下拉，12-14） */
         { const rg = pick(x, ['区域定位']); if (rg && rg.length <= 30) (REG[t] = REG[t] || {})[rg] = ((REG[t] || {})[rg] || 0) + 1; }
         const name = pick(x, ['发布人员', '人员', '负责人', '运营人员']); const acct = pick(x, [plat + '昵称', '账号昵称', '账号名称', '昵称', '账号']); if (!name && !acct) continue;
@@ -1378,7 +1379,7 @@ ${SAMPLE}
         const PB = new Map((RO.pub || []).map(o => [o.blk + '|' + o.acct + '|' + o.name, JSON.parse(JSON.stringify(o))]));
         for (const x of (rj(LKF, { list: [] }).list || [])) { if (!/已回填|已更新|视频号已补上/.test(x.st || '') || !x.person) continue; const blk = x.kind === 'jz' ? 'jz' : 'sr';
           const k = [...PB.keys()].find(k => k.startsWith(blk + '|') && k.endsWith('|' + x.person) && (!x.acct || k.split('|')[1] === x.acct)) || blk + '|' + (x.acct || '') + '|' + x.person; const o = PB.get(k) || { blk, acct: x.acct || '', name: x.person, main: '抖音', sync: {}, posts: 0, home: '', last: 0 };
-          const add = nm => { o.sync[nm] = (o.sync[nm] || 0) + 1; }; String(x.plats || '').split('、').filter(Boolean).forEach(nm => add(nm === '大众点评' ? '点评' : nm)); if (x.sph) add('视频号'); o.last = Math.max(o.last, x.at); PB.set(k, o); }
+          const mon = bjDay(x.at).slice(0, 7), mm = (o.m = o.m || {})[mon] = (o.m || {})[mon] || { posts: 0, c: {} }; const add = nm => { o.sync[nm] = (o.sync[nm] || 0) + 1; mm.c[nm] = (mm.c[nm] || 0) + 1; }; String(x.plats || '').split('、').filter(Boolean).forEach(nm => add(nm === '大众点评' ? '点评' : nm)); /* 视频号已经写进抖音表那一行，上面读表时算过了，这里不重复算 */ o.last = Math.max(o.last, x.at); PB.set(k, o); }
         return J(res, { ok: true, roster: L, pub: [...PB.values()].sort((a, c) => c.last - a.last), diag: isBoss ? RO.diag : undefined }); }
       if (p === '/api/settle' && req.method === 'GET') { if (me.role === 'review') return send(res, 403, '{"ok":false,"error":"审稿账号看不了结算"}'); /* 审稿账号的导航里本来就没有结算，接口也拦上 */ const mon = /^\d{4}-\d{2}$/.test(u.searchParams.get('month') || '') ? u.searchParams.get('month') : bjDay().slice(0, 7); return J(res, { ok: true, month: mon, rates: rates(), rows: settle(mon) }); }
       if (p === '/api/settle' && req.method === 'POST' && isBoss) { const j = JSON.parse(await body(req, 20000));
