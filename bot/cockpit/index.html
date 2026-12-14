@@ -436,11 +436,11 @@ function oeView(D, cn) {
   if (!O.ok) return `<div class="blk full">${H}<div class="why">还没拉到数据：${esc((O.pull && O.pull.msg) || O.msg || '')}</div></div>`;
   const C = O.C, P = O.P, ctr = x => x.show ? (x.click / x.show * 100).toFixed(1) + '%' : '—', cpa = x => x.conv ? (x.cost / x.conv < 10 ? (x.cost / x.conv).toFixed(2) : D_f(x.cost / x.conv)) + ' 元' : '—';
   const per = D_per(D.from, D.to);
-  if (!C.cost && !C.show) { /* 这段时间没花费：把过去一年每个月的花费直接摆出来，点哪个月看哪个月（林总 12-08：一直取数也没看到） */
+  if (!C.cost && !C.show) { /* 这段时间没花费：把过去一年每个月的花费直接摆出来，点哪个月看哪个月（林总 12-08：一直取数也没看到）；12-14 David 页条子用抖音的青→红渐变，右边加 转化、转化率（转化 ÷ 点击） */
     const M = O.months || [], mm = Math.max(1, ...M.map(x => x.cost)), tot = M.reduce((t, x) => t + x.cost, 0);
     const lab = x => `${x.m.slice(0, 4)} 年 ${+x.m.slice(5)} 月` + (O.first && O.first.slice(0, 7) === x.m && O.first.slice(8) !== '01' ? `<br><small>${D_md(O.first)} 起</small>` : '');
     return `<div class="blk full">${H}<div class="why">${per} 本地推没有花费${O.last ? `（数据最新到 ${D_md(O.last)}）` : ''}。${O.lastCost ? `最近一次有花费是 <b>${O.lastCost}</b>${M.length ? `，过去一年一共花了 <b>${D_f(tot)}</b> 元，每个月的在下面。` : '，右上角选「自定义」选到那段时间可以看（一次最多 120 天）。'}` : ''}</div>
-    ${M.length ? `<h3 style="margin-top:14px">过去一年每个月的花费 <span>点哪个月，就看哪个月的明细</span></h3>${M.map(x => `<div data-dqmon="${x.m}" data-dqk="ads" style="cursor:pointer" title="点一下看 ${x.m} 的明细">${D_bar(lab(x), x.cost, mm, '#ff5a7a', `${D_f(x.cost)} 元 <small>展示 ${D_f(x.show)} · 点击 ${D_f(x.click)}</small>`)}</div>`).join('')}` : ''}</div>`; }
+    ${M.length ? `<h3 style="margin-top:14px">过去一年每个月的花费 <span>点哪个月，就看哪个月的明细</span></h3>${M.map(x => `<div data-dqmon="${x.m}" data-dqk="ads" style="cursor:pointer" title="点一下看 ${x.m} 的明细">${D_bar(lab(x), x.cost, mm, ISAD ? 'linear-gradient(90deg,#25f4ee,#25f4ee 4%,#fe2c55 16%)' : '#ff5a7a', `${D_f(x.cost)} 元 <small>展示 ${D_f(x.show)} · 点击 ${D_f(x.click)}${ISAD ? ` · 转化 ${D_f(x.conv || 0)}</small> <b style="color:#fe2c55">转化率 ${x.click ? (Math.round((x.conv || 0) / x.click * 1000) / 10) + '%' : '—'}</b>` : '</small>'}`)}</div>`).join('')}` : ''}</div>`; }
   const mx = Math.max(1, ...O.accts.map(x => x.c.cost)), pm = Math.max(1, ...O.proj.map(x => x.cost));
   const hs = O.hours.map((r, h) => Object.assign({ d: '        ' + h, cost: 0 }, r || {}, { h })); const hasH = O.hours.some(r => r && r.cost);
   return `<div class="blk full">${H}<div class="why" style="margin-bottom:8px">${per}，本地推花了 <b>${D_f(C.cost)}</b> 元，展示 <b>${D_f(C.show)}</b>、点击 <b>${D_f(C.click)}</b>、转化 <b>${D_f(C.conv)}</b>${C.conv ? `，每个转化 <b>${cpa(C)}</b>` : ''}${P.cost ? `（${cn}花 ${D_f(P.cost)} 元，${D_chg(D_pc(C.cost, P.cost), false)}）` : ''}。</div>
