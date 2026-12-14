@@ -1345,7 +1345,7 @@ ${SAMPLE}
         if (req.method !== 'POST') { let ro = []; try { ro = await roster(); } catch (e) { } /* 抖音账号下拉（林总 12-14）：飞书「抖音素人号-数据」「抖音矩阵号-数据」里的账号名称 + 发布人员 */
           const accs = k => ro.filter(r => r.plat === '抖音' && r.acct && r.kinds.includes(k)).map(r => ({ name: r.name || '', acct: r.acct, posts: r.posts || 0 }));
           const regs = t => Object.entries((RO.reg || {})[t] || {}).sort((a, c) => c[1] - a[1]).map(x => x[0]);
-          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice(-600).reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') }, regs: { sr: regs('抖音-素人号-数据'), jz: regs('抖音-矩阵号-数据') } }); }
+          return J(res, { ok: true, list: (rj(LKF, { list: [] }).list || []).slice().reverse(), accs: { sr: accs('素人号'), jz: accs('矩阵号') }, regs: { sr: regs('抖音-素人号-数据'), jz: regs('抖音-矩阵号-数据') } }); }
         let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
         if (q.share) { const kind = q.kind === 'jz' ? 'jz' : 'sr', person = String(q.person || '').replace(/[|~\r\n]/g, ' ').trim().slice(0, 30); return J(res, { ok: true, url: lkUrl(kind, person), days: 90 }); } /* 分享给素人的填写链接（12-14）：带上人员名字就只给这个人填 */
         return J(res, await regLinks(q.kind, q.person, q.acct, q.text, me.name, { form: q.form, sph: q.sph, xhs: q.xhs, dp: q.dp, wx: q.wx, region: q.region })); }
