@@ -388,6 +388,15 @@ const server = http.createServer(async (req, res) => {
         if (b.hide !== undefined) { x.hide = b.hide ? now() : undefined; (x.hist = x.hist || []).push({ at: now(), by: me.name, what: b.hide ? '藏起来（不删）' : '放回来' }); }
         save('items'); return R({ ok: true, id: x.id });
       }
+      if (a === 'img' && POST) { /* 给一道菜（内部菜、探店菜）传图，传的这张当首图；del=文件 去掉一张 */
+        const b = await jbody(req, 15e6); const x = DB.items.find(y => y.id === b.id && (y.src === 'in' || y.src === 'brand')); if (!x) throw new Error('没有这道菜');
+        if (b.del) { x.imgs = (x.imgs || []).filter(f => f !== b.del); (x.hist = x.hist || []).push({ at: now(), by: me.name, what: '去掉一张图' }); save('items'); return R({ ok: true, imgs: x.imgs }); }
+        const mime = String(b.data || '').match(/^data:(image\/(jpeg|png|webp));base64,/); if (!mime) throw new Error('只能传 jpg / png / webp 图片');
+        const buf = Buffer.from(String(b.data).replace(/^data:[^,]*,/, ''), 'base64'); if (buf.length > 10e6) throw new Error('图片太大');
+        const file = saveFile(buf, mime[2] === 'jpeg' ? 'jpg' : mime[2], 'img');
+        x.imgs = [file.f, ...(x.imgs || []).filter(f => f !== file.f)].slice(0, 20); (x.hist = x.hist || []).push({ at: now(), by: me.name, what: '传了一张图（当首图）' }); save('items');
+        return R({ ok: true, imgs: x.imgs });
+      }
       if (a === 'recipe' && POST) { const b = await jbody(req, 2e6); const x = DB.items.find(y => y.id === b.id && y.src === 'in'); if (!x) throw new Error('只有内部菜能存配方'); const v = addVersion(x.id, b.recipe || {}, me, b.src); return R({ ok: true, v }); }
       if (a === 'bases') return R({ ok: true, items: DB.items.filter(x => x.base && !x.hide && (q.get('b') === 'all' || !q.get('b') || x.brand === q.get('b'))).map(x => ({ id: x.id, name: x.name, brand: x.brand, versions: (DB.recipes[x.id] || { versions: [] }).versions.map(v => ({ v: v.v, at: v.at, basis: v.basis })) })) });
       if (a === 'brands' && !POST) return R({ ok: true, brands: DB.brands.map(b => ({ ...b, visits: DB.visits.filter(v => v.brandId === b.id).sort((x, y) => (y.date || '').localeCompare(x.date || '')), dishes: DB.items.filter(x => x.src === 'brand' && x.brandId === b.id && !x.hide).map(card) })) });

@@ -51,6 +51,8 @@ table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{backgro
 .sec{font-size:13px;color:var(--mut);margin:14px 0 4px;font-weight:600}
 .rb{display:inline-block;color:#fff;border-radius:5px;padding:0 6px;font-size:12px;font-weight:700;line-height:19px;vertical-align:1px}.rb.big{font-size:18px;padding:2px 12px;line-height:28px;border-radius:8px}
 .imgbad{visibility:hidden}.wt img.imgbad,.wthumbs img.imgbad{visibility:visible;background:#eee}
+.th.up{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:20px;border:1.5px dashed #cfc6b4;background:#faf7f0;color:var(--mut);cursor:copy}.th.up span{font-size:11px}.th.up:hover{border-color:var(--red);color:var(--red)}
+.addb{margin-left:6px}.gimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.gi{position:relative}.gi img{width:96px;height:96px;object-fit:cover;border-radius:8px;display:block}.gdel{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:14px;line-height:22px;padding:0}
 .roleban{display:flex;align-items:center;gap:10px;border-left:5px solid;border-radius:8px;padding:6px 10px;margin-top:8px}
 .legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mut);margin:4px 0 6px}
 .sech{display:flex;align-items:center;gap:10px;margin:18px 0 6px;flex-wrap:wrap}.sech h2{margin:0;font-size:18px}
@@ -128,7 +130,7 @@ async function libLoad() {
   /* 内部菜：按君臣佐使分组；lim = 总览里每组最多几道 */
   const byRole = (items, lim, tab) => { const G = { 君: [], 臣: [], 佐: [], 使: [], '': [] }; items.forEach(x => G[roleOf(x)].push(x)); return Object.entries(G).filter(([, v]) => v.length).map(([r, v]) => `<div class="rg" style="border-color:${ROLE[r].c};background:${ROLE[r].bg}"><div class="rgh">${roleBadge(r)} <b>${r ? ROLE[r].d.split('：')[0] : '还没定君臣佐使'}</b> <span class="mut sm">${v.length} 道${r ? ' · ' + ROLE[r].d.split('：')[1] : ''}</span>${lim && v.length > lim ? `<a class="more" data-lt="${tab}">看全部 ${v.length} 道 →</a>` : ''}</div><div class="grid">${(lim ? v.slice(0, lim) : v).map(itemCard).join('')}</div></div>`).join(''); };
   const empty = t => `<div class="empty">${S.q || nf ? '没有符合的' : t}</div>`;
-  const secH = (k, title, n, sub) => `<div class="sech"><h2>${title}</h2><span class="mut sm">${n} ${sub}</span>${lt === 'home' ? `<a class="more" data-lt="${k}">进去看 →</a>` : ''}</div>`;
+  const secH = (k, title, n, sub) => `<div class="sech"><h2>${title}</h2><span class="mut sm">${n} ${sub}</span>${k !== 'web' ? `<button class="btn sm addb" data-add="${k}">＋ 新增${k === 'brand' ? '探店菜' : '菜品'}</button>` : ''}${lt === 'home' ? `<a class="more" data-lt="${k}">进去看 →</a>` : ''}</div>`;
   let body = '';
   const yesH = lim => secH('yes', '🦐 也是大排档菜品', cnt.yes, '道') + (rY.items.length ? byRole(rY.items, lim, 'yes') : empty('还没有'));
   const yjH = lim => secH('yj', '🏮 粤迹菜品', cnt.yj, '道') + (rJ.items.length ? byRole(rJ.items, lim, 'yj') : empty('还没有粤迹的菜：在「录入」里上传粤迹研发记录，品牌选粤迹'));
@@ -144,7 +146,8 @@ async function libLoad() {
   L.onclick = libClick;
 }
 function libClick(e) {
-  const t = e.target.closest('[data-lt],[data-k],#fbt,#fclr,[data-wc],[data-wp],#wback,.it,.wt'); if (!t) return;
+  const t = e.target.closest('[data-add],[data-lt],[data-k],#fbt,#fclr,[data-wc],[data-wp],#wback,.it,.wt'); if (!t) return;
+  if (t.dataset.add) return addDish(t.dataset.add);
   if (t.dataset.lt != null) { S.lt = t.dataset.lt; S.wprod = ''; window.scrollTo(0, 0); libLoad(); }
   else if (t.id === 'fbt') { S.open = !S.open; libLoad(); }
   else if (t.id === 'fclr') { S.f = {}; libLoad(); }
@@ -153,6 +156,46 @@ function libClick(e) {
   else if (t.dataset.wp) { S.wprod = t.dataset.wp; window.scrollTo(0, 0); libLoad(); }
   else if (t.id === 'wback') { S.wprod = ''; libLoad(); }
   else if (t.classList.contains('it') || t.classList.contains('wt')) openItem(t.dataset.id);
+}
+/* 传菜品图（林总 12-14：卡片上没图的地方点一下直接传）：手机照片先在浏览器里缩到 1280 宽再传 */
+function shrinkImg(file) {
+  return new Promise((ok, no) => { const u = URL.createObjectURL(file); const im = new Image(); im.onload = () => { const k = Math.min(1, 1280 / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); URL.revokeObjectURL(u); ok(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => no(new Error('这张图打不开')); im.src = u; });
+}
+function chooseImg() { return new Promise(ok => { const i = document.createElement('input'); i.type = 'file'; i.accept = 'image/*'; i.onchange = () => ok(i.files[0] || null); i.click(); }); }
+async function uploadImg(id, file) {
+  if (!file) return false; toast('正在传图…', 1500);
+  try { const data = await shrinkImg(file); const r = await api('img', { id, data }); if (!r.ok) return false; toast('图传好了'); return true; } catch (e) { toast(e.message); return false; }
+}
+function refreshAfter(id) { if (S.tab === 'lib') libLoad(); else if (S.tab === 'brand') brandPage(); const o = document.querySelector('.ov[data-item]'); if (o && o.dataset.item === id) openItem(id); }
+document.addEventListener('click', async e => { const t = e.target.closest('[data-up]'); if (!t) return; e.stopPropagation(); e.preventDefault(); const id = t.dataset.up; if (await uploadImg(id, await chooseImg())) refreshAfter(id); }, true);
+/* 新增：也是大排档 / 粤迹菜品、探店菜 */
+async function addDish(kind) {
+  const isIn = kind !== 'brand'; const brands = isIn ? [] : ((await api('brands')).brands || []);
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>${isIn ? '新增' + (kind === 'yes' ? '也是大排档' : '粤迹') + '菜品' : '新增探店菜'}</h2></div><div class="bd"><div class="card">
+    ${isIn ? '' : `<div class="sec">哪个品牌（别家店）</div><select id="ab"><option value="">选一个…</option>${brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}<option value="+">＋ 新品牌</option></select><input type="text" id="abn" placeholder="新品牌名" style="display:none;margin-top:6px">`}
+    <div class="sec">菜名</div><input type="text" id="an" placeholder="比如：椒盐濑尿虾">
+    <div class="row"><div class="grow"><div class="sec">价格（元，可空）</div><input type="number" id="ap"></div><div class="grow"><div class="sec">计价单位</div><input type="text" id="au" value="份"></div></div>
+    ${isIn && ME.status ? `<div class="sec">状态</div><select id="as"><option value="sale">在售（菜单上已经有的）</option><option value="dev">研发中</option><option value="ready">待上架</option></select>` : ''}
+    ${isIn ? '' : `<div class="sec">吃下来怎么样（可空）</div><textarea id="anote" style="min-height:60px"></textarea>`}
+    <div class="sec">菜品图（可空，以后也能在卡片上补）</div><div class="row"><button class="btn sm" id="apick">📷 选图</button><img id="aprev" style="display:none;width:80px;height:80px;object-fit:cover;border-radius:8px"></div>
+    <div class="row" style="margin-top:14px"><button class="btn pri" id="aok">保存</button></div></div></div>`);
+  let file = null;
+  const sb = o.querySelector('#ab'); if (sb) sb.onchange = () => { o.querySelector('#abn').style.display = sb.value === '+' ? '' : 'none'; };
+  o.querySelector('#apick').onclick = async () => { file = await chooseImg(); if (file) { const p = o.querySelector('#aprev'); p.src = URL.createObjectURL(file); p.style.display = ''; } };
+  o.querySelector('#aok').onclick = async e => {
+    const g = s => { const el = o.querySelector(s); return el ? el.value.trim() : ''; };
+    const name = g('#an'); if (!name) return toast('菜名要写');
+    const body = { name, price: g('#ap'), unit: g('#au') || '份' };
+    if (isIn) { body.src = 'in'; body.brand = kind; if (ME.status) body.status = g('#as'); }
+    else {
+      let bid = g('#ab'); if (!bid) return toast('要选是哪个品牌');
+      if (bid === '+') { const bn = g('#abn'); if (!bn) return toast('写一下新品牌名'); const rb = await api('brand', { name: bn }); if (!rb.ok) return; bid = rb.id; }
+      Object.assign(body, { src: 'brand', brandId: bid, notes: g('#anote') });
+    }
+    e.target.disabled = true; const r = await api('item', body); if (!r.ok) { e.target.disabled = false; return; }
+    if (file) await uploadImg(r.id, file);
+    toast('已新增'); o.remove(); refreshAfter(r.id);
+  };
 }
 /* 全网爆品：先按产品（带封面），点进产品看各家店 */
 async function webLoad() {
@@ -182,7 +225,7 @@ function itemCard(x) {
   if (x.src === 'in') { const p = x.perf; const r = roleOf(x); st = ` style="border-left:4px solid ${ROLE[r].c}"`; sub = `${x.status && x.status !== 'sale' ? `<span class="pill st-${x.status}">${STN[x.status] || ''}</span> ` : ''}${x.hasRecipe ? '📋有配方' : ''}${p ? `<br>月均 ${p.avg} 份 · 每百人点 ${p.pen ?? '—'} 份` : ''}`; }
   if (x.src === 'brand') sub = esc(x.brandName);
   if (x.src === 'web') sub = `${esc(x.city || '')} · ${x.nPosts} 篇 · 赞 ${x.likes}`;
-  return `<div class="it" data-id="${x.id}"${st}>${img ? `<img class="th" loading="lazy" src="${img}">` : `<div class="th" style="display:flex;align-items:center;justify-content:center;font-size:24px">${x.src === 'web' ? '🌐' : x.src === 'brand' ? '🏪' : '🍽'}</div>`}<div class="grow"><h3>${x.src === 'in' ? roleBadge(roleOf(x)) + ' ' : ''}${esc(x.name)}</h3><div class="m">${x.price ? money(x.price) + (x.unit && x.unit !== '份' ? '/' + esc(x.unit) : '') : '<span class="mut">价格未知</span>'}${sub ? ' · ' + sub : ''}</div><div>${tags}</div></div></div>`;
+  return `<div class="it" data-id="${x.id}"${st}>${img ? `<img class="th" loading="lazy" src="${img}">` : x.src === 'web' ? `<div class="th" style="display:flex;align-items:center;justify-content:center;font-size:24px">🌐</div>` : `<div class="th up" data-up="${x.id}" title="点这里传这道菜的图">📷<span>传图</span></div>`}<div class="grow"><h3>${x.src === 'in' ? roleBadge(roleOf(x)) + ' ' : ''}${esc(x.name)}</h3><div class="m">${x.price ? money(x.price) + (x.unit && x.unit !== '份' ? '/' + esc(x.unit) : '') : '<span class="mut">价格未知</span>'}${sub ? ' · ' + sub : ''}</div><div>${tags}</div></div></div>`;
 }
 
 /* ---------------- 一道菜的详情 ---------------- */
@@ -193,7 +236,7 @@ async function openItem(id) {
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(x.name)}</h2><div class="sm mut" style="margin-top:4px"><span class="tg src-${x.src}">${SRCN[x.src]}</span>${x.src === 'in' ? `${BR[x.brand]} · <span class="pill st-${x.status}">${STN[x.status]}</span>` : ''} ${x.price ? money(x.price) + (x.unit ? ' / ' + esc(x.unit) : '') : '价格未知'} · ${esc(x.band)} · 归到「${esc(x.concept)}」</div>${x.src === 'in' ? `<div class="roleban" style="background:${ROLE[roleOf(x)].bg};border-color:${ROLE[roleOf(x)].c}">${roleBadge(roleOf(x), 1)} <span><b>${roleOf(x) ? ROLE[roleOf(x)].d.split('：')[0] : '还没定君臣佐使'}</b><span class="mut sm">${roleOf(x) ? '　' + ROLE[roleOf(x)].d.split('：')[1] : '　在下面「标签」里可以定'}</span></span></div>` : ''}</div><div class="bd" id="ib"></div>`);
   o.dataset.item = id; const B = o.querySelector('#ib');
   const tg = x.tags || {};
-  let h = ''; const tagH = `<details class="card"><summary class="sm"><b>标签</b>（食材、味型、做法、分类、君臣佐使）</summary><div class="row" style="margin-top:6px"><div class="grow">${[['食材', tg.ing], ['味型', tg.taste], ['做法', tg.method], ['分类', [tg.cat]], ['君臣佐使', [tg.role]], ['场景', tg.scene]].filter(([k, v]) => (v || []).filter(Boolean).length).map(([k, v]) => `<span class="mut sm">${k}</span> ${(v || []).filter(Boolean).map(t => `<span class="tg">${esc(t)}</span>`).join('')}`).join('　')}</div><button class="btn sm" id="etag">改标签</button></div><div class="xs mut" style="margin-top:4px">${x.tagsSrc ? Object.entries(x.tagsSrc).map(([k, v]) => ({ taste: '味型', role: '君臣佐使', other: '其它', hand: '人工改过' }[k] || k) + '：' + v).join('；') : ''}</div></details>`;
+  let h = x.src === 'in' || x.src === 'brand' ? `<div class="card gal"><div class="row"><div class="sec grow" style="margin:0">菜品图${(x.imgs || []).length ? '（第一张是首图）' : ''}</div><button class="btn sm" data-up="${x.id}">📷 传图</button></div><div class="gimgs">${(x.imgs || []).map(f => `<span class="gi"><a href="${BASE}f/${f}" target="_blank"><img src="${BASE}f/${f}" loading="lazy"></a><button class="gdel" data-gdel="${esc(f)}" title="去掉这张">×</button></span>`).join('') || '<span class="mut sm">还没有图，点右边「传图」</span>'}</div></div>` : ''; const tagH = `<details class="card"><summary class="sm"><b>标签</b>（食材、味型、做法、分类、君臣佐使）</summary><div class="row" style="margin-top:6px"><div class="grow">${[['食材', tg.ing], ['味型', tg.taste], ['做法', tg.method], ['分类', [tg.cat]], ['君臣佐使', [tg.role]], ['场景', tg.scene]].filter(([k, v]) => (v || []).filter(Boolean).length).map(([k, v]) => `<span class="mut sm">${k}</span> ${(v || []).filter(Boolean).map(t => `<span class="tg">${esc(t)}</span>`).join('')}`).join('　')}</div><button class="btn sm" id="etag">改标签</button></div><div class="xs mut" style="margin-top:4px">${x.tagsSrc ? Object.entries(x.tagsSrc).map(([k, v]) => ({ taste: '味型', role: '君臣佐使', other: '其它', hand: '人工改过' }[k] || k) + '：' + v).join('；') : ''}</div></details>`;
   if (x.src === 'in') {
     const p = x.perf, M = x.perfMeta || {};
     if (p && p.yq != null) h += `<div class="card"><div class="sec" style="margin-top:0">卖得怎么样（只读）</div><div class="stats"><div class="stat"><div class="n">${p.avg} 份</div><div class="l">月均销量（每店每天 ${p.psd} 份${p.first > 1 ? '，' + p.first + ' 月上架' : ''}）</div></div><div class="stat"><div class="n">${p.pen ?? '—'} 份</div><div class="l">每百位客人点${p.ptrend != null ? `，近 3 个月 <span class="${p.ptrend <= -0.2 ? 'bad' : p.ptrend >= 0.1 ? 'good' : ''}">${pct(p.ptrend)}</span>` : ''}</div></div><div class="stat"><div class="n">${p.rf_rate != null ? (p.rf_rate * 100).toFixed(1) + '%' : '—'}</div><div class="l">退菜率${p.rf_rate != null ? '（' + p.rf_n + ' 份）' : '（暂无数据）'}</div></div><div class="stat"><div class="n ${p.zrate >= 9 ? 'bad' : ''}">${p.z70} 次</div><div class="l">桌访中差评（差评 ${p.z70b}${p.zrate != null ? '，每千份 ' + p.zrate : ''}）</div></div><div class="stat"><div class="n">${p.rvlo} 次</div><div class="l">点评美团 3 星及以下（共提到 ${p.rvn} 次）</div></div></div>${p.z70w ? '<div class="sm mut" style="margin-top:6px">桌访说到的：' + esc(p.z70w) + '</div>' : ''}
@@ -209,7 +252,7 @@ async function openItem(id) {
       <details style="margin-top:6px"><summary class="sm">改动记录（${(x.hist || []).length}）</summary>${(x.hist || []).slice().reverse().map(hh => `<div class="xs">${fmtD(hh.at)} ${esc(hh.by)}：${esc(hh.what)}</div>`).join('')}</details></div>`;
   }
   if (x.src === 'brand') {
-    h += `<div class="card"><div class="kv"><b>品牌</b><span>${esc((x.brandObj || {}).name)}　<span class="mut sm">${esc((x.brandObj || {}).positioning || '')}</span></span><b>门店</b><span>${esc((x.visit || {}).store || '')} · ${esc((x.visit || {}).date || '')}</span><b>体验</b><span>${esc(x.notes || '')}</span><b>可借鉴</b><span>${esc(x.idea || '') || '—'}</span></div>${(x.imgs || []).map(f => `<img src="${BASE}f/${f}" style="max-width:100%;border-radius:8px;margin-top:8px">`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm" id="einfo">改资料</button></div></div>`;
+    h += `<div class="card"><div class="kv"><b>品牌</b><span>${esc((x.brandObj || {}).name)}　<span class="mut sm">${esc((x.brandObj || {}).positioning || '')}</span></span><b>门店</b><span>${esc((x.visit || {}).store || '')} · ${esc((x.visit || {}).date || '')}</span><b>体验</b><span>${esc(x.notes || '')}</span><b>可借鉴</b><span>${esc(x.idea || '') || '—'}</span></div><div class="row" style="margin-top:10px"><button class="btn sm" id="einfo">改资料</button></div></div>`;
   }
   if (x.src === 'web') {
     h += `<div class="card"><div class="kv"><b>店</b><span>${esc(x.shop || '没认出店名')}</span><b>城市</b><span>${esc(x.city || '')}</span><b>热度</b><span>${x.nPosts} 篇，赞 ${x.likes}、藏 ${x.collects}</span><b>价格</b><span>${x.priceRaw ? esc(x.priceRaw) : '帖子里没写'}</span></div><div class="sec">相关帖子</div><div class="posts">${(x.posts || []).map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.file ? `<img loading="lazy" src="${BASE}webimg/${p.id}/${p.file}">` : ''}<div>${esc(p.title || '').slice(0, 30)}<br><span class="mut">赞 ${p.likes} · 藏 ${p.collects}</span></div></a>`).join('')}</div></div>`;
@@ -220,6 +263,7 @@ async function openItem(id) {
   B.onclick = async e => {
     const t = e.target;
     if (t.closest('.it')) return openItem(t.closest('.it').dataset.id);
+    if (t.dataset.gdel) { if (!confirm('去掉这张图？（文件留着，不会真删）')) return; const r = await api('img', { id: x.id, del: t.dataset.gdel }); if (r.ok) { toast('已去掉'); refreshAfter(x.id); } return; }
     if (t.id === 'etag') return tagEditor(x);
     if (t.id === 'einfo') return infoEditor(x);
     if (t.id === 'redit') return recipeEditor(x, (x.recipe || []).slice(-1)[0]);
