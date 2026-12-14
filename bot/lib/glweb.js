@@ -546,6 +546,22 @@ ${shopLines}
   // 出稿后的硬门槛（林总 2026-11-27：店太少图空空的、照抄范文原句、行程住宿交通空着）：不过就带着原因重写，最多 3 次
   function copiedFrom(tpl, n) { if (!tpl) return ''; const norm = t => String(t || '').replace(/[\s，。！？、～~｜|：:；;“”"'（）()【】\[\]…·\-—]+/g, ''); // 标题句式本来就是要学的（换城市换内容），只拦正文里整句照搬范文的：连着 12 个字一样才算
     const a = norm(String(tpl.title || '') + String(tpl.text || '')); if (a.length < 12) return ''; for (const seg of String(n.body || '').split(/[。！？\n]/)) { const b = norm(seg); for (let i = 0; i + 12 <= b.length; i++) { const w = b.slice(i, i + 12); if (a.includes(w)) return w; } } return ''; }
+  const TAIL_RE = /^(tips「出发前注意」|route 行程|stay 住宿|traffic 交通|navs「导航避坑」|标题)/;
+  async function fillTail(j0, B, main, bad) { /* 只补缺的几段：给它看已经写好的标题、正文和店单，照原来的 JSON 形状写缺的那几个字段 */
+    const want = []; const has = re => bad.some(x => re.test(x));
+    if (has(/^标题/)) want.push('"title":"新标题，≤20字，要有地点词（城市或商圈），并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个，别和原标题意思差太远"');
+    if (has(/^tips/)) want.push('"tips":["出发前注意，6–8 条，每条 ≤40 字，写实用的：排队、营业时间要提前查、停车、天气、穿着、预约这类，拿不准的不写具体数字"]');
+    if (has(/^route/)) want.push('"route":[{"t":"10:00","place":"","do":"≤16字","tip":"≤24字"}]（5–6 站，用正文和店单里出现过的地方）');
+    if (has(/^stay/)) want.push('"stay":[{"area":"住宿区域（不写酒店名和价格）","why":"≤36字","fit":"≤14字"}]（2–3 个不同区域）');
+    if (has(/^traffic/)) want.push('"traffic":[{"how":"如 从高铁站过来","detail":"≤45字，只写确定的线路站名，不写票价"}]（3–4 条）');
+    if (has(/^navs/)) want.push('"navs":[{"place":"","why":"≤40字","nav":"≤40字，拿不准就写到正门/游客中心","tip":"≤30字"}]（3–4 个容易导错的地方）');
+    if (!want.length) return null;
+    const shops = (j0.sections || []).flatMap(x => (x.items || []).map(i => i.shop)).filter(Boolean).slice(0, 20).join('、');
+    const prompt = `下面是一篇${B.city || ''}${B.name ? '（' + B.name + '）' : ''}的小红书美食攻略，已经写好了大半，只差几段。照它的内容和口吻，把缺的几段补上。主店：${main ? main.name : ''}。\n标题：${j0.title || ''}\n正文：${String(j0.body || '').slice(0, 1200)}\n写到的店：${shops}\n${(B.banned || []).length ? '不能出现这些词：' + B.banned.join('、') + '\n' : ''}不编造营业时间、价格、产地这类拿不准的事。只输出 JSON，只要这几个字段：\n{${want.join(',\n')}}`;
+    const r = await llm(prompt, ['deepseek-v4.1-flash', 'qwen-plus']); const J = parseJ(r.text) || {}; const out = {};
+    for (const key of ['title', 'tips', 'route', 'stay', 'traffic', 'navs']) if (J[key] && (Array.isArray(J[key]) ? J[key].length : String(J[key]).trim())) out[key] = J[key];
+    return Object.keys(out).length ? out : null;
+  }
   function gate(n, tpl, layout, avail) { const bad = []; const others = n.sections.flatMap(sc => sc.items).filter(i => !i.main).length;
     const need = Math.max(3, Math.min((LAYOUTS[layout] || {}).list ? 8 : 5, (avail || 99) - 1)); // 清单类版式店少了一页都排不满；可用的店本来就少的门店不强求
     if (others < need) bad.push(`清单只写了 ${others} 家别的店，至少要 ${need + 1} 家（按品类分好）`);
@@ -576,9 +592,13 @@ ${shopLines}
         const spots = [...B.mustSpots, ...B.optSpots.slice().sort(() => Math.random() - 0.5).slice(0, 2)];
         let got = null, err = '', best = null, bestBad = 99, bestWhy = '';
         for (let t = 0; t < 3 && !got; t++) {
-          try { const r = await llm(promptFor(B, layP, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan, batch.voice) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const g = build(parseJ(r.text), B, pool, main, plan); g.model = r.model; if (r.lite) g.lite = 1; if (r.cut) g.cut = 1; // lite＝关掉思考写的，cut＝字数额度用完、后半截没写完
-            const bad = gate(g, tpl, layP, plan && plan.shops ? plan.shops.length : pool.length);
+          try { const r = await llm(promptFor(B, layP, dir, shuffled, spots, batch.notes.map(x => ({ title: x.title, ending: x.ending })), k, tpl, plan, batch.voice) + (err && /^不合格/.test(err) ? `\n【上一次写的不合格，这次一定避开】${err.slice(4)}` : '')); const j0 = parseJ(r.text); let g = build(j0, B, pool, main, plan); g.model = r.model; if (r.lite) g.lite = 1; if (r.cut) g.cut = 1; // lite＝关掉思考写的，cut＝字数额度用完、后半截没写完
+            const badOf = g => { const bad = gate(g, tpl, layP, plan && plan.shops ? plan.shops.length : pool.length);
             try { check(g, B, batch).filter(c => c[0] === 'err').forEach(c => { if (/标题/.test(c[1])) bad.push(c[1] + '（标题要有地点词，并且含 吃/美食/夜宵/攻略/逛/玩/清单/推荐/去哪 其中一个）'); else if (/主店菜品只有/.test(c[1])) bad.push(`${c[1]}：yes.dishes 要从菜单里写够 ${B.minDishes} 道、每道一句口感，yes.order、yes.when、yes.fit、yes.blurb 也都要写`); }); } catch (e) { } // 主店那段空着审稿的人改不了（改文案只能改标题正文），所以出稿时就拦
+            return bad; };
+            let bad = badOf(g);
+            if (bad.length && bad.every(x => TAIL_RE.test(x))) { /* 林总 12-14：只是标题或后面几页（出发前注意/行程/住宿/交通/导航）没写够，不整篇重写（一遍 2–3 分钟），用快的模型只补这几段 */
+              try { const fx = await fillTail(j0, B, main, bad); if (fx) { const g2 = build(Object.assign({}, j0, fx), B, pool, main, plan); Object.assign(g2, { model: g.model, lite: g.lite, cut: g.cut, patched: Object.keys(fx) }); const bad2 = badOf(g2); if (bad2.length < bad.length) { log(`[攻略平台] 第 ${k} 篇只补写了 ${Object.keys(fx).join('、')}${bad2.length ? '，还差：' + bad2.join('；') : ''}`); g = g2; bad = bad2; } } } catch (e) { log('[攻略平台] 补写没成：' + e.message); } }
             if (!bad.length) got = g; else { err = '不合格：' + bad.join('；'); if (bad.length < bestBad) { best = g; bestBad = bad.length; bestWhy = bad.join('；'); } log(`[攻略平台] 第 ${k} 篇重写：${bad.join('；')}`); } }
           catch (e) { err = e.message; }
         }
