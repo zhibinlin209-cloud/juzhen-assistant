@@ -60,6 +60,7 @@ table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{backgro
 .wtt{display:block;color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;line-height:1.35;max-height:2.7em;overflow:hidden}
 .nms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.it.nm{padding:8px 12px;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .chk{display:inline-block;background:#fff3cd;color:#8a5a00;border:1px solid #f0d58a;border-radius:6px;font-size:11px;padding:0 5px;margin-left:4px;vertical-align:middle;font-weight:normal}
+table.pr input{padding:4px 6px}table.vc td,table.vc th{text-align:center;white-space:nowrap}table.vc td:first-child{text-align:left}table.vc td.chg{background:#fff3cd;font-weight:600}tr.tot td{border-top:2px solid #e6dccd}
 #jobbar{position:fixed;right:14px;bottom:14px;z-index:60;max-width:380px;display:flex;flex-direction:column;gap:8px}#jobbar .jb{background:#fff;border:1px solid #e6dccd;border-left:4px solid #c76a00;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px #0002;font-size:14px}#jobbar .jb.ok{border-left-color:#2e7d32}#jobbar .jb.bad{border-left-color:#b71c1c}
 table.bk input{padding:4px 6px;font-size:14px}table.bk .gi img{width:56px;height:56px}
 .roleban{display:flex;align-items:center;gap:10px;border-left:5px solid;border-radius:8px;padding:6px 10px;margin-top:8px}
@@ -96,11 +97,11 @@ function head() {
   $('#bsw').innerHTML = Object.entries(BR).map(([k, v]) => `<button class="${S.b === k ? 'on' : ''}" data-b="${k}">${v}</button>`).join('');
   $('#bsw').onclick = e => { const b = e.target.dataset.b; if (!b) return; S.b = b; localStorage.setItem('rdB', b); head(); go(); };
   $('#me').innerHTML = `${esc(ME.name)}（${esc(ME.roleName)}）${ME.login ? ` · 登录名 ${esc(ME.login)}` : ''} · <a href="${BASE}logout">退出</a>`;
-  const T = [['lib', '产品库'], ['brand', '品牌探店'], ['proj', '研发项目'], ['add', '录入'], ['set', '设置']];
+  const T = [['lib', '产品库'], ['brand', '品牌探店'], ['proj', '研发项目'], ['price', '原料价格'], ['add', '录入'], ['set', '设置']];
   $('#tabs').innerHTML = T.map(([k, v]) => `<a href="#${k}" class="${S.tab === k ? 'on' : ''}">${v}</a>`).join('');
 }
 window.onhashchange = () => { const h = location.hash.slice(1) || 'lib'; const [t, id] = h.split('/'); S.tab = t; head(); if (t === 'item' && id) { S.tab = 'lib'; head(); openItem(id); return; } go(); };
-function go() { $('#bsw').style.display = ''; ({ lib: libPage, brand: brandPage, proj: projPage, add: addPage, set: setPage }[S.tab] || libPage)(); }
+function go() { $('#bsw').style.display = ''; ({ lib: libPage, brand: brandPage, proj: projPage, price: pricePage, add: addPage, set: setPage }[S.tab] || libPage)(); }
 
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && !t.dataset.bad) { t.dataset.bad = 1; t.removeAttribute('src'); t.alt = ''; t.classList.add('imgbad'); } }, true); /* 图拿不到时不显示破图标 */
 /* ---------------- 产品库 ---------------- */
@@ -400,7 +401,7 @@ function itemCard(x) {
 /* ---------------- 一道菜的详情 ---------------- */
 function modal(html) { const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = `<div class="pg">${html}</div>`; o.onclick = e => { if (e.target === o || e.target.classList.contains('x')) o.remove(); }; document.body.appendChild(o); return o; }
 async function openItem(id) {
-  const j = await api('item?id=' + encodeURIComponent(id)); if (!j.ok) return; const x = j.item;
+  const j = await api('item?id=' + encodeURIComponent(id)); if (!j.ok) return; const x = j.item; await loadPrices();
   document.querySelectorAll('.ov[data-item]').forEach(o => o.remove());
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(x.name)}</h2><div class="sm mut" style="margin-top:4px"><span class="tg src-${x.src}">${SRCN[x.src]}</span>${x.src === 'in' ? `${(x.brands || []).map(b => BR[b]).join('、') || '只在总库'} · <span class="pill st-${x.status}">${STN[x.status]}</span>` : ''} ${x.price ? money(x.price) + (x.unit ? ' / ' + esc(x.unit) : '') : '价格未知'} · ${esc(x.band)} · 归到「${esc(x.concept)}」</div>${x.src === 'in' ? `<div class="roleban" style="background:${ROLE[roleOf(x)].bg};border-color:${ROLE[roleOf(x)].c}">${roleBadge(roleOf(x), 1)} <span><b>${roleOf(x) ? ROLE[roleOf(x)].d.split('：')[0] : '还没定君臣佐使'}</b><span class="mut sm">${roleOf(x) ? '　' + ROLE[roleOf(x)].d.split('：')[1] : '　在下面「标签」里可以定'}</span></span></div>` : ''}</div><div class="bd" id="ib"></div>`);
   o.dataset.item = id; const B = o.querySelector('#ib');
@@ -455,7 +456,7 @@ function recipeView(v) {
   const B = v.basis || {};
   return `<div class="sm" style="margin:4px 0">制作基准：${esc(B.portions) || '<span class="bad">待确认</span>'}${B.yield ? ' · 产量：' + esc(B.yield) : ''}${B.unit ? ' · ' + esc(B.unit) : ''}　${v.cost ? `成本：${v.cost.amt} 元 / ${esc(v.cost.per || '份')}${v.cost.date ? '（' + esc(v.cost.date) + '核算' + (v.cost.scope ? '，' + esc(v.cost.scope) : '') + '）' : ''}` : '成本：<span class="mut">待录入</span>'}</div>
     ${(v.warn || []).length ? `<div class="warn">${v.warn.map(esc).join('<br>')}</div>` : ''}
-    <table class="rc"><tr><th>配料</th><th>用量</th><th>备注</th></tr>${(v.groups || []).map(g => `<tr class="gh"><td colspan="3">${esc(g.g)}</td></tr>` + g.rows.map(r => `<tr class="${r.unsure ? 'uns' : ''}"><td>${esc(r.n)}${r.ref ? ` <span class="tg">引用第 ${r.ref.v} 版</span>` : ''}</td><td>${r.q != null ? r.q + ' ' + esc(r.u || '') : esc(r.raw || '')}${r.unsure ? ' ⚠️' : ''}</td><td class="sm">${esc(r.note || '')}${r.cost != null ? ' 成本 ' + r.cost : ''}</td></tr>`).join('')).join('')}</table>
+    <table class="rc"><tr><th>配料</th><th>用量</th><th>成本</th><th>备注</th></tr>${(v.groups || []).map(g => `<tr class="gh"><td colspan="4">${esc(g.g)}</td></tr>` + g.rows.map(r => `<tr class="${r.unsure ? 'uns' : ''}"><td>${esc(r.n)}${r.ref ? ` <span class="tg">引用第 ${r.ref.v} 版</span>` : ''}</td><td>${r.q != null ? r.q + ' ' + esc(r.u || '') : esc(r.raw || '')}${r.unsure ? ' ⚠️' : ''}</td><td class="sm">${(c => c && c.v != null ? yuan(c.v) + ' 元' + (r.cost != null ? '' : '<span class="xs mut">（自动）</span>') : '<span class="mut">—</span>')(rowCost(r))}</td><td class="sm">${esc(r.note || '')}</td></tr>`).join('')).join('')}${(t => t.n ? `<tr class="tot"><td><b>合计</b></td><td></td><td><b>${yuan(t.sum)} 元</b></td><td class="xs mut">${t.miss ? t.miss + ' 项没价格' : ''}</td></tr>` : '')(recCost(v))}</table>
     ${v.steps ? `<div class="sec">制作步骤</div><div class="sm" style="white-space:pre-wrap">${esc(v.steps)}</div>` : ''}${v.std ? `<div class="sec">出品标准</div><div class="sm" style="white-space:pre-wrap">${esc(v.std)}</div>` : ''}
     ${(v.files || []).length ? `<div class="sec">原始文件</div>${v.files.map(f => `<a class="sm" href="${BASE}f/${f}" target="_blank">${/audio/.test(f) ? '🎤 听录音' : '📎 打开原文件'}</a> `).join('')}` : ''}`;
 }
@@ -474,26 +475,107 @@ async function infoEditor(x) {
 /* 配方编辑：确认保存才生成一个版本 */
 async function recipeEditor(x, base, preset, onSaved) {
   const v = JSON.parse(JSON.stringify(preset || base || { groups: [{ g: '调味粉类', rows: [] }, { g: '调味酱类', rows: [] }, { g: '油类', rows: [] }, { g: '料头', rows: [] }, { g: '主辅料', rows: [] }], basis: {} }));
-  const bases = (await api('bases?b=all')).items || [];
-  const rowH = r => `<tr class="${r.unsure ? 'uns' : ''}"><td><input data-f="n" value="${esc(r.n || '')}" placeholder="配料"></td><td style="width:80px"><input data-f="q" type="text" inputmode="decimal" value="${r.q ?? (r.raw || '')}" placeholder="用量"></td><td style="width:60px"><input data-f="u" value="${esc(r.u || '')}" placeholder="克"></td><td><input data-f="note" value="${esc(r.note || '')}" placeholder="备注"></td><td style="width:110px"><select data-f="ref"><option value="">不引用</option>${bases.map(b => b.versions.map(vv => `<option value="${b.id}|${vv.v}" ${r.ref && r.ref.id === b.id && r.ref.v == vv.v ? 'selected' : ''}>${esc(b.name)} 第${vv.v}版</option>`).join('')).join('')}</select></td><td><button class="btn sm ghost" data-del>✕</button></td></tr>`;
+  const bases = (await api('bases?b=all')).items || []; await loadPrices();
+  const rowH = r => `<tr class="${r.unsure ? 'uns' : ''}"><td><input data-f="n" value="${esc(r.n || '')}" placeholder="配料"></td><td style="width:80px"><input data-f="q" type="text" inputmode="decimal" value="${r.q ?? (r.raw || '')}" placeholder="用量"></td><td style="width:60px"><input data-f="u" value="${esc(r.u || '')}" placeholder="克"></td><td><input data-f="note" value="${esc(r.note || '')}" placeholder="备注"></td><td style="width:96px"><input data-f="cost" inputmode="decimal" value="${r.cost ?? ''}" placeholder="成本(元)" title="不填就按「原料价格」和用量自动算"><div class="xs mut" data-cc></div></td><td style="width:110px"><select data-f="ref"><option value="">不引用</option>${bases.map(b => b.versions.map(vv => `<option value="${b.id}|${vv.v}" ${r.ref && r.ref.id === b.id && r.ref.v == vv.v ? 'selected' : ''}>${esc(b.name)} 第${vv.v}版</option>`).join('')).join('')}</select></td><td><button class="btn sm ghost" data-del>✕</button></td></tr>`;
   const grpH = g => `<div class="card" data-g style="padding:8px"><div class="row"><input data-gn value="${esc(g.g)}" style="font-weight:600;max-width:200px"><button class="btn sm ghost" data-delg>删这组</button></div><table class="rc ed"><tbody>${g.rows.map(rowH).join('')}</tbody></table><button class="btn sm" data-addr>＋ 加一行</button></div>`;
   const B = v.basis || {}, C = v.cost || {};
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${base ? '改配方' : '录配方'}：${esc(x.name)}</h2><div class="sm mut">点「确认保存」才生成新版本；黄色的是 AI 拿不准的，请核对。</div></div><div class="bd">
-    ${(v.warn || []).length ? `<div class="warn">${v.warn.map(esc).join('<br>')}</div>` : ''}${(v.changes || []).length ? `<div class="card sm"><b>这次说到的改动：</b>${v.changes.map(esc).join('；')}</div>` : ''}
+    <div class="card" style="background:#faf7f0"><b>🎤 直接说（或打字），AI 帮你填进下面的表</b><div class="sm mut">比如「乳鸽一只，成本 18 块；盐 6 克、糖 15 克、胡椒粉 2 克；卤水 3 块，油 1 块 5」。没说的照下面现在的表沿用；说到的原料单价会自动记进「原料价格」。</div><div id="rmic" style="margin-top:6px"></div><div class="row"><input type="text" id="rtx" class="grow" placeholder="也可以直接打字或粘贴…"><button class="btn" id="rgo">整理进表格</button></div></div>
+    ${(v.pricesSaved || []).length ? `<div class="card sm">💰 顺手记进原料价格：${v.pricesSaved.map(esc).join('、')}</div>` : ''}${(v.warn || []).length ? `<div class="warn">${v.warn.map(esc).join('<br>')}</div>` : ''}${(v.changes || []).length ? `<div class="card sm"><b>这次说到的改动：</b>${v.changes.map(esc).join('；')}</div>` : ''}
     <div class="card"><div class="row"><div class="grow"><div class="sec">制作基准（做多少份）</div><input type="text" id="bp" value="${esc(B.portions || '')}" placeholder="例如：1 份 / 10 份备料 / 一批酱 5 斤"></div><div class="grow"><div class="sec">成品产量</div><input type="text" id="by" value="${esc(B.yield || '')}" placeholder="例如：出 500 克 / 8 只"></div></div>
     <div class="row"><div class="grow"><div class="sec">成本（元）</div><input type="number" id="ca" value="${C.amt ?? ''}"></div><div class="grow"><div class="sec">每份还是每批</div><input type="text" id="cp" value="${esc(C.per || '')}" placeholder="每份"></div><div class="grow"><div class="sec">包含哪些成本</div><input type="text" id="cs" value="${esc(C.scope || '')}" placeholder="原料 / 含包装…"></div></div></div>
     <div id="gs">${v.groups.map(grpH).join('')}</div><button class="btn sm" id="addg">＋ 加一组</button>
+    <div class="card" id="ctot"></div>
     <div class="card"><div class="sec" style="margin-top:0">制作步骤</div><textarea id="st" style="min-height:140px">${esc(v.steps || '')}</textarea><div class="sec">出品标准</div><textarea id="sd">${esc(v.std || '')}</textarea><div class="sec">这次改了什么（可空，系统也会自动对比）</div><input type="text" id="nt"></div>
     <div class="row"><button class="btn pri" id="ok">确认保存（生成新版本）</button></div></div>`);
   const G = o.querySelector('#gs');
   G.onclick = e => { const t = e.target; if (t.dataset.del != null) t.closest('tr').remove(); if (t.dataset.delg != null && confirm('删掉这一组？')) t.closest('[data-g]').remove(); if (t.dataset.addr != null) t.previousElementSibling.querySelector('tbody').insertAdjacentHTML('beforeend', rowH({})); };
   o.querySelector('#addg').onclick = () => G.insertAdjacentHTML('beforeend', grpH({ g: '新的一组', rows: [{}] }));
+  const recalc = () => { /* 每行成本、合计：写了成本用写的，没写按原料价格自动算 */
+    let sum = 0, n = 0; const miss = [];
+    G.querySelectorAll('tbody tr').forEach(tr => { const f = k => (tr.querySelector(`[data-f="${k}"]`) || {}).value || ''; const name = f('n').trim(); if (!name) { tr.querySelector('[data-cc]').textContent = ''; return; } const c = rowCost({ n: name, q: f('q').trim() === '' || isNaN(+f('q')) ? null : +f('q'), u: f('u'), cost: f('cost').trim() }); const cc = tr.querySelector('[data-cc]'); if (c && c.v != null) { sum += c.v; n++; cc.textContent = f('cost').trim() ? '' : '≈' + yuan(c.v) + ' 元'; cc.title = c.how; } else { miss.push(name); cc.textContent = c ? c.how : '没价格'; } });
+    o.querySelector('#ctot').innerHTML = `<b>成本合计：${n ? yuan(sum) + ' 元' : '—'}</b> <span class="sm mut">（${n} 项算出来了${miss.length ? `；${miss.length} 项没价格：${miss.slice(0, 8).map(esc).join('、')}，到「原料价格」里加，或在这一行直接填成本` : ''}）</span>`;
+    return { sum, n, miss: miss.length };
+  };
+  G.addEventListener('input', recalc); G.addEventListener('click', () => setTimeout(recalc, 0)); recalc();
+  o.querySelector('#rmic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '餐饮配方口述：乳鸽、盐、糖、胡椒粉、鸡粉、蚝油、生抽、卤水、花生油、克、斤、块、毛、成本' }, a)); if (r.ok) { o.querySelector('#rtx').value = r.text; o.querySelector('#rgo').click(); } }));
+  o.querySelector('#rgo').onclick = async e => { const t = o.querySelector('#rtx').value.trim(); if (!t) return toast('先说一段或打一段'); e.target.disabled = true; e.target.textContent = 'AI 整理中…（十几秒）'; const r = await api('recipetext', { text: t, cur: collect() }); e.target.disabled = false; e.target.textContent = '整理进表格'; if (!r.ok) return; if (r.recipe.pricesSaved) await loadPrices(true); const nv = Object.assign({}, r.recipe, { files: v.files || [], _src: '语音/文字整理', note: o.querySelector('#nt').value || (r.recipe.changes || []).join('；').slice(0, 200) }); o.remove(); recipeEditor(x, base, nv, onSaved); };
+  if (v._sayFirst) setTimeout(() => { const m = o.querySelector('#rmic .mic'); if (m) m.scrollIntoView({ block: 'center' }); }, 100);
+  const collect = () => {
+    const groups = [...G.querySelectorAll('[data-g]')].map(d => ({ g: d.querySelector('[data-gn]').value, rows: [...d.querySelectorAll('tbody tr')].map(tr => { const f = k => tr.querySelector(`[data-f="${k}"]`).value.trim(); const q = f('q'); const ref = f('ref'); const r = { n: f('n'), u: f('u'), note: f('note') }; if (q !== '' && !isNaN(+q)) r.q = +q; else if (q) r.raw = q; if (ref) { const [id, vv] = ref.split('|'); r.ref = { id, v: +vv }; } const cs = f('cost'); if (cs !== '' && !isNaN(+cs)) r.cost = +cs; return r; }).filter(r => r.n) }));
+    const rec = { basis: { portions: o.querySelector('#bp').value, yield: o.querySelector('#by').value }, cost: { amt: o.querySelector('#ca').value, per: o.querySelector('#cp').value, scope: o.querySelector('#cs').value }, groups, steps: o.querySelector('#st').value, std: o.querySelector('#sd').value, note: o.querySelector('#nt').value, files: v.files || [], _src: v._src };
+    return rec; };
   o.querySelector('#ok').onclick = async () => {
-    const groups = [...G.querySelectorAll('[data-g]')].map(d => ({ g: d.querySelector('[data-gn]').value, rows: [...d.querySelectorAll('tbody tr')].map(tr => { const f = k => tr.querySelector(`[data-f="${k}"]`).value.trim(); const q = f('q'); const ref = f('ref'); const r = { n: f('n'), u: f('u'), note: f('note') }; if (q !== '' && !isNaN(+q)) r.q = +q; else if (q) r.raw = q; if (ref) { const [id, vv] = ref.split('|'); r.ref = { id, v: +vv }; } return r; }).filter(r => r.n) }));
-    const rec = { basis: { portions: o.querySelector('#bp').value, yield: o.querySelector('#by').value }, cost: { amt: o.querySelector('#ca').value, per: o.querySelector('#cp').value, scope: o.querySelector('#cs').value }, groups, steps: o.querySelector('#st').value, std: o.querySelector('#sd').value, note: o.querySelector('#nt').value, files: v.files || [] };
+    const rec = collect(); const tot = recalc(); const autoC = /^按原料价格算/.test(rec.cost.scope || ''); if ((rec.cost.amt === '' || rec.cost.amt == null || autoC) && tot.n) rec.cost = { amt: +tot.sum.toFixed(2), per: rec.cost.per || '按制作基准', scope: `按原料价格算（${tot.n} 项${tot.miss ? '，另有 ' + tot.miss + ' 项没价格' : ''}）` };
     if (onSaved) { await onSaved(rec); o.remove(); return; }
     const r = await api('recipe', { id: x.id, recipe: rec, src: preset ? preset._src || 'AI 整理后确认' : '页面录入' }); if (r.ok) { toast('已保存：第 ' + r.v.v + ' 版'); o.remove(); openItem(x.id); }
   };
+}
+
+/* ---------------- 原料价格（林总 12-14）：每样原材料多少钱 / 多少量，配方里按用量自动算成本 ---------------- */
+let PRICES = null;
+async function loadPrices(force) { if (!PRICES || force) { const r = await api('prices'); PRICES = r.ok ? r.items : []; } return PRICES; }
+const GU = { 克: 1, g: 1, 公克: 1, 千克: 1000, 公斤: 1000, kg: 1000, 斤: 500, 两: 50 }, MU = { 毫升: 1, ml: 1, 升: 1000, l: 1000 };
+function priceOf(name) {
+  const n = String(name || '').trim(); if (!n || !PRICES) return null;
+  return PRICES.find(p => p.n === n) || PRICES.filter(p => p.n.length >= 1 && (n.includes(p.n) || p.n.includes(n))).sort((a, b) => b.n.length - a.n.length)[0] || null;
+}
+function rowCost(r) { /* 返回 {v: 元, how: 怎么算的}；写了成本的用写的，没写的按价格表和用量算；算不了返回 null */
+  if (r.cost != null && r.cost !== '' && !isNaN(+r.cost)) return { v: +r.cost, how: '填的' };
+  const p = priceOf(r.n); if (!p || r.q == null || r.q === '' || isNaN(+r.q)) return p ? { v: null, how: `价格表有「${p.n}」，用量不是数字` } : null;
+  const ru = String(r.u || '').trim().toLowerCase(), pu = String(p.u || '').trim().toLowerCase(); const per = p.amt / (p.q || 1);
+  if (ru === pu || (!ru && pu === '份')) return { v: +r.q * per, how: `${p.amt} 元/${p.q}${p.u}` };
+  if (GU[ru] && GU[pu]) return { v: +r.q * GU[ru] / GU[pu] * per, how: `${p.amt} 元/${p.q}${p.u}` };
+  if (MU[ru] && MU[pu]) return { v: +r.q * MU[ru] / MU[pu] * per, how: `${p.amt} 元/${p.q}${p.u}` };
+  return { v: null, how: `单位对不上（价格表按${p.u}）` };
+}
+const yuan = v => v == null ? '' : (v >= 10 ? v.toFixed(1) : v.toFixed(2)).replace(/\.?0+$/, '');
+function recCost(v) { let sum = 0, n = 0, miss = 0; (v.groups || []).forEach(g => (g.rows || []).forEach(r => { const c = rowCost(r); if (c && c.v != null) { sum += c.v; n++; } else miss++; })); return { sum, n, miss }; }
+async function pricePage() {
+  await loadPrices(true);
+  const L = PRICES;
+  $('#main').innerHTML = `<div class="card"><div class="row"><h3 class="grow" style="margin:0">💰 原料价格（${L.length} 样）</h3><button class="btn sm pri" id="padd">＋ 加一样</button></div>
+    <div class="sm mut" style="margin:4px 0 10px">每样原材料「多少钱 / 多少量」。配方里写了用量，就按这里自动算每一项成本和整道菜成本（克、斤、两、公斤会自动换算；毫升、升也会）。价格变了直接改，旧价格会留记录。</div>
+    <div class="card" style="background:#faf7f0"><b>🎤 直接说价格</b> <span class="sm mut">比如「乳鸽一只 18 块，盐 500 克 2 块，花生油一桶 5 升 98，卤水一斤 6 块」</span><div id="pmic" style="margin-top:6px"></div><div class="row"><input type="text" id="ptx" class="grow" placeholder="也可以打字或粘贴一段价格…"><button class="btn" id="pgo">整理进价格表</button></div></div>
+    <table class="rc pr"><tr><th>原材料</th><th>多少钱（元）</th><th>多少量</th><th>单位</th><th>折算</th><th>谁、什么时候改的</th><th></th></tr>
+    ${L.map(p => `<tr data-pid="${p.id}"><td><input data-k="n" value="${esc(p.n)}"></td><td><input data-k="amt" inputmode="decimal" value="${p.amt}"></td><td><input data-k="q" inputmode="decimal" value="${p.q}"></td><td><input data-k="u" value="${esc(p.u)}"></td><td class="xs mut">${GU[String(p.u).toLowerCase()] ? yuan(p.amt / p.q / GU[String(p.u).toLowerCase()] * 500) + ' 元/斤' : yuan(p.amt / p.q) + ' 元/' + esc(p.u)}</td><td class="xs mut">${esc(p.by || '')} ${fmtD(p.at)}${(p.hist || []).length ? `<br>以前：${p.hist.slice(-2).map(h => `${h.amt}元/${h.q}${esc(h.u)}`).join('、')}` : ''}</td><td><button class="btn sm ghost" data-pdel="${p.id}">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">还没有价格，点「＋ 加一样」或者直接说</td></tr>'}</table></div>`;
+  const M = $('#main');
+  M.querySelector('#pmic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '餐厅原材料价格：乳鸽、盐、糖、鸡粉、蚝油、花生油、卤水、克、斤、块、毛' }, a)); if (r.ok) { M.querySelector('#ptx').value = r.text; M.querySelector('#pgo').click(); } }));
+  M.onchange = async e => { const tr = e.target.closest('tr[data-pid]'); if (!tr) return; const g = k => tr.querySelector(`[data-k="${k}"]`).value.trim(); const r = await api('price', { id: tr.dataset.pid, n: g('n'), amt: g('amt'), q: g('q'), u: g('u') }); if (r.ok) { toast('改好了'); pricePage(); } };
+  M.onclick = async e => {
+    const t = e.target;
+    if (t.dataset.pdel) { if (!confirm('删掉这样原材料的价格？')) return; await api('price', { del: t.dataset.pdel }); return pricePage(); }
+    if (t.id === 'padd') { const n = prompt('原材料名（比如：乳鸽）'); if (!n) return; const s = prompt(`「${n}」多少钱、多少量？比如：18 元 1 只 / 2 元 500 克`); if (!s) return; const r = await api('pricesay', { text: n + ' ' + s }); if (r.ok) { toast(`记下了 ${r.items.length} 样`); pricePage(); } return; }
+    if (t.id === 'pgo') { const s = M.querySelector('#ptx').value.trim(); if (!s) return toast('先说或者打一段价格'); t.disabled = true; t.textContent = 'AI 整理中…'; const r = await api('pricesay', { text: s }); t.disabled = false; t.textContent = '整理进价格表'; if (r.ok) { toast(`记下了 ${r.items.length} 样${r.unsure.length ? `，${r.unsure.join('、')} 没说清多少量，请核对` : ''}`, 4500); pricePage(); } }
+  };
+}
+
+/* ---------------- 研发项目里的第 1、2、3… 版配方 ---------------- */
+function verCompare(vs) { /* 每样配料一行，每一版一列，改了的格子标黄 */
+  const keys = []; const seen = {};
+  vs.forEach(v => (v.groups || []).forEach(g => (g.rows || []).forEach(r => { const k = r.n; if (!seen[k]) { seen[k] = 1; keys.push({ k, g: g.g }); } })));
+  const cell = (v, k) => { for (const g of v.groups || []) for (const r of g.rows || []) if (r.n === k) return r; return null; };
+  const fq = r => r ? (r.q != null ? r.q + (r.u || '') : (r.raw || '✓')) : '';
+  let lastG = '';
+  return `<div style="overflow-x:auto"><table class="rc vc"><tr><th>配料</th>${vs.map(v => `<th data-vv="${v.v}" style="cursor:pointer" title="点开看这一版">第 ${v.v} 版<div class="xs mut" style="font-weight:normal">${esc(v.by)} ${fmtD(v.at)}</div></th>`).join('')}</tr>
+    ${keys.map(({ k, g }) => { const gh = g !== lastG ? `<tr class="gh"><td colspan="${vs.length + 1}">${esc(g)}</td></tr>` : ''; lastG = g; return gh + `<tr><td>${esc(k)}</td>${vs.map((v, i) => { const r = cell(v, k), p = i ? cell(vs[i - 1], k) : null; const ch = i && fq(r) !== fq(p); const c = r ? rowCost(r) : null; return `<td class="${ch ? 'chg' : ''}">${esc(fq(r)) || '<span class="mut">—</span>'}${c && c.v != null ? `<div class="xs mut">${yuan(c.v)} 元</div>` : ''}</td>`; }).join('')}</tr>`; }).join('')}
+    <tr class="tot"><td><b>成本合计</b></td>${vs.map(v => { const t = recCost(v); return `<td><b>${t.n ? yuan(t.sum) + ' 元' : '—'}</b>${t.miss ? `<div class="xs mut">${t.miss} 项没价格</div>` : ''}${v.cost && !/^按原料价格算/.test(v.cost.scope || '') ? `<div class="xs mut">填的 ${v.cost.amt} 元</div>` : ''}</td>`; }).join('')}</tr>
+    <tr><td class="xs mut">这一版说明</td>${vs.map(v => `<td class="xs">${esc(v.note || (v.diff || []).slice(0, 3).join('；'))}</td>`).join('')}</tr></table></div>`;
+}
+async function pjVersions(p, box) {
+  await loadPrices();
+  const r = await api('pjrecipes?id=' + p.id); const vs = r.ok ? r.versions : []; const last = vs[vs.length - 1];
+  box.innerHTML = `<div class="row"><div class="sec grow" style="margin:0">配方版本（${vs.length} 版）</div><button class="btn sm pri" data-pv="say">🎤 说一版</button><button class="btn sm" data-pv="new">＋ ${last ? `记第 ${vs.length + 1} 版（在第 ${last.v} 版上改）` : '记第 1 版'}</button></div>
+    <div class="sm mut" style="margin:4px 0 8px">每试一版就记一版：配料用多少克、多少钱。直接说也行，比如「第二版糖减到 10 克，盐 6 克，乳鸽一只 18 块」，没说的照上一版。</div>
+    ${vs.length ? verCompare(vs) : '<div class="mut sm">还没有记过配方</div>'}`;
+  box.onclick = e => {
+    const t = e.target.closest('[data-pv],[data-vv]'); if (!t) return; e.stopPropagation();
+    const save = async rec => { const rr = await api('pjrecipe', { id: p.id, recipe: rec, src: rec._src || '页面录入' }); if (rr.ok) { toast(`记好了：第 ${rr.v.v} 版`); pjVersions(p, box); } };
+    if (t.dataset.vv) { const v = vs.find(x => x.v == t.dataset.vv); return modal(`<button class="x">×</button><div class="hd"><h2>${esc(p.name)} · 第 ${v.v} 版</h2><div class="sm mut">${esc(v.by)} ${fmtD(v.at)} · ${esc(v.src || '')}</div></div><div class="bd"><div class="card">${recipeView(v)}</div></div>`); }
+    if (t.dataset.pv === 'new') return recipeEditor({ name: p.name + `（第 ${vs.length + 1} 版）` }, null, last ? Object.assign(JSON.parse(JSON.stringify(last)), { note: '', warn: [], changes: [] }) : null, save);
+    if (t.dataset.pv === 'say') return recipeEditor({ name: p.name + `（第 ${vs.length + 1} 版）` }, null, last ? Object.assign(JSON.parse(JSON.stringify(last)), { note: '', warn: [], changes: [], _sayFirst: 1 }) : { _sayFirst: 1, groups: [{ g: '主料', rows: [] }, { g: '调味料', rows: [] }, { g: '油和酱', rows: [] }], basis: {} }, save);
+  };
+  return vs;
 }
 
 /* ---------------- 录音 ---------------- */
@@ -556,24 +638,26 @@ async function openProject(id) {
   document.querySelectorAll('.ov[data-p]').forEach(o => o.remove());
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(p.name)}</h2><div class="sm mut">${BR[p.brand]} · ${PST[p.status]} · 负责人 ${esc(p.owner || '—')} · ${esc(p.by)} ${fmtD(p.at)} 建</div></div><div class="bd">
     <div class="card"><div class="sm" style="white-space:pre-wrap">${esc(p.note || '没写说明')}</div><div class="row" style="margin-top:8px">${Object.entries(PST).filter(([k]) => k !== p.status && k !== 'done').map(([k, v]) => `<button class="btn sm" data-st="${k}">${v}</button>`).join('')}${p.status !== 'done' ? '<button class="btn sm pri" id="fin">✅ 定稿</button>' : ''}${p.finalItem ? `<button class="btn sm" data-it="${p.finalItem}">打开产品档案</button>` : ''}</div></div>
+    <div class="card" id="pvbox"></div>
     <div class="sec">参考的产品（${p.refCards.length}）</div><div class="grid">${p.refCards.map(itemCard).join('')}</div><div class="xs mut">在产品库任意一道菜里点「拿来研发」可以继续加参考。</div>
     <div class="sec">记录</div><div class="card">${(p.log || []).slice().reverse().map(l => `<div class="sm">${fmtD(l.at)} <b>${esc(l.by)}</b>：${esc(l.what)}</div>`).join('') || '<div class="mut sm">还没有记录</div>'}<div class="row" style="margin-top:8px"><input type="text" id="say" class="grow" placeholder="记一句（试吃意见、改了什么…）"><button class="btn" id="sayok">记下</button></div><div id="mic" style="margin-top:6px"></div></div></div>`);
-  o.dataset.p = id;
+  o.dataset.p = id; let PV = []; pjVersions(p, o.querySelector('#pvbox')).then(v => { PV = v; });
   o.querySelector('#mic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '试吃反馈、研发记录' }, a)); if (r.ok) o.querySelector('#say').value = r.text; }));
   o.onclick = async e => { const t = e.target; if (t.classList.contains('x') || t === o) return o.remove();
     if (t.closest('.it')) return openItem(t.closest('.it').dataset.id);
     if (t.dataset.it) return openItem(t.dataset.it);
     if (t.dataset.st) { const why = prompt('写一句原因（可空）'); if (why === null) return; await api('project', { id, status: t.dataset.st, why }); openProject(id); }
     if (t.id === 'sayok') { const s = o.querySelector('#say').value.trim(); if (!s) return; await api('project', { id, say: s }); openProject(id); }
-    if (t.id === 'fin') finalize(p);
+    if (t.id === 'fin') finalize(p, PV);
   };
 }
-async function finalize(p) {
+async function finalize(p, PV) {
   const j = await api('search?b=' + p.brand + '&tab=in&n=200&src=in'); const L = (j.items || []).filter(x => x.src === 'in' && x.brand === p.brand);
   const o = modal(`<button class="x">×</button><div class="hd"><h2>定稿：${esc(p.name)}</h2><div class="sm mut">新菜：建一份新档案（状态「待上架」，不会自动变在售）。老菜改良：在原档案里生成新版本。</div></div><div class="bd"><div class="card"><label><input type="radio" name="m" value="new" checked> 新菜，建新档案</label><br><label><input type="radio" name="m" value="old"> 老菜改良，选原来那道：</label><select id="it"><option value="">请选</option>${L.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
     <div class="sec">定稿配方</div><div class="row"><button class="btn" id="rec">现在录 / 口述配方</button><span class="sm mut">也可以先定稿，之后在档案里上传 SOP 和成本卡</span></div><div class="row" style="margin-top:12px"><button class="btn pri" id="ok">确认定稿</button></div></div></div>`);
-  let recipe = null;
-  o.querySelector('#rec').onclick = () => recipeEditor({ name: p.name }, null, null, async r => { recipe = r; toast('配方已备好，点「确认定稿」'); });
+  const lastV = (PV || [])[(PV || []).length - 1]; let recipe = lastV ? JSON.parse(JSON.stringify(lastV)) : null;
+  if (lastV) o.querySelector('#rec').insertAdjacentHTML('beforebegin', `<div class="sm" style="margin-bottom:6px">✅ 默认用研发里记的 <b>第 ${lastV.v} 版</b> 配方（成本 ${recCost(lastV).n ? yuan(recCost(lastV).sum) + ' 元' : '—'}），要改再点下面</div>`);
+  o.querySelector('#rec').onclick = () => recipeEditor({ name: p.name }, null, recipe, async r => { recipe = r; toast('配方已备好，点「确认定稿」'); });
   o.querySelector('#ok').onclick = async () => { const m = o.querySelector('[name=m]:checked').value; const itemId = m === 'old' ? o.querySelector('#it').value : ''; if (m === 'old' && !itemId) return toast('请选原来那道菜'); const r = await api('project', { id: p.id, finalize: { itemId, recipe } }); if (r.ok) { toast('已定稿'); document.querySelectorAll('.ov').forEach(x => x.remove()); openItem(r.finalItem); } };
 }
 

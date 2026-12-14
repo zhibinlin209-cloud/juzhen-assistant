@@ -24,7 +24,7 @@ const log = (...a) => { const s = new Date(Date.now() + 8 * 3600e3).toISOString(
 const rj = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')); } catch (e) { return d; } };
 const wj = (f, v) => { const p = path.join(D, f); fs.writeFileSync(p + '.tmp', JSON.stringify(v)); fs.renameSync(p + '.tmp', p); };
 const DB = {};
-const COLS = { users: [], items: [], recipes: {}, brands: [], visits: [], projects: [], inbox: [], tags: null, alias: {}, usage: [], meta: {}, picks: [], jobs: [] };
+const COLS = { users: [], items: [], recipes: {}, brands: [], visits: [], projects: [], inbox: [], tags: null, alias: {}, usage: [], meta: {}, picks: [], jobs: [], prices: [] };
 for (const k in COLS) DB[k] = rj(k + '.json', COLS[k]);
 const save = (...ks) => ks.forEach(k => wj(k + '.json', DB[k]));
 const nid = p => p + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
@@ -406,10 +406,20 @@ async function asr(buf, mime, context, secs) {
   throw new Error('语音转文字没成功：' + errs.join(' / ').slice(0, 200));
 }
 const RULE = '规则：只提取原文里写了（或说了）的信息，不要编、不要补全常识；用量的单位照原文写（克、毫升、个、勺、斤都照写，不要换算成克）；数字或单位听不清、看不清的，在该行加 "unsure": true；原文没写的字段留空。';
-const RECIPE_SHAPE = '{"name":"菜名","basis":{"portions":"制作基准，例如 1 份 / 10 份备料 / 一批酱，原文没写留空","yield":"成品产量，没写留空","unit":""},"groups":[{"g":"分组名，如 调味粉类/调味酱类/油类/料头/主辅料","rows":[{"n":"配料名","q":数字或null,"u":"单位","raw":"不是数字时照抄原文","note":"备注","unsure":false}]}],"steps":"制作步骤原文","std":"出品标准（装盘、份量、温度等），没写留空","cost":{"amt":数字或null,"per":"每份/每批","scope":"包含哪些成本"},"warn":["哪里看不清、哪里缺信息"]}';
+const RECIPE_SHAPE = '{"name":"菜名","basis":{"portions":"制作基准，例如 1 份 / 10 份备料 / 一批酱，原文没写留空","yield":"成品产量，没写留空","unit":""},"groups":[{"g":"分组名，如 调味粉类/调味酱类/油类/料头/主辅料","rows":[{"n":"配料名","q":数字或null,"u":"单位","raw":"不是数字时照抄原文","cost":"这一项花多少钱（元），原文说了才写，比如「一只乳鸽成本 18 块」→ 18","note":"备注","unsure":false}]}],"steps":"制作步骤原文","std":"出品标准（装盘、份量、温度等），没写留空","cost":{"amt":数字或null,"per":"每份/每批","scope":"包含哪些成本"},"prices":[{"n":"原材料名","amt":"多少钱（元）","q":"多少量，比如 500","u":"单位，比如 克/斤/只/瓶"}],"warn":["哪里看不清、哪里缺信息"]}';
+/* 林总 12-14：原材料单价（多少钱 / 多少量），配方里按用量自动算每项成本 */
+function setPrice(p, by) {
+  const n = String(p.n || '').trim().slice(0, 30); const amt = +p.amt; if (!n || !(amt >= 0) || p.amt === '' || p.amt == null) return null;
+  const q = +p.q > 0 ? +p.q : 1; const u = String(p.u || '').trim().slice(0, 8) || '份';
+  let x = DB.prices.find(y => y.n === n); if (!x) { x = { id: nid('pr'), n, hist: [] }; DB.prices.push(x); }
+  if (x.amt !== amt || x.q !== q || x.u !== u) { if (x.amt != null) x.hist = [...(x.hist || []), { amt: x.amt, q: x.q, u: x.u, at: x.at, by: x.by }].slice(-20); x.amt = amt; x.q = q; x.u = u; x.at = now(); x.by = by; }
+  return x;
+}
 async function aiRecipeFromText(text, cur) {
   const ctx = cur ? `\n这道菜当前版本的配料（口述里只说了改动的部分，没提到的配料沿用当前版本，照原样带上）：${JSON.stringify(cur.groups)}\n当前步骤：${String(cur.steps || '').slice(0, 1500)}` : '';
-  return llmJSON(`把下面的研发记录整理成配方 JSON。${RULE}${ctx}\n输出格式：${RECIPE_SHAPE}\n另外加一个字段 "changes": ["这次口述/文字里明确说到的改动，一条一句"]。\n\n原文：\n${String(text).slice(0, 12000)}`);
+  const r = await llmJSON(`把下面的研发记录整理成配方 JSON。${RULE}${ctx}\n成本：原文说了某样东西花多少钱，写进那一行的 cost（元）；原文说了原材料的单价（比如「盐 500 克 2 块」「乳鸽一只 18 块」），另外写进 prices。说的是一类东西的总价（比如「盐这些调味料大概 2 块 8」），就单独一行（名字照原话，比如「调味料（盐等）」）只写 cost，不编用量。\n输出格式：${RECIPE_SHAPE}\n另外加一个字段 "changes": ["这次口述/文字里明确说到的改动，一条一句"]。\n\n原文：\n${String(text).slice(0, 12000)}`);
+  if (Array.isArray(r.prices) && r.prices.length) { r.pricesSaved = r.prices.map(p => setPrice(p, 'AI 从口述整理')).filter(Boolean).map(x => x.n); if (r.pricesSaved.length) save('prices'); }
+  return r;
 }
 
 /* ---------- 文件 ---------- */
@@ -509,6 +519,12 @@ const server = http.createServer(async (req, res) => {
       if (a === 'jobend' && POST) { const b = await jbody(req, 4000); const j = DB.jobs.find(x => x.id === b.id); if (j && (j.uid === me.id || canStatus(me))) { j.seen = 1; if (b.saved) j.state = 'saved'; save('jobs'); } return R({ ok: true }); }
       if (a === 'libsave' && POST) { const b = await jbody(req, 40e6); if (b.status === 'sale' && !canStatus(me)) throw new Error('只有林总和李总能直接录成「在售」'); return R(Object.assign({ ok: true }, saveLib(me.name, b))); }
       if (a === 'menusave' && POST) { const b = await jbody(req, 40e6); return R(Object.assign({ ok: true }, saveBrand(me.name, b))); }
+      if (a === 'prices' && !POST) return R({ ok: true, items: DB.prices.slice().sort((a, b) => a.n.localeCompare(b.n, 'zh')) });
+      if (a === 'price' && POST) { const b = await jbody(req, 1e5); if (b.del) { DB.prices = DB.prices.filter(x => x.id !== b.del); save('prices'); log(`${me.name} 删了原料价格`); return R({ ok: true }); } if (b.id && b.n) { const x = DB.prices.find(y => y.id === b.id); if (x && x.n !== String(b.n).trim()) x.n = String(b.n).trim().slice(0, 30); } const x = setPrice(b, me.name); if (!x) throw new Error('名字和价格都要填'); save('prices'); return R({ ok: true, item: x }); }
+      if (a === 'pricesay' && POST) { /* 说一段 / 贴一段价格，AI 拆成一条条存 */ const b = await jbody(req, 1e5); const t = String(b.text || '').trim(); if (!t) throw new Error('没有内容'); const r = await llmJSON(`下面是餐厅原材料价格（口述或文字）。逐样列出：原材料名、多少钱（元）、多少量、单位。比如「盐 500 克 2 块」→ {"n":"盐","amt":2,"q":500,"u":"克"}；「乳鸽一只 18」→ {"n":"乳鸽","amt":18,"q":1,"u":"只"}；「花生油一桶 5 升 98 块」→ {"n":"花生油","amt":98,"q":5,"u":"升"}。${RULE}没说量的 q 写 1、u 写「份」并加 "unsure": true。输出 JSON：{"prices":[{"n":"","amt":0,"q":1,"u":"","unsure":false}]}\n\n${t.slice(0, 6000)}`); const saved = (r.prices || []).map(p => setPrice(p, me.name)).filter(Boolean); save('prices'); return R({ ok: true, items: saved, unsure: (r.prices || []).filter(p => p.unsure).map(p => p.n) }); }
+      if (a === 'recipetext' && POST) { /* 配方编辑页里说一段 / 打一段：AI 按当前表格整理成新的配方（没说的沿用），价格顺手存进价格表 */ const b = await jbody(req, 2e6); const r = await aiRecipeFromText(String(b.text || ''), b.cur && b.cur.groups ? b.cur : null); return R({ ok: true, recipe: r }); }
+      if (a === 'pjrecipes' && !POST) { const pj = DB.projects.find(x => x.id === q.get('id')); if (!pj) throw new Error('找不到这个研发'); return R({ ok: true, versions: recOf('p:' + pj.id).versions }); }
+      if (a === 'pjrecipe' && POST) { /* 研发过程中的第 1、2、3… 版配方（存在 recipes['p:研发id']），定稿时选一版进产品档案 */ const b = await jbody(req, 2e6); const pj = DB.projects.find(x => x.id === b.id); if (!pj) throw new Error('找不到这个研发'); const v = addVersion('p:' + pj.id, b.recipe || {}, me, b.src || '页面录入'); pj.log.push({ at: now(), by: me.name, what: `配方第 ${v.v} 版${v.diff && v.diff.length ? '：' + v.diff.slice(0, 4).join('；') : ''}${v.note ? '（' + v.note + '）' : ''}` }); pj.up = now(); save('projects'); return R({ ok: true, v }); }
       if (a === 'picks' && !POST) return R({ ok: true, items: DB.picks });
       if (a === 'pick' && POST) { /* 加入 / 移出「我们的全网爆品库」 */
         const b = await jbody(req, 1e5);
