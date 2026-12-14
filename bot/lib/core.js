@@ -455,7 +455,8 @@ function createCore({ cfg, api, log, store }) {
     opt = opt || {};
     const posts = DY.parseDouyin(text); if (!posts.length) return null; const E = explicitOf(text);
     const names = cfg.videoTables || ['最新-抖音矩阵号-数据', '抖音素人号-数据'];
-    const Ts = []; for (const n of names) { const T = await loadT(n, true); if (T) Ts.push(T); }
+    let Ts = []; for (const n of names) { const T = await loadT(n, true); if (T) Ts.push(T); }
+    if (opt.only) Ts = Ts.filter(T => opt.only === '素人' ? /素人/.test(T.name) : /矩阵/.test(T.name)); /* 攻略平台「回收链接」：素人号那块只写素人号表、矩阵号那块只写矩阵号表（12-14） */
     const out = { created: [], dups: [], noAcct: [], noCol: [], updated: [] }; const add = {}; const upd = {};
     // 同一条消息里的视频号链接：和抖音作品一对一（数量相同按顺序配；只有一个抖音作品时配第一个）
     const sphs = sphLinksOf(text); posts.forEach((p, i) => { p.sph = sphs.length === posts.length ? sphs[i] : posts.length === 1 ? sphs[0] : ''; }); const sphRegs = [];

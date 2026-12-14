@@ -1281,6 +1281,24 @@ ${SAMPLE}
       if (p === '/api/picks' && req.method === 'GET') { const P = rj(path.join(D, 'picks.json'), {}); return J(res, { ok: true, accts: P.accts || [], people: P.people || [] }); }
       if (p === '/api/picks' && req.method === 'POST' && canWork) { const j = JSON.parse(await body(req, 200000)); const clean = a => [...new Set(String(a || '').split(/\r?\n/).map(x => x.replace(/\t+/g, ' ').trim()).filter(Boolean))].slice(0, 500).map(x => x.slice(0, 40)); const P = rj(path.join(D, 'picks.json'), {}); if (j.accts !== undefined) P.accts = clean(j.accts); if (j.people !== undefined) P.people = clean(j.people); wj(path.join(D, 'picks.json'), P); return J(res, { ok: true, accts: P.accts || [], people: P.people || [] }); }
       // 素人号名单（林总 12-02：以同事发来的最新 Excel 为准）：人员 / 账号 / 主页链接；派发选人时按它带账号
+      if (p === '/api/links') { /* 回收链接（林总 12-14）：抖音素人号 / 抖音矩阵号两块，贴发好的抖音链接 → 回填进飞书「抖音素人号-数据」「抖音矩阵号-数据」（和群里登记同一套，只写对应那张表）；记录存 data/gl/links.json；老板、运营能用 */
+        if (!(me.role === 'boss' || me.role === 'ops')) return send(res, 403, '{"ok":false,"error":"没有权限"}');
+        const LF = path.join(D, 'links.json'), LL = rj(LF, { list: [] });
+        if (req.method !== 'POST') return J(res, { ok: true, list: (LL.list || []).slice(-600).reverse() });
+        if (!register || !register.douyin) return J(res, { ok: false, error: '登记功能没接上，等服务器更新后再试' });
+        let q = {}; try { q = JSON.parse(await body(req, 2e5) || '{}'); } catch (e) { }
+        const kind = q.kind === 'jz' ? 'jz' : 'sr', only = kind === 'jz' ? '矩阵' : '素人', person = String(q.person || '').replace(/[\r\n]/g, ' ').trim().slice(0, 30), acct = String(q.acct || '').replace(/[\r\n]/g, ' ').trim().slice(0, 40);
+        const lines = String(q.text || '').split(/\n+/).map(x => x.trim()).filter(x => /douyin\.com|iesdouyin\.com/i.test(x));
+        if (lines.length > 10) return J(res, { ok: false, error: '一次最多 10 条，分几次交' });
+        if (!lines.length) return J(res, { ok: false, error: '没认出抖音链接（要 v.douyin.com 短链或 douyin.com 的链接）' });
+        const out = [];
+        for (const ln of lines) { const url = (ln.match(/https?:\/\/[^\s，。]+/) || [ln])[0]; let r = null, err = '';
+          try { r = await register.douyin([person ? `人员：${person}` : '', acct ? `账号：${acct}` : '', ln].filter(Boolean).join('\n'), { hint: only, only }); } catch (e) { err = String(e.message || e).slice(0, 120); }
+          const st = err ? '失败' : !r ? '没认出链接' : r.created.length ? '已回填' : r.updated.length ? '已更新' : r.dups.length ? '飞书里已经有了' : r.noCol.length ? '表里没有链接那一列' : r.noAcct.length ? '没认出账号' : '没写进去';
+          const tb = r && ([...r.created, ...r.updated, ...r.dups][0] || {}).table || '';
+          const it = { at: Date.now(), by: me.name, kind, person, acct, url, st, table: tb, err }; out.push(it); (LL.list = LL.list || []).push(it); }
+        LL.list = LL.list.slice(-3000); wj(LF, LL); log(`[攻略平台] 回收链接 ${me.name} ${only} ${out.length} 条：${out.map(x => x.st).join('、')}`);
+        return J(res, { ok: true, items: out }); }
       if (p === '/api/srlist') { const SRF = path.join(D, 'srlist.json');
         if (req.method !== 'POST') return J(res, { ok: true, list: rj(SRF, { rows: [] }) });
         if (!isBoss) return send(res, 403, '{"ok":false,"error":"只有林总能换名单"}');
