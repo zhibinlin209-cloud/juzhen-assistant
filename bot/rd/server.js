@@ -272,18 +272,22 @@ async function llmJSON(prompt, sys, models) {
   }
   throw new Error('AI 整理没成功：' + String(last).slice(0, 120));
 }
+let VL_OK = '';
 async function vision(prompt, dataUrls) {
   if (!QK) throw new Error('服务器上没有千问的 key');
-  let last = '';
-  for (const m of ['qwen-vl-max', 'qwen-vl-plus']) {
+  let last = ''; const errs = [];
+  /* 12-14 线上报 Model not exist：照主程序看截图那套，一个模型用不了就换下一个，记住用通的那个 */
+  const VL = [VL_OK, 'qwen3-vl-plus', 'qwen-vl-max', 'qwen-vl-max-latest', 'qwen2.5-vl-72b-instruct', 'qwen3-vl-flash', 'qwen-vl-plus'].filter((m, i, l) => m && l.indexOf(m) === i);
+  for (const m of VL) {
     try {
-      const r = await fetch(DASH + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + QK }, signal: AbortSignal.timeout(150000), body: JSON.stringify({ model: m, temperature: 0.1, messages: [{ role: 'user', content: [...dataUrls.map(u => ({ type: 'image_url', image_url: { url: u } })), { type: 'text', text: prompt }] }] }) });
-      const j = await r.json(); if (!r.ok) { last = (j.error && (j.error.message || j.error.code)) || 'HTTP ' + r.status; continue; }
+      const r = await fetch(DASH + '/chat/completions', { method: 'POST', headers: { 'content-type': 'application/json', authorization: 'Bearer ' + QK }, signal: AbortSignal.timeout(150000), body: JSON.stringify({ model: m, temperature: 0.1, max_tokens: 8000, messages: [{ role: 'user', content: [...dataUrls.map(u => ({ type: 'image_url', image_url: { url: u } })), { type: 'text', text: prompt }] }] }) });
+      const j = await r.json(); if (!r.ok) { last = (j.error && (j.error.message || j.error.code)) || 'HTTP ' + r.status; errs.push(m + '：' + String(last).slice(0, 60)); if (r.status === 401 || r.status === 429 || /Arrearage|quota|InvalidApiKey|欠费|额度/i.test(String(last))) break; continue; }
+      if (VL_OK !== m) { VL_OK = m; log('[看图] 用 ' + m + (errs.length ? '（前面用不了：' + errs.join('；') + '）' : '')); }
       USE('vision', m, (j.usage && j.usage.total_tokens) || 0);
       const s = String(j.choices[0].message.content || ''); return JSON.parse(s.slice(s.indexOf('{'), s.lastIndexOf('}') + 1));
     } catch (e) { last = e.message; }
   }
-  throw new Error('看图没成功：' + String(last).slice(0, 120));
+  log('[看图] 全部模型都没成功：' + errs.join('；').slice(0, 400)); throw new Error('看图没成功：' + String(last).slice(0, 120));
 }
 /* 语音转文字：百炼 qwen3-asr-flash（录完再转）。先走兼容接口，不行再走原生接口。context 放这道菜的配料名，帮它听准厨房里的叫法 */
 async function asr(buf, mime, context, secs) {
