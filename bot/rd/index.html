@@ -97,7 +97,7 @@ const money = v => v == null ? '' : '¥' + (+v).toFixed(+v % 1 ? 1 : 0);
 function head() {
   $('#bsw').innerHTML = Object.entries(BR).map(([k, v]) => `<button class="${S.b === k ? 'on' : ''}" data-b="${k}">${v}</button>`).join('');
   $('#bsw').onclick = e => { const b = e.target.dataset.b; if (!b) return; S.b = b; localStorage.setItem('rdB', b); head(); go(); };
-  $('#me').innerHTML = `${esc(ME.name)}（${esc(ME.roleName)}）${ME.login ? ` · 登录名 ${esc(ME.login)}` : ''} · <a href="${BASE}logout">退出</a>`;
+  $('#me').innerHTML = `${ME.role === 'boss' ? 'BOSS' : `${esc(ME.name)}（${esc(ME.roleName)}）${ME.login ? ` · 登录名 ${esc(ME.login)}` : ''}`} · <a href="${BASE}logout">退出</a>`;
   const T = [['lib', '产品库'], ['brand', '品牌探店'], ['proj', '研发项目'], ['price', '原料价格'], ['add', '录入'], ['set', '设置']];
   $('#tabs').innerHTML = T.map(([k, v]) => `<a href="#${k}" class="${S.tab === k ? 'on' : ''}">${v}</a>`).join('');
 }
