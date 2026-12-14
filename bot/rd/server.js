@@ -24,7 +24,7 @@ const log = (...a) => { const s = new Date(Date.now() + 8 * 3600e3).toISOString(
 const rj = (f, d) => { try { return JSON.parse(fs.readFileSync(path.join(D, f), 'utf8')); } catch (e) { return d; } };
 const wj = (f, v) => { const p = path.join(D, f); fs.writeFileSync(p + '.tmp', JSON.stringify(v)); fs.renameSync(p + '.tmp', p); };
 const DB = {};
-const COLS = { users: [], items: [], recipes: {}, brands: [], visits: [], projects: [], inbox: [], tags: null, alias: {}, usage: [], meta: {} };
+const COLS = { users: [], items: [], recipes: {}, brands: [], visits: [], projects: [], inbox: [], tags: null, alias: {}, usage: [], meta: {}, picks: [] };
 for (const k in COLS) DB[k] = rj(k + '.json', COLS[k]);
 const save = (...ks) => ks.forEach(k => wj(k + '.json', DB[k]));
 const nid = p => p + Date.now().toString(36) + crypto.randomBytes(3).toString('hex');
@@ -34,6 +34,10 @@ let KEY = (() => { const f = path.join(D, 'secret.key'); try { return fs.readFil
 
 /* ---------- 标签字典 ---------- */
 const BRANDS = { yes: '也是大排档', yj: '粤迹' };
+/* 林总 12-14：内部菜分两级——粤迹公司总库（全部内部菜）→ 各品牌从总库里选。x.brands = 用这道菜的品牌（可以几个、也可以一个没有＝只在总库）；x.brand 留着当第一个品牌（价格带口径、老代码用） */
+const brandsOf = x => x.brands || (x.brand ? [x.brand] : []);
+const inBrand = (x, b) => brandsOf(x).includes(b);
+function setBrands(x, list) { x.brands = [...new Set((list || []).filter(b => BRANDS[b]))]; x.brand = x.brands[0] || ''; }
 const TAGS0 = {
   v: 1,
   ingredient: [
@@ -164,12 +168,12 @@ function valsOf(x, dim) {
   const t = x.tags || {};
   switch (dim) {
     case 'src': return [x.src];
-    case 'brand': return x.src === 'in' ? [x.brand] : [];
+    case 'brand': return x.src === 'in' ? brandsOf(x) : [];
     case 'ing': return t.ing || [];
     case 'taste': return t.taste || [];
     case 'method': return t.method || [];
     case 'cat': return t.cat ? [t.cat] : [];
-    case 'band': return [band(x.price, x.src === 'in' ? x.brand : 'other')];
+    case 'band': return [band(x.price, x.src === 'in' ? (x.brand || 'yes') : 'other')];
     case 'role': return x.src === 'in' && t.role ? [t.role] : [];
     case 'status': return x.src === 'in' ? [x.status || 'sale'] : [];
     case 'scene': return t.scene || [];
@@ -180,7 +184,7 @@ function search(q, u) {
   const f = {}; for (const d of DIMS) { const v = q.get(d); if (v) f[d] = v.split(','); }
   const brandSel = q.get('b') || 'all'; /* 顶上的品牌切换：内部菜只看这个品牌；全网、探店不分品牌 */
   const kw = String(q.get('q') || '').trim().split(/\s+/).filter(Boolean);
-  let L = allItems().filter(x => x.src !== 'in' || brandSel === 'all' || x.brand === brandSel);
+  let L = allItems().filter(x => x.src !== 'in' || brandSel === 'all' || inBrand(x, brandSel)); /* all ＝ 总库 */
   const prodSel = String(q.get('prod') || ''); if (prodSel) L = L.filter(x => x.src === 'web' && x.rawName === prodSel); /* 全网：点进某个产品 */
   if (kw.length) L = L.filter(x => { const s =[x.name, x.rawName, x.concept, x.shop, x.city, x.notes, x.idea, (x.tags && Object.values(x.tags).flat().join(' ')) || '', x.src === 'web' ? (x.posts || []).map(p => p.title).join(' ') : ''].join(' '); return kw.every(w => s.includes(w)); });
   const pass = (x, skip) => { for (const d in f) { if (d === skip) continue; if (INTERNAL_ONLY.has(d) && x.src !== 'in') return false; const vs = valsOf(x, d); if (!f[d].some(v => vs.includes(v))) return false; } return true; };
@@ -216,7 +220,7 @@ function webProds(q) {
   return { ok: true, total: L.length, cats, at: WEB.at, posts: WEB.posts, items: L.slice(off, off + n).map(({ cv, cities, ...g }) => Object.assign(g, { cities: Object.entries(cities).sort((a, b) => b[1] - a[1]).slice(0, 3).map(c => c[0]) })) };
 }
 function card(x) {
-  const c = { id: x.id, src: x.src, name: x.name, concept: x.concept, price: x.price, priceRaw: x.priceRaw, unit: x.unit, tags: x.tags, brand: x.brand, status: x.status };
+  const c = { id: x.id, src: x.src, name: x.name, concept: x.concept, price: x.price, priceRaw: x.priceRaw, unit: x.unit, tags: x.tags, brand: x.brand, brands: x.src === 'in' ? brandsOf(x) : undefined, status: x.status, band: band(x.price, x.src === 'in' ? (x.brand || 'yes') : 'other') };
   if (x.src === 'in') { const p = x.perf || {}; c.perf = p.yq != null ? { avg: p.avg, pen: p.pen, ptrend: p.ptrend, rf_rate: p.rf_rate, zrate: p.zrate } : null; c.hasRecipe = !!DB.recipes[x.id]; c.img = (x.imgs || [])[0] || ''; }
   if (x.src === 'brand') { const b = DB.brands.find(y => y.id === x.brandId); c.brandName = b ? b.name : ''; c.notes = x.notes; c.img = (x.imgs || [])[0] || ''; }
   if (x.src === 'web') { c.shop = x.shop; c.city = x.city; c.nPosts = x.nPosts; c.likes = x.likes; c.collects = x.collects; c.top = (x.posts || [])[0] || null; }
@@ -365,10 +369,39 @@ const server = http.createServer(async (req, res) => {
     try {
       if (a === 'search') return J(req, res, search(q, me));
       if (a === 'webprods') return R(webProds(q));
+      if (a === 'brandset' && POST) { /* 从总库选菜放进某个品牌 / 从品牌拿掉（不删菜，菜还在总库） */
+        const b = await jbody(req, 1e6); if (!BRANDS[b.brand]) throw new Error('没有这个品牌'); let n = 0;
+        for (const id of (b.ids || []).slice(0, 500)) { const x = DB.items.find(y => y.id === id && y.src === 'in'); if (!x || inBrand(x, b.brand) === !!b.on) continue; setBrands(x, b.on ? [...brandsOf(x), b.brand] : brandsOf(x).filter(k => k !== b.brand)); (x.hist = x.hist || []).push({ at: now(), by: me.name, what: (b.on ? '放进 ' : '从 ') + BRANDS[b.brand] + (b.on ? '' : ' 拿掉（还在总库）') }); n++; }
+        save('items'); return R({ ok: true, n });
+      }
+      if (a === 'websearch') { /* 全网搜：先搜爆品库里已经收到的帖子（只读）；搜不到可以让插件去小红书/抖音搜这个词 */
+        const kw = String(q.get('q') || '').trim().slice(0, 40); if (!kw) return R({ ok: true, items: [] });
+        const j = await mainGet('/rd-int/bp/q?' + new URLSearchParams({ q: kw, n: String(Math.min(+q.get('n') || 60, 120)), off: String(+q.get('off') || 0), sort: q.get('sort') || 'heat' })); if (!j.ok) throw new Error(j.error || '爆品库没返回');
+        const picked = new Set(DB.picks.map(p => p.id));
+        return R({ ok: true, total: j.total, items: (j.items || []).map(x => ({ id: x.id, title: x.title, url: x.url, plat: x.platform || 'xhs', type: x.type, likes: x.likes || 0, collects: x.collects || 0, comments: x.comments || 0, file: (x.files || [])[0] || '', prod: ((x.t || {}).prods || [])[0] || '', cat: (x.t || {}).cat || '', city: (x.t || {}).city || '', shop: String((x.ai && x.ai.shop) || x.poi || ''), price: (x.ai && x.ai.price) || '', time: x.time || 0, picked: picked.has(x.id) })) });
+      }
+      if (a === 'webkw' && POST) { /* 让插件去小红书/抖音搜这个词：排进爆品库「手动词」，优先搜，次数照爆品库原来的慢节奏，不加量 */
+        const b = await jbody(req, 1e5); const kw = String(b.kw || '').trim().slice(0, 30); if (!kw) throw new Error('关键词没写');
+        const r = await fetch(MAIN + '/rd-int/bp/kw', { method: 'POST', headers: { 'x-rd-secret': ISEC, 'content-type': 'application/json' }, body: JSON.stringify({ kw }), signal: AbortSignal.timeout(15000) }); const j = await r.json().catch(() => ({ ok: false })); if (!j.ok) throw new Error(j.error || '爆品库没接住');
+        log(me.name + ' 让插件去搜：' + kw); return R({ ok: true });
+      }
+      if (a === 'weblink' && POST) { /* 贴小红书/抖音链接：交给爆品库「放一篇好帖子进来」，插件打开读 */
+        const b = await jbody(req, 1e5); const r = await fetch(MAIN + '/rd-int/bp/add?who=' + encodeURIComponent(me.name), { method: 'POST', headers: { 'x-rd-secret': ISEC, 'content-type': 'application/json' }, body: JSON.stringify({ text: String(b.text || '').slice(0, 5000), why: String(b.why || '研发中台加入').slice(0, 200) }), signal: AbortSignal.timeout(15000) }); const j = await r.json().catch(() => ({ ok: false })); if (!j.ok) throw new Error(j.error || '爆品库没接住');
+        return R(Object.assign({ ok: true }, j));
+      }
+      if (a === 'picks' && !POST) return R({ ok: true, items: DB.picks });
+      if (a === 'pick' && POST) { /* 加入 / 移出「我们的全网爆品库」 */
+        const b = await jbody(req, 1e5);
+        if (b.del) { DB.picks = DB.picks.filter(p => p.id !== b.del); save('picks'); return R({ ok: true }); }
+        const p = b.post || {}; if (!/^([0-9a-f]{24}|dy\d{8,25})$/.test(String(p.id || ''))) throw new Error('帖子编号不对');
+        if (!DB.picks.some(y => y.id === p.id)) { const k = ['title', 'url', 'plat', 'type', 'file', 'prod', 'cat', 'city', 'shop', 'price']; const o = { id: p.id }; k.forEach(f => { o[f] = String(p[f] || '').slice(0, 300); }); ['likes', 'collects', 'comments', 'time'].forEach(f => { o[f] = +p[f] || 0; }); Object.assign(o, { note: String(b.note || '').slice(0, 500), by: me.name, at: now() }); DB.picks.unshift(o); }
+        else if (b.note !== undefined) DB.picks.find(y => y.id === p.id).note = String(b.note).slice(0, 500);
+        save('picks'); return R({ ok: true });
+      }
       if (a === 'dict') return R({ ok: true, tags: { ing: T().ingredient.map(x => x[0]), taste: T().taste, method: T().method, cat: T().cat, role: T().role, scene: T().scene }, bands: T().bands, brands: BRANDS, srcName: SRC_NAME, statusName: STATUS_NAME, alias: DB.alias });
       if (a === 'item' && !POST) {
         const id = q.get('id'); const x = DB.items.find(y => y.id === id) || WEB.items.find(y => y.id === id); if (!x) return R({ ok: false, error: '没有这道菜' });
-        const out = Object.assign({}, x, { band: band(x.price, x.src === 'in' ? x.brand : 'other') });
+        const out = Object.assign({}, x, { brands: x.src === 'in' ? brandsOf(x) : undefined, band: band(x.price, x.src === 'in' ? (x.brand || 'yes') : 'other') });
         if (x.src === 'in') { const rr = DB.recipes[x.id]; out.recipe = rr ? rr.versions : []; out.projects = DB.projects.filter(pj => pj.finalItem === x.id || (pj.refs || []).includes(x.id)).map(pj => ({ id: pj.id, name: pj.name, status: pj.status })); }
         if (x.src === 'brand') { out.brandObj = DB.brands.find(b => b.id === x.brandId) || null; out.visit = DB.visits.find(v => v.id === x.visitId) || null; }
         /* 同一个标准名下的其他产品 */
@@ -377,7 +410,8 @@ const server = http.createServer(async (req, res) => {
       }
       if (a === 'item' && POST) { /* 新建或修改一道菜的资料（不含配方；配方走 recipe） */
         const b = await jbody(req, 1e6); let x = b.id ? DB.items.find(y => y.id === b.id) : null;
-        if (!x) { if (!b.name) throw new Error('菜名不能空'); const src = b.src === 'brand' ? 'brand' : 'in'; if (src === 'in' && !BRANDS[b.brand]) throw new Error('新建内部菜要选品牌（也是大排档 / 粤迹）'); x = { id: nid('i'), src, brand: src === 'in' ? b.brand : null, brandId: b.brandId || null, visitId: b.visitId || null, name: '', rawName: String(b.name).slice(0, 40), status: src === 'in' ? (b.base ? 'sale' : 'dev') : undefined, base: !!b.base, at: now(), by: me.name, hist: [] }; DB.items.push(x); }
+        if (!x) { if (!b.name) throw new Error('菜名不能空'); const src = b.src === 'brand' ? 'brand' : 'in'; x = { id: nid('i'), src, brand: null, brandId: b.brandId || null, visitId: b.visitId || null, name: '', rawName: String(b.name).slice(0, 40), status: src === 'in' ? (b.base ? 'sale' : 'dev') : undefined, base: !!b.base, at: now(), by: me.name, hist: [] }; if (src === 'in') setBrands(x, b.brands || (b.brand ? [b.brand] : [])); DB.items.push(x); }
+        else if (b.brands && x.src === 'in') { const old = brandsOf(x).map(k => BRANDS[k]).join('、') || '只在总库'; setBrands(x, b.brands); (x.hist = x.hist || []).push({ at: now(), by: me.name, what: `用在哪些品牌：${old} → ${brandsOf(x).map(k => BRANDS[k]).join('、') || '只在总库'}` }); }
         if (b.status && b.status !== x.status) { if (!canStatus(me) && !(b.status === 'ready')) throw new Error('上架、下架只有林总和李总能改'); (x.hist = x.hist || []).push({ at: now(), by: me.name, what: `状态 ${STATUS_NAME[x.status] || '—'} → ${STATUS_NAME[b.status]}${b.statusNote ? '：' + b.statusNote : ''}` }); x.status = b.status; x.statusNote = String(b.statusNote || '').slice(0, 300); }
         for (const k of ['name', 'price', 'unit', 'notes', 'idea', 'std', 'spec']) if (b[k] !== undefined) x[k] = k === 'price' ? (b.price === '' || b.price == null ? null : +b.price) : String(b[k]).slice(0, 3000);
         if (!x.name) x.name = x.rawName;
@@ -429,7 +463,7 @@ const server = http.createServer(async (req, res) => {
         try {
           if (kind === 'xlsx') {
             const L = xls.parseRecipeBook(buf); if (!L.length) throw new Error('这个 Excel 里没认出配方，请发给林总看看格式');
-            box.drafts = L.map(r => ({ type: 'recipe', name: r.name, sheet: r.sheet, matchId: (DB.items.find(x => x.src === 'in' && x.brand === box.brand && (x.name === r.name || x.rawName === r.name)) || {}).id || '', recipe: { basis: { portions: '', yield: r.spec ? '原料规格：' + r.spec : '', unit: '' }, groups: r.groups, steps: r.steps, std: '', cost: r.cost ? { amt: r.cost.amt, per: r.cost.per, scope: r.cost.note } : null, warn: r.warn.concat(r.others.length ? [`表里右边还有一组「${r.others[0].label}」的配料（可能是对照或另一版本），没并进来，原文件里能看`] : []) }, others: r.others }));
+            box.drafts = L.map(r => ({ type: 'recipe', name: r.name, sheet: r.sheet, matchId: (DB.items.find(x => x.src === 'in' && inBrand(x, box.brand) && (x.name === r.name || x.rawName === r.name)) || {}).id || '', recipe: { basis: { portions: '', yield: r.spec ? '原料规格：' + r.spec : '', unit: '' }, groups: r.groups, steps: r.steps, std: '', cost: r.cost ? { amt: r.cost.amt, per: r.cost.per, scope: r.cost.note } : null, warn: r.warn.concat(r.others.length ? [`表里右边还有一组「${r.others[0].label}」的配料（可能是对照或另一版本），没并进来，原文件里能看`] : []) }, others: r.others }));
             box.title = `Excel：${box.name || '研发记录'}（${L.length} 道）`;
           } else if (kind === 'audio') {
             const ctxWords = cur ? cur.groups.flatMap(g => g.rows.map(r => r.n)).join('、') : '';
@@ -459,8 +493,8 @@ const server = http.createServer(async (req, res) => {
         const d = Object.assign({}, dft, b.draft || {}); let made = '';
         if (d.type === 'recipe') {
           let x = d.matchId ? DB.items.find(y => y.id === d.matchId) : null;
-          if (!x && !d.base) x = DB.items.find(y => y.src === 'in' && y.brand === (b.brand || box.brand) && (y.name === d.name || y.rawName === d.name)); /* 同品牌同名的菜已经有了：成为它的新版本，不重复建 */
-          if (!x) { const br = b.brand || box.brand; if (!BRANDS[br]) throw new Error('新建内部菜要选品牌'); const at = autoTags(d.name); x = { id: nid('i'), src: 'in', brand: br, name: d.name, rawName: d.name, price: null, unit: '份', concept: conceptOf(d.name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat: d.base ? '基础酱料' : at.cat, role: '', scene: [] }, tagsSrc: { other: '按菜名自动' }, status: d.base ? 'sale' : (b.status || 'sale'), statusNote: b.status ? '' : '从录入中心建档，是否在售请确认', base: !!d.base, at: now(), by: me.name, hist: [{ at: now(), by: me.name, what: '从录入中心建档' }] }; DB.items.push(x); save('items'); }
+          if (!x && !d.base) x = DB.items.find(y => y.src === 'in' && inBrand(y, b.brand || box.brand) && (y.name === d.name || y.rawName === d.name)); /* 同品牌同名的菜已经有了：成为它的新版本，不重复建 */
+          if (!x) { const br = b.brand || box.brand; if (!BRANDS[br]) throw new Error('新建内部菜要选品牌'); const at = autoTags(d.name); x = { id: nid('i'), src: 'in', brand: br, brands: [br], name: d.name, rawName: d.name, price: null, unit: '份', concept: conceptOf(d.name), tags: { ing: at.ing, taste: at.taste, method: at.method, cat: d.base ? '基础酱料' : at.cat, role: '', scene: [] }, tagsSrc: { other: '按菜名自动' }, status: d.base ? 'sale' : (b.status || 'sale'), statusNote: b.status ? '' : '从录入中心建档，是否在售请确认', base: !!d.base, at: now(), by: me.name, hist: [{ at: now(), by: me.name, what: '从录入中心建档' }] }; DB.items.push(x); save('items'); }
           const rec = Object.assign({}, d.recipe, { files: box.file ? [box.file] : [] }); const v = addVersion(x.id, rec, me, box.title || box.kind); made = x.id; dft.v = v.v;
         } else if (d.type === 'dish') {
           if (!b.visitId) throw new Error('菜单照片要先选是哪一次探店'); const v = DB.visits.find(y => y.id === b.visitId); const at = autoTags(d.name);
@@ -500,6 +534,7 @@ const server = http.createServer(async (req, res) => {
 function docxText(buf) { try { const { unzip } = require('../lib/xlsx'); const f = unzip(buf); const x = f['word/document.xml'] ? f['word/document.xml']().toString('utf8') : ''; return x.replace(/<\/w:p>/g, '\n').replace(/<w:tab\/>/g, '\t').replace(/<[^>]+>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&'); } catch (e) { return ''; } }
 
 seed(); ensureBoss();
+{ let n = 0; for (const x of DB.items) if (x.src === 'in' && !x.brands) { setBrands(x, x.brand ? [x.brand] : []); n++; } if (n) { save('items'); log(`内部菜补上品牌归属 ${n} 道`); } }
 server.listen(PORT, '127.0.0.1', () => log(`已启动（本机 ${PORT} 端口），数据在 ${D}`));
 setTimeout(syncWeb, 20e3); setInterval(syncWeb, 3600e3);
 setTimeout(backup, 60e3); setInterval(backup, 3600e3);
