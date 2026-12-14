@@ -7,7 +7,7 @@ const DAY = 864e5;
 /* 驾驶舱详情「和谁比」：cf/ct 是对比时段（上周同期 / 上月同期 / 自定义，林总 12-07）；不传就是紧挨着的上一段同样天数 */
 function cmpOf(u) { const cf = String(u.searchParams.get('cf') || ''), ct = String(u.searchParams.get('ct') || ''); if (!cf && !ct) return null; const ok = d => /^\d{4}-\d{2}-\d{2}$/.test(d); if (!ok(cf) || !ok(ct) || cf > ct) throw new Error('对比日期不对'); if (Math.round((Date.parse(ct) - Date.parse(cf)) / 864e5) + 1 > 120) throw new Error('对比时段最多 120 天'); return [cf, ct]; }
 
-function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb, bplib }) {
+function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, brief, log, activity, bossId, port, dispatch, download, registerLinks, ownlib, official, exporter, dailyCheck, annualFacts, drafts, campaign, creator, creatorLast, studioSetup, studioDedupe, studio, rows, tgtIngest, tgtAuto, tgtNeed, tgtLive, adsWeekly, lastXlsx, reingestLast, chatMsgs, onDyAuth, onJgAuth, jgStatus, onOeAuth, oeStatus, exportTable, mktSnap, rereadDaily, feedbackList, moveLibs, moveStatus, dbCheck, archivable, chats, core, tableMeta, gj, ops, onGj, cmtlib, glib, glweb, bplib, rd }) {
   const key = crypto.createHash('sha256').update('xiju-cockpit:' + (cfg.appSecret || '') + ':' + (cfg.cockpitSalt || '')).digest();
   const b64 = b => Buffer.from(b).toString('base64url');
   const sign = (who, exp, kind) => { const body = `${kind}.${who}.${exp}`; return b64(body) + '.' + crypto.createHmac('sha256', key).update(body).digest('base64url'); };
@@ -174,11 +174,14 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
     return v;
   }
 
+  const rdProxy = (req, res) => new Promise(ok => { const pr = http.request({ host: '127.0.0.1', port: rd.port, path: req.url, method: req.method, headers: req.headers }, r => { res.writeHead(r.statusCode, r.headers); r.pipe(res); r.on('end', ok); r.on('error', ok); }); pr.setTimeout(300e3, () => pr.destroy(new Error('超时'))); pr.on('error', () => { if (!res.headersSent) { res.writeHead(502, { 'content-type': 'text/html; charset=utf-8' }); res.end('<meta name="viewport" content="width=device-width"><p style="font:16px system-ui;padding:30px">研发中台正在启动，过一会儿再刷新。</p>'); } ok(); }); req.pipe(pr); });
   const server = http.createServer(async (req, res) => {
     res._gz = /\bgzip\b/.test(String(req.headers['accept-encoding'] || ''));
     try {
       const u = new URL(req.url, 'http://x'); let p = u.pathname.replace(/^\/cockpit/, '') || '/';
       if (p.startsWith('/t/')) return await task(req, res, p);
+      if (p === '/rd-int' || p.startsWith('/rd-int/')) { /* 研发中台进程只读拿爆品库：凭每次启动随机的内部口令，只给 q 和 img */ if (!rd || !rd.sec || req.headers['x-rd-secret'] !== rd.sec) return send(res, 403, '{"ok":false}'); const sub = p.slice(11); if (req.method !== 'GET' || !bplib || !(sub === 'q' || sub.startsWith('img/'))) return send(res, 404, '{"ok":false}'); return await bpApi(sub, req, res, u, send); }
+      if ((p === '/rd' || p.startsWith('/rd/')) && rd) { if (p.startsWith('/rd/int/')) return send(res, 404, 'not found', 'text/plain'); return await rdProxy(req, res); } /* 研发中台（bot/rd/server.js，单独进程、独立登录） */
       if ((p === '/gl' || p.startsWith('/gl/')) && glweb) return await glweb.handle(req, res, p.slice(3) || '/', u); // 攻略平台（独立登录，见 lib/glweb.js）
       if (p.startsWith('/lib/') && ownlib) { // 插件「自家内容入库」/ 官方号同步（凭口令，允许从创作者后台页面直接提交）
         const cors = { 'access-control-allow-origin': req.headers.origin && /^https:\/\/(creator\.douyin\.com|channels\.weixin\.qq\.com)$/.test(req.headers.origin) ? req.headers.origin : 'null', 'access-control-allow-headers': 'content-type, x-rm-key', 'access-control-allow-methods': 'GET, POST' };

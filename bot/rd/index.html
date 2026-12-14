@@ -1,0 +1,384 @@
+<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>餐饮产品研发中台</title>
+<style>
+:root{--red:#8b1a1a;--red2:#b23a2e;--bg:#f5f3ee;--card:#fff;--line:#e8e3d8;--mut:#8a8478;--ink:#2a2620;--yel:#fff3c4;--grn:#e6f2e6;--pink:#fbe3e1;--blue:#e7eef9}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
+a{color:var(--red)}button{font:inherit;cursor:pointer}input,select,textarea{font:inherit;color:inherit}
+header{position:relative;z-index:20;background:var(--red);color:#fff;padding:10px 14px calc(10px) ;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+header h1{font-size:17px;margin:0;font-weight:600;white-space:nowrap}
+.bsw{display:flex;background:#ffffff22;border-radius:20px;padding:2px}.bsw button{border:0;background:none;color:#fff;padding:4px 12px;border-radius:18px;font-size:14px}.bsw button.on{background:#fff;color:var(--red);font-weight:600}
+.me{margin-left:auto;font-size:13px;opacity:.9;white-space:nowrap}.me a{color:#fff}
+nav.tabs{display:flex;gap:4px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:19;overflow-x:auto}
+nav.tabs a{padding:6px 14px;border-radius:18px;text-decoration:none;color:var(--ink);white-space:nowrap}nav.tabs a.on{background:var(--red);color:#fff}
+main{max-width:1100px;margin:0 auto;padding:12px 12px 90px}
+.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+.row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
+.btn{border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:8px}.btn.pri{background:var(--red);border-color:var(--red);color:#fff}.btn.sm{padding:3px 10px;font-size:13px}.btn.ghost{border-color:transparent;background:none;color:var(--red)}
+.btn:disabled{opacity:.5}
+input[type=text],input[type=number],input[type=date],select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;width:100%}
+textarea{min-height:90px;resize:vertical}
+.sb{display:flex;gap:8px}.sb input{flex:1;font-size:16px;padding:11px 12px}
+.srcs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}.srcs button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font-size:14px}.srcs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
+.srcs b{font-weight:700}
+.fbar{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.chip{border:1px solid var(--line);background:#fff;border-radius:16px;padding:3px 10px;font-size:13px;white-space:nowrap;cursor:pointer}.chip.on{background:var(--red);color:#fff;border-color:var(--red)}.chip i{font-style:normal;opacity:.65;margin-left:3px}
+.fpanel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}.fpanel h4{margin:8px 0 4px;font-size:13px;color:var(--mut);font-weight:600}.fpanel .opts{display:flex;flex-wrap:wrap;gap:6px}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
+.it{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;display:flex;gap:10px;position:relative}
+.it:hover{border-color:#cfc6b4}.it .th{width:64px;height:64px;border-radius:8px;object-fit:cover;background:#eee;flex:none}
+.it h3{margin:0 0 2px;font-size:15px}.it .m{font-size:12.5px;color:var(--mut)}
+.tg{display:inline-block;font-size:11.5px;padding:0 6px;border-radius:5px;background:#f1ede4;color:#6b6457;margin:2px 3px 0 0}
+.src-in{background:var(--grn);color:#2e6b2e}.src-brand{background:var(--blue);color:#2c4f87}.src-web{background:#f6e8f5;color:#7a3a76}
+.st-dev{background:var(--yel)}.st-ready{background:#ffe1b3}.st-sale{background:var(--grn)}.st-stop{background:#eee;color:#888}
+.good{color:#2e7d32}.bad{color:#c62828}.mut{color:var(--mut)}.sm{font-size:13px}.xs{font-size:12px}
+.grp{display:flex;gap:8px;overflow-x:auto;margin:4px 0 10px}.grp .g{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;white-space:nowrap;cursor:pointer;font-size:13px}
+.ov{position:fixed;inset:0;background:#0007;z-index:50;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:16px 8px}
+.pg{background:var(--bg);border-radius:14px;max-width:900px;width:100%;padding:0 0 20px;position:relative;min-height:60vh}
+.pg .hd{background:#fff;border-radius:14px 14px 0 0;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:-16px;z-index:2}
+.pg .hd h2{margin:0;font-size:19px}.pg .bd{padding:4px 14px}.x{position:absolute;right:12px;top:10px;border:0;background:none;font-size:26px;line-height:1;color:#999}
+table.rc{width:100%;border-collapse:collapse;font-size:14px}table.rc td,table.rc th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}table.rc th{font-size:12px;color:var(--mut);font-weight:600}
+table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{background:var(--yel)}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.kv b{color:var(--mut);font-weight:500}
+.diff{font-size:13px;color:#555}.diff li{margin:2px 0}
+.warn{background:var(--yel);border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0}
+.ed td{padding:3px 2px}.ed input{padding:5px 6px;font-size:14px}
+.mic{display:inline-flex;align-items:center;gap:6px;background:var(--red);color:#fff;border:0;border-radius:24px;padding:10px 18px;font-size:15px}.mic.rec{background:#c62828;animation:pl 1s infinite}@keyframes pl{50%{opacity:.7}}
+.drop{border:2px dashed #cfc6b4;border-radius:12px;padding:20px;text-align:center;color:var(--mut);background:#fff}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:20px;z-index:99;font-size:14px;max-width:90vw}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.posts a{display:block;text-decoration:none;color:inherit;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}.posts img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#eee;display:block}.posts div{padding:4px 6px}
+.empty{color:var(--mut);text-align:center;padding:30px 0}
+.pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px}
+.sec{font-size:13px;color:var(--mut);margin:14px 0 4px;font-weight:600}
+@media(max-width:640px){header h1{font-size:15px}.grid{grid-template-columns:1fr}.it .th{width:56px;height:56px}}
+</style></head><body>
+<header><h1>🍳 研发中台</h1><div class="bsw" id="bsw"></div><div class="me" id="me"></div></header>
+<nav class="tabs" id="tabs"></nav>
+<main id="main"></main>
+<script>
+/*ME*/
+const BASE = location.pathname.replace(/[^/]*$/, '');
+const $ = s => document.querySelector(s), esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const S = { b: localStorage.getItem('rdB') || 'all', tab: 'lib', q: '', f: {}, src: '', open: false, dict: null };
+const BR = { all: '全部', yes: '也是大排档', yj: '粤迹' };
+const SRCN = { in: '内部', brand: '探店', web: '全网' }, STN = { dev: '研发中', ready: '待上架', sale: '在售', stop: '下架' };
+const DIMN = { brand: '品牌', ing: '食材', taste: '味型', band: '价格带', method: '做法', cat: '分类', role: '君臣佐使', status: '状态', scene: '场景' };
+function toast(t, ms) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), ms || 2600); }
+async function api(p, body) { const r = await fetch(BASE + 'api/' + p, body ? { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) } : {}); if (r.status === 401) { location.href = BASE + 'login'; throw new Error('请登录'); } const j = await r.json().catch(() => ({ ok: false, error: '服务器没返回' })); if (j.ok === false && j.error && !j.dup) toast('⚠️ ' + j.error, 4000); return j; }
+const fmtD = t => t ? new Date(t + 8 * 3600e3).toISOString().slice(0, 16).replace('T', ' ') : '';
+const pct = v => v == null ? '' : (v >= 0 ? '+' : '') + Math.round(v * 100) + '%';
+const money = v => v == null ? '' : '¥' + (+v).toFixed(+v % 1 ? 1 : 0);
+
+function head() {
+  $('#bsw').innerHTML = Object.entries(BR).map(([k, v]) => `<button class="${S.b === k ? 'on' : ''}" data-b="${k}">${v}</button>`).join('');
+  $('#bsw').onclick = e => { const b = e.target.dataset.b; if (!b) return; S.b = b; localStorage.setItem('rdB', b); head(); go(); };
+  $('#me').innerHTML = `${esc(ME.name)}（${esc(ME.roleName)}） · <a href="${BASE}logout">退出</a>`;
+  const T = [['lib', '产品库'], ['brand', '品牌探店'], ['proj', '研发项目'], ['add', '录入'], ['set', '设置']];
+  $('#tabs').innerHTML = T.map(([k, v]) => `<a href="#${k}" class="${S.tab === k ? 'on' : ''}">${v}</a>`).join('');
+}
+window.onhashchange = () => { const h = location.hash.slice(1) || 'lib'; const [t, id] = h.split('/'); S.tab = t; head(); if (t === 'item' && id) { S.tab = 'lib'; head(); openItem(id); return; } go(); };
+function go() { ({ lib: libPage, brand: brandPage, proj: projPage, add: addPage, set: setPage }[S.tab] || libPage)(); }
+
+/* ---------------- 产品库 ---------------- */
+async function libPage() {
+  const m = $('#main');
+  if (!m.querySelector('#sq')) m.innerHTML = `<div class="sb"><input id="sq" type="text" placeholder="搜菜名、食材、店名…（多个词用空格）" value="${esc(S.q)}"><button class="btn pri" id="sgo">搜</button></div><div id="lib"></div>`;
+  $('#sq').onkeydown = e => { if (e.key === 'Enter') { S.q = e.target.value; libLoad(); } };
+  $('#sgo').onclick = () => { S.q = $('#sq').value; libLoad(); };
+  libLoad();
+}
+async function libLoad() {
+  const qs = new URLSearchParams({ q: S.q, b: S.b, tab: S.src, n: 120 }); for (const k in S.f) if (S.f[k].length) qs.set(k, S.f[k].join(','));
+  const j = await api('search?' + qs); if (!j.ok) return;
+  const c = j.cnt; const F = j.facets; const L = $('#lib');
+  const chipsOn = Object.entries(S.f).flatMap(([k, vs]) => vs.map(v => `<span class="chip on" data-k="${k}" data-v="${esc(v)}">${DIMN[k]}：${esc(k === 'status' ? STN[v] : k === 'brand' ? BR[v] : v)} ✕</span>`)).join('');
+  const dimOrder = ['ing', 'taste', 'band', 'method', 'cat', 'role', 'status', 'scene'];
+  const optsOf = d => { const C = F[d] || {}; let keys = Object.keys(C); if (d === 'band') keys = j.bands.filter(b => C[b] != null).concat(keys.filter(k => !j.bands.includes(k))); else keys.sort((a, b) => C[b] - C[a]); return keys.map(v => `<span class="chip ${(S.f[d] || []).includes(v) ? 'on' : ''}" data-k="${d}" data-v="${esc(v)}">${esc(d === 'status' ? STN[v] || v : v)}<i>${C[v]}</i></span>`).join('') || '<span class="mut sm">没有</span>'; };
+  L.innerHTML = `
+    <div class="srcs">${[['', `全部 <b>${j.total}</b>`], ['in', `内部 <b>${c.in}</b> 道`], ['brand', `探店 <b>${c.brand}</b> 道`], ['web', `全网 <b>${c.web}</b> 款 · ${c.webPosts} 篇`]].map(([k, v]) => `<button data-s="${k}" class="${S.src === k ? 'on' : ''}">${v}</button>`).join('')}
+      <button id="fbt" class="${S.open ? 'on' : ''}">筛选 ${Object.values(S.f).flat().length ? '(' + Object.values(S.f).flat().length + ')' : ''} ▾</button></div>
+    ${chipsOn ? `<div class="fbar">${chipsOn}<span class="chip" id="fclr">清空</span></div>` : ''}
+    ${S.open ? `<div class="fpanel">${dimOrder.map(d => `<h4>${DIMN[d]}${d === 'role' || d === 'status' ? '（只对内部菜）' : d === 'band' ? '（' + (S.b === 'yj' ? '粤迹' : '也是大排档') + '口径）' : ''}</h4><div class="opts">${optsOf(d)}</div>`).join('')}</div>` : ''}
+    ${j.notes.map(n => `<div class="warn">${esc(n)}</div>`).join('')}
+    ${j.groups.length && !S.src ? `<div class="sec">同一道菜在几处都有（点开看汇总）</div><div class="grp">${j.groups.map(g => `<div class="g" data-c="${esc(g.concept)}"><b>${esc(g.concept)}</b> <span class="mut">内${g.in}·店${g.brand}·网${g.web}款${g.posts ? '/' + g.posts + '篇' : ''}</span></div>`).join('')}</div>` : ''}
+    <div class="grid">${j.items.map(itemCard).join('') || '<div class="empty">没有符合的</div>'}</div>
+    ${j.total > j.items.length ? `<div class="mut sm" style="text-align:center;margin:12px">只显示前 ${j.items.length} 个，多加个筛选条件缩小范围</div>` : ''}
+    <div class="mut xs" style="margin-top:14px">全网数据来自爆品库（${j.web.at ? fmtD(j.web.at) + ' 同步，' : '还没同步，'}${j.web.posts} 篇帖子归成 ${j.web.items} 款：同一家店的同一个主产品算一款）。价格不明的单列「价格未知」。</div>`;
+  L.onclick = e => {
+    const t = e.target.closest('[data-s],[data-k],#fbt,#fclr,[data-c],.it'); if (!t) return;
+    if (t.dataset.s != null) { S.src = t.dataset.s; libLoad(); }
+    else if (t.id === 'fbt') { S.open = !S.open; libLoad(); }
+    else if (t.id === 'fclr') { S.f = {}; libLoad(); }
+    else if (t.dataset.k) { const k = t.dataset.k, v = t.dataset.v; const a = S.f[k] || (S.f[k] = []); const i = a.indexOf(v); if (i >= 0) a.splice(i, 1); else a.push(v); libLoad(); }
+    else if (t.dataset.c) { S.q = t.dataset.c; $('#sq').value = S.q; S.src = ''; libLoad(); }
+    else if (t.classList.contains('it')) openItem(t.dataset.id);
+  };
+}
+function itemCard(x) {
+  const img = x.src === 'web' && x.top && x.top.file ? `${BASE}webimg/${x.top.id}/${x.top.file}` : x.img ? `${BASE}f/${x.img}` : '';
+  const tg = x.tags || {}; const tags = [...(tg.ing || []).slice(0, 2), ...(tg.taste || []), ...(tg.method || []), tg.cat].filter(Boolean).map(t => `<span class="tg">${esc(t)}</span>`).join('');
+  let sub = '';
+  if (x.src === 'in') { const p = x.perf; sub = `<span class="pill st-${x.status}">${STN[x.status] || ''}</span> ${BR[x.brand] || ''}${tg.role ? ' · ' + tg.role : ''}${x.hasRecipe ? ' · 有配方' : ''}${p ? `<br>月均 ${p.avg} 份 · 每百人 ${p.pen ?? '—'} 份${p.zrate != null ? ` · 桌访每千份 <span class="${p.zrate >= 9 ? 'bad' : p.zrate <= 5 ? 'good' : ''}">${p.zrate}</span>` : ''}` : ''}`; }
+  if (x.src === 'brand') sub = esc(x.brandName);
+  if (x.src === 'web') sub = `${esc(x.city || '')} · ${x.nPosts} 篇 · 赞 ${x.likes}`;
+  return `<div class="it" data-id="${x.id}">${img ? `<img class="th" loading="lazy" src="${img}">` : `<div class="th" style="display:flex;align-items:center;justify-content:center;font-size:24px">${x.src === 'web' ? '🌐' : x.src === 'brand' ? '🏪' : '🍽'}</div>`}<div class="grow"><h3>${esc(x.name)}</h3><div class="m"><span class="tg src-${x.src}">${SRCN[x.src]}</span>${x.price ? money(x.price) + (x.unit && x.unit !== '份' ? '/' + esc(x.unit) : '') : '<span class="mut">价格未知</span>'} · ${sub}</div><div>${tags}</div></div></div>`;
+}
+
+/* ---------------- 一道菜的详情 ---------------- */
+function modal(html) { const o = document.createElement('div'); o.className = 'ov'; o.innerHTML = `<div class="pg">${html}</div>`; o.onclick = e => { if (e.target === o || e.target.classList.contains('x')) o.remove(); }; document.body.appendChild(o); return o; }
+async function openItem(id) {
+  const j = await api('item?id=' + encodeURIComponent(id)); if (!j.ok) return; const x = j.item;
+  document.querySelectorAll('.ov[data-item]').forEach(o => o.remove());
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(x.name)}</h2><div class="sm mut" style="margin-top:4px"><span class="tg src-${x.src}">${SRCN[x.src]}</span>${x.src === 'in' ? `${BR[x.brand]} · <span class="pill st-${x.status}">${STN[x.status]}</span>` : ''} ${x.price ? money(x.price) + (x.unit ? ' / ' + esc(x.unit) : '') : '价格未知'} · ${esc(x.band)} · 归到「${esc(x.concept)}」</div></div><div class="bd" id="ib"></div>`);
+  o.dataset.item = id; const B = o.querySelector('#ib');
+  const tg = x.tags || {};
+  let h = `<div class="card"><div class="row"><div class="grow">${[['食材', tg.ing], ['味型', tg.taste], ['做法', tg.method], ['分类', [tg.cat]], ['君臣佐使', [tg.role]], ['场景', tg.scene]].filter(([k, v]) => (v || []).filter(Boolean).length).map(([k, v]) => `<span class="mut sm">${k}</span> ${(v || []).filter(Boolean).map(t => `<span class="tg">${esc(t)}</span>`).join('')}`).join('　')}</div><button class="btn sm" id="etag">改标签</button></div><div class="xs mut" style="margin-top:4px">${x.tagsSrc ? Object.entries(x.tagsSrc).map(([k, v]) => ({ taste: '味型', role: '君臣佐使', other: '其它', hand: '人工改过' }[k] || k) + '：' + v).join('；') : ''}</div></div>`;
+  if (x.src === 'in') {
+    const p = x.perf, M = x.perfMeta || {};
+    if (p && p.yq != null) h += `<div class="card"><div class="sec" style="margin-top:0">经营表现（只读）</div><div class="kv"><b>月均销量</b><span>${p.avg} 份（每店每天 ${p.psd} 份，${p.first > 1 ? p.first + ' 月上架' : '全年在卖'}）</span><b>每百位客人点</b><span>${p.pen ?? '暂无数据'} 份 ${p.ptrend != null ? `（近 3 个月 <span class="${p.ptrend <= -0.2 ? 'bad' : p.ptrend >= 0.1 ? 'good' : ''}">${pct(p.ptrend)}</span>）` : ''}</span><b>退菜率</b><span>${p.rf_rate != null ? (p.rf_rate * 100).toFixed(1) + '%（' + p.rf_n + ' 份）' : '暂无数据'}</span><b>桌访中差评</b><span>${p.z70} 次（差评 ${p.z70b}）${p.zrate != null ? '，每千份 ' + p.zrate : ''}${p.z70w ? '<br><span class="sm mut">' + esc(p.z70w) + '</span>' : ''}</span><b>点评美团</b><span>提到 ${p.rvn} 次，3 星及以下 ${p.rvlo} 次</span></div>
+      ${p.months ? `<div class="sec">每月份数（1–12 月，12 月只到 9 日）</div><div class="sm">${p.months.map((v, i) => `<span class="tg">${i + 1}月 ${v}</span>`).join('')}</div>` : ''}
+      ${p.rvex && p.rvex.length ? `<details style="margin-top:6px"><summary class="sm">低分评价原话（${p.rvex.length}）</summary>${p.rvex.map(t => `<div class="sm" style="margin:4px 0">${esc(t)}</div>`).join('')}</details>` : ''}
+      <details class="xs mut" style="margin-top:6px"><summary>数据从哪来</summary>${Object.entries(M).map(([k, v]) => `<div>${esc(v)}</div>`).join('')}</details></div>`;
+    else h += `<div class="card mut sm">经营表现：暂无数据${x.status === 'dev' || x.status === 'ready' ? '（还没上架）' : '（粤迹门店的全年数据还没接进来）'}</div>`;
+    const V = x.recipe || []; const cur = V[V.length - 1];
+    h += `<div class="card"><div class="row"><div class="sec grow" style="margin:0">配方 ${cur ? '· 第 ' + cur.v + ' 版（' + fmtD(cur.at) + ' ' + esc(cur.by) + '）' : '· 还没有'}</div><button class="btn sm pri" id="rvoice">🎤 口述改配方</button><button class="btn sm" id="redit">${cur ? '改配方' : '录配方'}</button><button class="btn sm" id="rup">上传文件</button></div>
+      ${cur ? recipeView(cur) : '<div class="empty">还没有配方。可以口述、上传 Excel / 照片 / 文档，或者直接录。</div>'}
+      ${V.length > 1 ? `<details style="margin-top:8px"><summary class="sm">历史版本（${V.length}）</summary>${V.slice().reverse().map(v => `<div class="card" style="margin:6px 0;padding:10px"><div class="row sm"><b>第 ${v.v} 版</b><span class="mut">${fmtD(v.at)} ${esc(v.by)} · ${esc(v.src || '')}</span><button class="btn sm ghost" data-vv="${v.v}">看这一版</button></div><ul class="diff">${(v.diff || []).map(d => `<li>${esc(d)}</li>`).join('')}</ul></div>`).join('')}</details>` : ''}</div>`;
+    h += `<div class="card"><div class="row"><div class="sec grow" style="margin:0">资料</div><button class="btn sm" id="einfo">改资料</button>${ME.status ? `<select id="stsel" style="width:auto"><option value="">改状态…</option>${Object.entries(STN).filter(([k]) => k !== x.status).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>` : ''}</div><div class="kv sm"><b>出品标准</b><span>${esc(x.std || '') || '<span class="mut">没写</span>'}</span><b>备注</b><span>${esc(x.notes || '') || '<span class="mut">—</span>'}</span>${x.statusNote ? `<b>状态说明</b><span>${esc(x.statusNote)}</span>` : ''}${x.projects && x.projects.length ? `<b>研发项目</b><span>${x.projects.map(pj => esc(pj.name)).join('、')}</span>` : ''}</div>
+      <details style="margin-top:6px"><summary class="sm">改动记录（${(x.hist || []).length}）</summary>${(x.hist || []).slice().reverse().map(hh => `<div class="xs">${fmtD(hh.at)} ${esc(hh.by)}：${esc(hh.what)}</div>`).join('')}</details></div>`;
+  }
+  if (x.src === 'brand') {
+    h += `<div class="card"><div class="kv"><b>品牌</b><span>${esc((x.brandObj || {}).name)}　<span class="mut sm">${esc((x.brandObj || {}).positioning || '')}</span></span><b>门店</b><span>${esc((x.visit || {}).store || '')} · ${esc((x.visit || {}).date || '')}</span><b>体验</b><span>${esc(x.notes || '')}</span><b>可借鉴</b><span>${esc(x.idea || '') || '—'}</span></div>${(x.imgs || []).map(f => `<img src="${BASE}f/${f}" style="max-width:100%;border-radius:8px;margin-top:8px">`).join('')}<div class="row" style="margin-top:10px"><button class="btn sm" id="einfo">改资料</button></div></div>`;
+  }
+  if (x.src === 'web') {
+    h += `<div class="card"><div class="kv"><b>店</b><span>${esc(x.shop || '没认出店名')}</span><b>城市</b><span>${esc(x.city || '')}</span><b>热度</b><span>${x.nPosts} 篇，赞 ${x.likes}、藏 ${x.collects}</span><b>价格</b><span>${x.priceRaw ? esc(x.priceRaw) : '帖子里没写'}</span></div><div class="sec">相关帖子</div><div class="posts">${(x.posts || []).map(p => `<a href="${esc(p.url)}" target="_blank" rel="noopener">${p.file ? `<img loading="lazy" src="${BASE}webimg/${p.id}/${p.file}">` : ''}<div>${esc(p.title || '').slice(0, 30)}<br><span class="mut">赞 ${p.likes} · 藏 ${p.collects}</span></div></a>`).join('')}</div></div>`;
+  }
+  h += `<div class="row" style="margin:6px 0"><button class="btn pri" id="toproj">＋ 拿来研发</button>${x.src !== 'web' ? `<button class="btn" id="hide">藏起来</button>` : ''}</div>`;
+  if (x.same && x.same.length) h += `<div class="sec">同一道菜在别处（「${esc(x.concept)}」）</div><div class="grid">${x.same.map(itemCard).join('')}</div><div class="xs mut">归类是自动的，不对可以在「改标签」里改「归到哪道菜」。</div>`;
+  B.innerHTML = h;
+  B.onclick = async e => {
+    const t = e.target;
+    if (t.closest('.it')) return openItem(t.closest('.it').dataset.id);
+    if (t.id === 'etag') return tagEditor(x);
+    if (t.id === 'einfo') return infoEditor(x);
+    if (t.id === 'redit') return recipeEditor(x, (x.recipe || []).slice(-1)[0]);
+    if (t.id === 'rvoice') return voiceRecipe(x);
+    if (t.id === 'rup') { S.addTarget = { id: x.id, name: x.name, brand: x.brand }; o.remove(); location.hash = 'add'; return; }
+    if (t.dataset.vv) { const v = x.recipe.find(z => z.v == t.dataset.vv); return modal(`<button class="x">×</button><div class="hd"><h2>${esc(x.name)} · 第 ${v.v} 版</h2><div class="sm mut">${fmtD(v.at)} ${esc(v.by)}</div></div><div class="bd"><div class="card">${recipeView(v)}</div></div>`); }
+    if (t.id === 'toproj') return newProject({ ref: x.id, name: x.src === 'web' ? x.rawName : x.name });
+    if (t.id === 'hide') { if (!confirm('藏起来以后列表里不显示（不会删，随时可以放回来）')) return; await api('item', { id: x.id, hide: 1 }); toast('已藏起来'); o.remove(); libLoad(); }
+  };
+  const ss = B.querySelector('#stsel'); if (ss) ss.onchange = async () => { const v = ss.value; if (!v) return; const why = prompt(`改成「${STN[v]}」，写一句原因（可空）：`) ; if (why === null) { ss.value = ''; return; } await api('item', { id: x.id, status: v, statusNote: why }); toast('已改'); openItem(x.id); };
+}
+function recipeView(v) {
+  const B = v.basis || {};
+  return `<div class="sm" style="margin:4px 0">制作基准：${esc(B.portions) || '<span class="bad">待确认</span>'}${B.yield ? ' · 产量：' + esc(B.yield) : ''}${B.unit ? ' · ' + esc(B.unit) : ''}　${v.cost ? `成本：${v.cost.amt} 元 / ${esc(v.cost.per || '份')}${v.cost.date ? '（' + esc(v.cost.date) + '核算' + (v.cost.scope ? '，' + esc(v.cost.scope) : '') + '）' : ''}` : '成本：<span class="mut">待录入</span>'}</div>
+    ${(v.warn || []).length ? `<div class="warn">${v.warn.map(esc).join('<br>')}</div>` : ''}
+    <table class="rc"><tr><th>配料</th><th>用量</th><th>备注</th></tr>${(v.groups || []).map(g => `<tr class="gh"><td colspan="3">${esc(g.g)}</td></tr>` + g.rows.map(r => `<tr class="${r.unsure ? 'uns' : ''}"><td>${esc(r.n)}${r.ref ? ` <span class="tg">引用第 ${r.ref.v} 版</span>` : ''}</td><td>${r.q != null ? r.q + ' ' + esc(r.u || '') : esc(r.raw || '')}${r.unsure ? ' ⚠️' : ''}</td><td class="sm">${esc(r.note || '')}${r.cost != null ? ' 成本 ' + r.cost : ''}</td></tr>`).join('')).join('')}</table>
+    ${v.steps ? `<div class="sec">制作步骤</div><div class="sm" style="white-space:pre-wrap">${esc(v.steps)}</div>` : ''}${v.std ? `<div class="sec">出品标准</div><div class="sm" style="white-space:pre-wrap">${esc(v.std)}</div>` : ''}
+    ${(v.files || []).length ? `<div class="sec">原始文件</div>${v.files.map(f => `<a class="sm" href="${BASE}f/${f}" target="_blank">${/audio/.test(f) ? '🎤 听录音' : '📎 打开原文件'}</a> `).join('')}` : ''}`;
+}
+async function tagEditor(x) {
+  const D = S.dict || (S.dict = await api('dict')); const tg = x.tags || {}; const T = D.tags;
+  const box = (k, list, multi) => `<div class="sec">${DIMN[k] || k}</div><div class="opts" data-k="${k}" data-m="${multi ? 1 : 0}">${list.map(v => `<span class="chip ${(multi ? (tg[k] || []) : [tg[k]]).includes(v) ? 'on' : ''}" data-v="${esc(v)}">${esc(v)}</span>`).join('')}</div>`;
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>改标签：${esc(x.name)}</h2></div><div class="bd"><div class="card">${box('ing', T.ing, 1)}${box('taste', T.taste, 1)}${box('method', T.method, 1)}${box('cat', T.cat, 0)}${x.src === 'in' ? box('role', ['', ...T.role], 0) : ''}${box('scene', T.scene, 1)}<div class="sec">归到哪道菜（标准名，用于把不同地方的同一道菜汇总在一起）</div><input type="text" id="cpt" value="${esc(x.concept)}"><div class="row" style="margin-top:10px"><button class="btn pri" id="ok">保存</button></div></div></div>`);
+  o.querySelectorAll('.opts').forEach(d => d.onclick = e => { const c = e.target.closest('.chip'); if (!c) return; if (d.dataset.m === '1') c.classList.toggle('on'); else { d.querySelectorAll('.chip').forEach(z => z.classList.remove('on')); c.classList.add('on'); } });
+  o.querySelector('#ok').onclick = async () => { const t = {}; o.querySelectorAll('.opts').forEach(d => { const v = [...d.querySelectorAll('.chip.on')].map(c => c.dataset.v); t[d.dataset.k] = d.dataset.m === '1' ? v : (v[0] || ''); }); const r = await api('item', { id: x.id, tags: t, concept: o.querySelector('#cpt').value }); if (r.ok) { toast('已保存'); o.remove(); openItem(x.id); } };
+}
+async function infoEditor(x) {
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>改资料：${esc(x.name)}</h2></div><div class="bd"><div class="card"><div class="sec">菜名</div><input type="text" id="nm" value="${esc(x.name)}"><div class="row"><div class="grow"><div class="sec">价格（元）</div><input type="number" id="pr" value="${x.price ?? ''}"></div><div class="grow"><div class="sec">计价单位</div><input type="text" id="un" value="${esc(x.unit || '份')}" placeholder="份 / 斤 / 只 / 8 只一份"></div></div>${x.src === 'in' ? `<div class="sec">出品标准</div><textarea id="std">${esc(x.std || '')}</textarea>` : `<div class="sec">体验 / 口味 / 呈现</div><textarea id="nt">${esc(x.notes || '')}</textarea><div class="sec">可借鉴点</div><textarea id="idea">${esc(x.idea || '')}</textarea>`}${x.src === 'in' ? `<div class="sec">备注</div><textarea id="nt">${esc(x.notes || '')}</textarea>` : ''}<div class="row" style="margin-top:10px"><button class="btn pri" id="ok">保存</button></div></div></div>`);
+  o.querySelector('#ok').onclick = async () => { const g = s => { const e = o.querySelector(s); return e ? e.value : undefined; }; const r = await api('item', { id: x.id, name: g('#nm'), price: g('#pr'), unit: g('#un'), std: g('#std'), notes: g('#nt'), idea: g('#idea') }); if (r.ok) { toast('已保存'); o.remove(); openItem(x.id); } };
+}
+
+/* 配方编辑：确认保存才生成一个版本 */
+async function recipeEditor(x, base, preset, onSaved) {
+  const v = JSON.parse(JSON.stringify(preset || base || { groups: [{ g: '调味粉类', rows: [] }, { g: '调味酱类', rows: [] }, { g: '油类', rows: [] }, { g: '料头', rows: [] }, { g: '主辅料', rows: [] }], basis: {} }));
+  const bases = (await api('bases?b=all')).items || [];
+  const rowH = r => `<tr class="${r.unsure ? 'uns' : ''}"><td><input data-f="n" value="${esc(r.n || '')}" placeholder="配料"></td><td style="width:80px"><input data-f="q" type="text" inputmode="decimal" value="${r.q ?? (r.raw || '')}" placeholder="用量"></td><td style="width:60px"><input data-f="u" value="${esc(r.u || '')}" placeholder="克"></td><td><input data-f="note" value="${esc(r.note || '')}" placeholder="备注"></td><td style="width:110px"><select data-f="ref"><option value="">不引用</option>${bases.map(b => b.versions.map(vv => `<option value="${b.id}|${vv.v}" ${r.ref && r.ref.id === b.id && r.ref.v == vv.v ? 'selected' : ''}>${esc(b.name)} 第${vv.v}版</option>`).join('')).join('')}</select></td><td><button class="btn sm ghost" data-del>✕</button></td></tr>`;
+  const grpH = g => `<div class="card" data-g style="padding:8px"><div class="row"><input data-gn value="${esc(g.g)}" style="font-weight:600;max-width:200px"><button class="btn sm ghost" data-delg>删这组</button></div><table class="rc ed"><tbody>${g.rows.map(rowH).join('')}</tbody></table><button class="btn sm" data-addr>＋ 加一行</button></div>`;
+  const B = v.basis || {}, C = v.cost || {};
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>${base ? '改配方' : '录配方'}：${esc(x.name)}</h2><div class="sm mut">点「确认保存」才生成新版本；黄色的是 AI 拿不准的，请核对。</div></div><div class="bd">
+    ${(v.warn || []).length ? `<div class="warn">${v.warn.map(esc).join('<br>')}</div>` : ''}${(v.changes || []).length ? `<div class="card sm"><b>这次说到的改动：</b>${v.changes.map(esc).join('；')}</div>` : ''}
+    <div class="card"><div class="row"><div class="grow"><div class="sec">制作基准（做多少份）</div><input type="text" id="bp" value="${esc(B.portions || '')}" placeholder="例如：1 份 / 10 份备料 / 一批酱 5 斤"></div><div class="grow"><div class="sec">成品产量</div><input type="text" id="by" value="${esc(B.yield || '')}" placeholder="例如：出 500 克 / 8 只"></div></div>
+    <div class="row"><div class="grow"><div class="sec">成本（元）</div><input type="number" id="ca" value="${C.amt ?? ''}"></div><div class="grow"><div class="sec">每份还是每批</div><input type="text" id="cp" value="${esc(C.per || '')}" placeholder="每份"></div><div class="grow"><div class="sec">包含哪些成本</div><input type="text" id="cs" value="${esc(C.scope || '')}" placeholder="原料 / 含包装…"></div></div></div>
+    <div id="gs">${v.groups.map(grpH).join('')}</div><button class="btn sm" id="addg">＋ 加一组</button>
+    <div class="card"><div class="sec" style="margin-top:0">制作步骤</div><textarea id="st" style="min-height:140px">${esc(v.steps || '')}</textarea><div class="sec">出品标准</div><textarea id="sd">${esc(v.std || '')}</textarea><div class="sec">这次改了什么（可空，系统也会自动对比）</div><input type="text" id="nt"></div>
+    <div class="row"><button class="btn pri" id="ok">确认保存（生成新版本）</button></div></div>`);
+  const G = o.querySelector('#gs');
+  G.onclick = e => { const t = e.target; if (t.dataset.del != null) t.closest('tr').remove(); if (t.dataset.delg != null && confirm('删掉这一组？')) t.closest('[data-g]').remove(); if (t.dataset.addr != null) t.previousElementSibling.querySelector('tbody').insertAdjacentHTML('beforeend', rowH({})); };
+  o.querySelector('#addg').onclick = () => G.insertAdjacentHTML('beforeend', grpH({ g: '新的一组', rows: [{}] }));
+  o.querySelector('#ok').onclick = async () => {
+    const groups = [...G.querySelectorAll('[data-g]')].map(d => ({ g: d.querySelector('[data-gn]').value, rows: [...d.querySelectorAll('tbody tr')].map(tr => { const f = k => tr.querySelector(`[data-f="${k}"]`).value.trim(); const q = f('q'); const ref = f('ref'); const r = { n: f('n'), u: f('u'), note: f('note') }; if (q !== '' && !isNaN(+q)) r.q = +q; else if (q) r.raw = q; if (ref) { const [id, vv] = ref.split('|'); r.ref = { id, v: +vv }; } return r; }).filter(r => r.n) }));
+    const rec = { basis: { portions: o.querySelector('#bp').value, yield: o.querySelector('#by').value }, cost: { amt: o.querySelector('#ca').value, per: o.querySelector('#cp').value, scope: o.querySelector('#cs').value }, groups, steps: o.querySelector('#st').value, std: o.querySelector('#sd').value, note: o.querySelector('#nt').value, files: v.files || [] };
+    if (onSaved) { await onSaved(rec); o.remove(); return; }
+    const r = await api('recipe', { id: x.id, recipe: rec, src: preset ? preset._src || 'AI 整理后确认' : '页面录入' }); if (r.ok) { toast('已保存：第 ' + r.v.v + ' 版'); o.remove(); openItem(x.id); }
+  };
+}
+
+/* ---------------- 录音 ---------------- */
+function recorder(onDone) {
+  let mr, chunks = [], t0, tm;
+  const el = document.createElement('div'); el.innerHTML = `<button class="mic">🎤 点一下开始说</button> <span class="sm mut" id="rt"></span>`;
+  const btn = el.querySelector('.mic'), rt = el.querySelector('#rt');
+  btn.onclick = async () => {
+    if (mr && mr.state === 'recording') { mr.stop(); return; }
+    try {
+      const st = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const type = ['audio/webm;codecs=opus', 'audio/webm', 'audio/mp4', 'audio/ogg'].find(t => window.MediaRecorder && MediaRecorder.isTypeSupported(t)) || '';
+      mr = new MediaRecorder(st, type ? { mimeType: type } : undefined); chunks = []; t0 = Date.now();
+      mr.ondataavailable = e => e.data.size && chunks.push(e.data);
+      mr.onstop = async () => { st.getTracks().forEach(x => x.stop()); clearInterval(tm); btn.classList.remove('rec'); btn.textContent = '🎤 再说一段'; const secs = (Date.now() - t0) / 1000; if (secs < 1) { rt.textContent = '太短了'; return; } const blob = new Blob(chunks, { type: mr.mimeType || 'audio/webm' }); rt.textContent = `录了 ${Math.round(secs)} 秒，正在转文字…`; const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); }); try { await onDone({ data, mime: blob.type, secs, ext: /mp4/.test(blob.type) ? 'm4a' : /ogg/.test(blob.type) ? 'ogg' : 'webm' }); rt.textContent = ''; } catch (e) { rt.textContent = '⚠️ ' + e.message; } };
+      mr.start(); btn.classList.add('rec'); btn.textContent = '⏹ 说完了，点这里'; tm = setInterval(() => { rt.textContent = Math.round((Date.now() - t0) / 1000) + ' 秒'; if (Date.now() - t0 > 180e3) mr.stop(); }, 500);
+    } catch (e) { rt.textContent = '⚠️ 打不开麦克风：' + (e.message || e) + '（请允许浏览器用麦克风；微信里不行就用手机浏览器打开）'; }
+  };
+  return el;
+}
+function voiceRecipe(x) {
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>🎤 口述配方：${esc(x.name)}</h2><div class="sm mut">直接说，比如「这一版盐 6 克、黄油 15 克、鸡粉 3 克，200 度烤 12 分钟」。只说改了的就行，没说的沿用当前版本。说完 AI 整理好，你核对后再保存。</div></div><div class="bd"><div class="card" id="rc"></div><div id="res"></div></div>`);
+  o.querySelector('#rc').appendChild(recorder(async a => {
+    const r = await api('upload', Object.assign({ kind: 'audio', target: x.id, brand: x.brand, name: '口述 ' + x.name }, a)); if (!r.ok) throw new Error(r.error || '没成功');
+    const d = r.box.drafts[0]; o.querySelector('#res').innerHTML = `<div class="card sm"><b>听到的：</b>${esc(r.box.text)}</div>`;
+    const cur = null; recipeEditor(x, null, Object.assign({}, d.recipe, { changes: d.changes, files: [r.box.file], _src: '语音口述' }), async rec => { const rr = await api('inbox', { id: r.box.id, i: 0, draft: { recipe: rec, matchId: x.id } }); if (rr.ok) { toast('已保存'); o.remove(); openItem(x.id); } });
+  }));
+}
+
+/* ---------------- 品牌探店 ---------------- */
+async function brandPage() {
+  const j = await api('brands'); if (!j.ok) return;
+  $('#main').innerHTML = `<div class="row"><div class="grow sec" style="margin:0">共 ${j.brands.length} 个品牌</div><button class="btn sm" id="nb">＋ 品牌</button><button class="btn sm pri" id="nv">＋ 探店记录</button></div>
+  ${j.brands.map(b => `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${esc(b.name)}</h3><button class="btn sm ghost" data-eb="${b.id}">改</button></div><div class="sm mut">${esc(b.positioning || '')}${b.avg ? ' · 客单价 ' + esc(b.avg) : ''}${b.signature ? ' · 招牌：' + esc(b.signature) : ''}</div>
+    ${b.visits.map(v => `<div class="sm" style="margin-top:8px;padding:8px;background:#faf7f0;border-radius:8px"><b>${esc(v.date || '')} ${esc(v.store || '')}</b> <span class="mut">${esc(v.area || '')}</span> <button class="btn sm ghost" data-mv="${v.id}">传菜单照片</button><div style="white-space:pre-wrap">${esc(v.takeaway || '')}</div></div>`).join('')}
+    <div class="grid" style="margin-top:8px">${b.dishes.map(itemCard).join('')}</div></div>`).join('')}`;
+  $('#main').onclick = async e => {
+    const t = e.target; if (t.closest('.it')) return openItem(t.closest('.it').dataset.id);
+    if (t.id === 'nb' || t.dataset.eb) { const b = j.brands.find(x => x.id === t.dataset.eb) || {}; const o = modal(`<button class="x">×</button><div class="hd"><h2>${b.id ? '改品牌' : '新品牌'}</h2></div><div class="bd"><div class="card">${[['name', '品牌名'], ['positioning', '定位'], ['avg', '客单价'], ['audience', '目标客群'], ['signature', '招牌产品'], ['notes', '差异化 / 备注']].map(([k, n]) => `<div class="sec">${n}</div><input type="text" data-k="${k}" value="${esc(b[k] || '')}">`).join('')}<div class="row" style="margin-top:10px"><button class="btn pri" id="ok">保存</button></div></div></div>`); o.querySelector('#ok').onclick = async () => { const d = { id: b.id }; o.querySelectorAll('[data-k]').forEach(i => d[i.dataset.k] = i.value); if ((await api('brand', d)).ok) { o.remove(); brandPage(); } }; }
+    if (t.id === 'nv') { const o = modal(`<button class="x">×</button><div class="hd"><h2>新探店记录</h2><div class="sm mut">可以直接贴整段探店笔记（或语音说），AI 拆成品牌、门店、一道道菜，你确认后入库。</div></div><div class="bd"><div class="card"><textarea id="tx" style="min-height:200px" placeholder="贴探店记录…"></textarea><div id="mic" style="margin:8px 0"></div><button class="btn pri" id="ok">AI 拆分</button></div></div>`); o.querySelector('#mic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '探店记录，菜名、价格、口味' }, a)); if (r.ok) o.querySelector('#tx').value += (o.querySelector('#tx').value ? '\n' : '') + r.text; })); o.querySelector('#ok').onclick = async () => { const r = await api('upload', { kind: 'text', what: 'visit', text: o.querySelector('#tx').value, name: '探店记录' }); if (r.ok) { o.remove(); location.hash = 'add'; toast('拆好了，在录入页确认'); } }; }
+    if (t.dataset.mv) { S.addVisit = t.dataset.mv; location.hash = 'add'; }
+  };
+}
+
+/* ---------------- 研发项目 ---------------- */
+const PST = { doing: '在做', pause: '暂停', drop: '不做了', done: '已定稿' };
+async function projPage() {
+  const j = await api('projects?b=' + S.b); if (!j.ok) return;
+  $('#main').innerHTML = `<div class="row"><div class="grow sec" style="margin:0">研发项目（${j.items.length}）· 不做审批，只记在研什么、参考了什么、做到哪</div><button class="btn pri" id="np">＋ 新建研发</button></div>
+  ${['doing', 'pause', 'done', 'drop'].map(s => { const L = j.items.filter(p => p.status === s); return L.length ? `<div class="sec">${PST[s]}（${L.length}）</div>${L.map(p => `<div class="card" data-p="${p.id}" style="cursor:pointer"><div class="row"><b class="grow">${esc(p.name)}</b><span class="tg">${BR[p.brand]}</span><span class="mut xs">${fmtD(p.up || p.at)}</span></div><div class="sm mut">${esc(p.note || '')}</div>${p.refCards.length ? `<div class="xs mut">参考：${p.refCards.map(c => esc(c.name)).join('、')}</div>` : ''}</div>`).join('')}` : ''; }).join('') || '<div class="empty">还没有研发项目。在产品库里看到好产品，点「拿来研发」就能建。</div>'}`;
+  $('#main').onclick = e => { const t = e.target; if (t.id === 'np') newProject({}); const c = t.closest('[data-p]'); if (c) openProject(c.dataset.p); };
+}
+function newProject(o0) {
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>新建研发</h2></div><div class="bd"><div class="card"><div class="sec">做什么菜</div><input type="text" id="nm" value="${esc(o0.name || '')}"><div class="sec">给哪个品牌</div><select id="br"><option value="">请选</option><option value="yes" ${S.b === 'yes' ? 'selected' : ''}>也是大排档</option><option value="yj" ${S.b === 'yj' ? 'selected' : ''}>粤迹</option></select><div class="sec">一句话说明（为什么做、想做成什么样）</div><textarea id="nt"></textarea><div id="mic" style="margin:6px 0"></div><div class="sec">负责人</div><input type="text" id="ow" value="${esc(ME.role === 'rd' ? ME.name : '')}">${o0.ref ? '<div class="sm mut" style="margin-top:6px">会把刚才那道菜带进来当参考。</div>' : ''}<div class="row" style="margin-top:10px"><button class="btn pri" id="ok">建好</button></div></div></div>`);
+  o.querySelector('#mic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '餐饮研发需求' }, a)); if (r.ok) o.querySelector('#nt').value += r.text; }));
+  o.querySelector('#ok').onclick = async () => { const r = await api('project', { name: o.querySelector('#nm').value, brand: o.querySelector('#br').value, note: o.querySelector('#nt').value, owner: o.querySelector('#ow').value, addRef: o0.ref }); if (r.ok) { o.remove(); toast('建好了'); document.querySelectorAll('.ov').forEach(x => x.remove()); location.hash = 'proj'; openProject(r.id); } };
+}
+async function openProject(id) {
+  const j = await api('projects?b=all'); const p = (j.items || []).find(x => x.id === id); if (!p) return;
+  document.querySelectorAll('.ov[data-p]').forEach(o => o.remove());
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>${esc(p.name)}</h2><div class="sm mut">${BR[p.brand]} · ${PST[p.status]} · 负责人 ${esc(p.owner || '—')} · ${esc(p.by)} ${fmtD(p.at)} 建</div></div><div class="bd">
+    <div class="card"><div class="sm" style="white-space:pre-wrap">${esc(p.note || '没写说明')}</div><div class="row" style="margin-top:8px">${Object.entries(PST).filter(([k]) => k !== p.status && k !== 'done').map(([k, v]) => `<button class="btn sm" data-st="${k}">${v}</button>`).join('')}${p.status !== 'done' ? '<button class="btn sm pri" id="fin">✅ 定稿</button>' : ''}${p.finalItem ? `<button class="btn sm" data-it="${p.finalItem}">打开产品档案</button>` : ''}</div></div>
+    <div class="sec">参考的产品（${p.refCards.length}）</div><div class="grid">${p.refCards.map(itemCard).join('')}</div><div class="xs mut">在产品库任意一道菜里点「拿来研发」可以继续加参考。</div>
+    <div class="sec">记录</div><div class="card">${(p.log || []).slice().reverse().map(l => `<div class="sm">${fmtD(l.at)} <b>${esc(l.by)}</b>：${esc(l.what)}</div>`).join('') || '<div class="mut sm">还没有记录</div>'}<div class="row" style="margin-top:8px"><input type="text" id="say" class="grow" placeholder="记一句（试吃意见、改了什么…）"><button class="btn" id="sayok">记下</button></div><div id="mic" style="margin-top:6px"></div></div></div>`);
+  o.dataset.p = id;
+  o.querySelector('#mic').appendChild(recorder(async a => { const r = await api('asr', Object.assign({ context: '试吃反馈、研发记录' }, a)); if (r.ok) o.querySelector('#say').value = r.text; }));
+  o.onclick = async e => { const t = e.target; if (t.classList.contains('x') || t === o) return o.remove();
+    if (t.closest('.it')) return openItem(t.closest('.it').dataset.id);
+    if (t.dataset.it) return openItem(t.dataset.it);
+    if (t.dataset.st) { const why = prompt('写一句原因（可空）'); if (why === null) return; await api('project', { id, status: t.dataset.st, why }); openProject(id); }
+    if (t.id === 'sayok') { const s = o.querySelector('#say').value.trim(); if (!s) return; await api('project', { id, say: s }); openProject(id); }
+    if (t.id === 'fin') finalize(p);
+  };
+}
+async function finalize(p) {
+  const j = await api('search?b=' + p.brand + '&tab=in&n=200&src=in'); const L = (j.items || []).filter(x => x.src === 'in' && x.brand === p.brand);
+  const o = modal(`<button class="x">×</button><div class="hd"><h2>定稿：${esc(p.name)}</h2><div class="sm mut">新菜：建一份新档案（状态「待上架」，不会自动变在售）。老菜改良：在原档案里生成新版本。</div></div><div class="bd"><div class="card"><label><input type="radio" name="m" value="new" checked> 新菜，建新档案</label><br><label><input type="radio" name="m" value="old"> 老菜改良，选原来那道：</label><select id="it"><option value="">请选</option>${L.map(x => `<option value="${x.id}">${esc(x.name)}</option>`).join('')}</select>
+    <div class="sec">定稿配方</div><div class="row"><button class="btn" id="rec">现在录 / 口述配方</button><span class="sm mut">也可以先定稿，之后在档案里上传 SOP 和成本卡</span></div><div class="row" style="margin-top:12px"><button class="btn pri" id="ok">确认定稿</button></div></div></div>`);
+  let recipe = null;
+  o.querySelector('#rec').onclick = () => recipeEditor({ name: p.name }, null, null, async r => { recipe = r; toast('配方已备好，点「确认定稿」'); });
+  o.querySelector('#ok').onclick = async () => { const m = o.querySelector('[name=m]:checked').value; const itemId = m === 'old' ? o.querySelector('#it').value : ''; if (m === 'old' && !itemId) return toast('请选原来那道菜'); const r = await api('project', { id: p.id, finalize: { itemId, recipe } }); if (r.ok) { toast('已定稿'); document.querySelectorAll('.ov').forEach(x => x.remove()); openItem(r.finalItem); } };
+}
+
+/* ---------------- 录入中心 ---------------- */
+function shrink(file, max) { return new Promise((ok, no) => { const fr = new FileReader(); fr.onload = () => { const im = new Image(); im.onload = () => { const k = Math.min(1, (max || 1800) / Math.max(im.width, im.height)); const c = document.createElement('canvas'); c.width = Math.round(im.width * k); c.height = Math.round(im.height * k); c.getContext('2d').drawImage(im, 0, 0, c.width, c.height); ok(c.toDataURL('image/jpeg', 0.85)); }; im.onerror = () => ok(fr.result); im.src = fr.result; }; fr.onerror = no; fr.readAsDataURL(file); }); }
+const fileData = f => new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(f); });
+async function addPage() {
+  const tg = S.addTarget; const vis = S.addVisit; S.addTarget = null; S.addVisit = null;
+  const vs = vis ? null : null;
+  $('#main').innerHTML = `<div class="card"><div class="sec" style="margin-top:0">录什么</div>
+    <div class="srcs" id="kinds">${[['xlsx', '📊 研发记录 Excel'], ['photo', '📷 配方/SOP/成本卡照片'], ['menu', '🧾 菜单照片（探店）'], ['doc', '📄 文档 / 贴文字'], ['audio', '🎤 语音口述']].map(([k, v], i) => `<button data-k="${k}" class="${(vis ? k === 'menu' : i === 0) ? 'on' : ''}">${v}</button>`).join('')}</div>
+    <div id="kform"></div></div>
+    <div class="sec">待确认 / 最近录入</div><div id="inbox"></div>`;
+  let K = vis ? 'menu' : 'xlsx';
+  const brands = await api('brands');
+  const form = () => {
+    const f = $('#kform');
+    const tgtH = tg ? `<div class="sm">录到：<b>${esc(tg.name)}</b>（会生成这道菜的新版本）</div>` : '';
+    const brH = `<div class="sec">属于哪个品牌</div><select id="br"><option value="">请选</option><option value="yes" ${(tg && tg.brand === 'yes') || S.b === 'yes' ? 'selected' : ''}>也是大排档</option><option value="yj" ${(tg && tg.brand === 'yj') || S.b === 'yj' ? 'selected' : ''}>粤迹</option></select>`;
+    if (K === 'xlsx') f.innerHTML = `${tgtH}${brH}<div class="sec">选文件（荣哥那种一个工作表一道菜的 Excel）</div><input type="file" id="fl" accept=".xlsx"><div class="sm mut" style="margin-top:6px">每个工作表拆成一道菜的配方草稿，标题里写的成本照录；表里没写的（比如做多少份）标「待确认」，不会自动补。</div><button class="btn pri" id="go" style="margin-top:8px">上传并拆分</button>`;
+    if (K === 'photo') f.innerHTML = `${tgtH}${brH}<div class="sec">拍照或选图（可多张）</div><input type="file" id="fl" accept="image/*" multiple><div class="sm mut" style="margin-top:6px">AI 只照抄图上写了的，看不清的标黄让你核对。</div><button class="btn pri" id="go" style="margin-top:8px">上传并识别</button>`;
+    if (K === 'menu') f.innerHTML = `<div class="sec">是哪一次探店</div><select id="vs"><option value="">请选（没有就先去「品牌探店」新建）</option>${(brands.brands || []).flatMap(b => b.visits.map(v => `<option value="${v.id}" ${v.id === vis ? 'selected' : ''}>${esc(b.name)} · ${esc(v.date)} ${esc(v.store || '')}</option>`)).join('')}</select><div class="sec">菜单照片（可多张）</div><input type="file" id="fl" accept="image/*" multiple><button class="btn pri" id="go" style="margin-top:8px">上传并识别</button>`;
+    if (K === 'doc') f.innerHTML = `${tgtH}${brH}<div class="sec">上传 Word / 文本，或者直接贴</div><input type="file" id="fl" accept=".docx,.txt,.md"><textarea id="tx" placeholder="或者把 SOP / 配方文字贴在这里" style="margin-top:6px"></textarea><button class="btn pri" id="go" style="margin-top:8px">AI 整理</button>`;
+    if (K === 'audio') { f.innerHTML = `${tgtH}${brH}<div class="sm mut">直接说配方：用了什么、多少克、怎么做、火候和时间。${tg ? '只说改了的就行。' : ''}</div><div id="mic" style="margin:10px 0"></div>`; f.querySelector('#mic').appendChild(recorder(async a => { const br = $('#br').value; if (!tg && !br) throw new Error('先选品牌'); const r = await api('upload', Object.assign({ kind: 'audio', target: tg ? tg.id : '', brand: tg ? tg.brand : br, name: '语音口述' }, a)); if (!r.ok) throw new Error(r.error); inbox(); })); }
+    const go = f.querySelector('#go'); if (!go) return;
+    go.onclick = async () => {
+      const br = f.querySelector('#br') ? f.querySelector('#br').value : ''; if (K !== 'menu' && !tg && !br) return toast('先选品牌');
+      const files = f.querySelector('#fl') ? [...f.querySelector('#fl').files] : [];
+      go.disabled = true; go.textContent = '处理中…（AI 整理要几十秒）';
+      try {
+        if (K === 'doc' && !files.length) { const r = await api('upload', { kind: 'text', text: f.querySelector('#tx').value, target: tg ? tg.id : '', brand: tg ? tg.brand : br, name: '贴的文字' }); }
+        for (const fl of files) {
+          const isImg = /image/.test(fl.type); const data = isImg ? await shrink(fl) : await fileData(fl);
+          const body = { kind: K === 'xlsx' ? 'xlsx' : K === 'doc' ? 'doc' : 'image', what: K === 'menu' ? 'menu' : '', data, mime: isImg ? 'image/jpeg' : fl.type, ext: isImg ? 'jpg' : fl.name.split('.').pop().toLowerCase(), name: fl.name, target: tg ? tg.id : '', brand: tg ? tg.brand : br, visitId: f.querySelector('#vs') ? f.querySelector('#vs').value : '' };
+          let r = await api('upload', body);
+          if (r.dup) { if (confirm(`这个文件 ${fmtD(r.dup.at)} ${r.dup.by} 传过了（${r.dup.title || ''}）。还要再传一次吗？\n（确定 = 再传一次，取消 = 跳过）`)) r = await api('upload', Object.assign(body, { force: 1 })); }
+        }
+      } finally { go.disabled = false; go.textContent = '再传一个'; inbox(); }
+    };
+  };
+  $('#kinds').onclick = e => { const k = e.target.dataset.k; if (!k) return; K = k; $('#kinds').querySelectorAll('button').forEach(b => b.classList.toggle('on', b.dataset.k === k)); form(); };
+  form(); inbox();
+}
+async function inbox() {
+  const j = await api('inbox'); if (!j.ok) return; const brands = (await api('brands')).brands || [];
+  const visitOpts = sel => brands.flatMap(b => b.visits.map(v => `<option value="${v.id}" ${v.id === sel ? 'selected' : ''}>${esc(b.name)} · ${esc(v.date)} ${esc(v.store || '')}</option>`)).join('');
+  $('#inbox').innerHTML = j.items.filter(x => x.status !== 'drop').map(b => `<div class="card"><div class="row"><b class="grow">${esc(b.title || b.name || b.kind)}</b><span class="xs mut">${fmtD(b.at)} ${esc(b.by)}</span><span class="pill ${b.status === 'todo' ? 'st-dev' : b.status === 'done' ? 'st-sale' : b.status === 'err' ? 'st-stop' : ''}">${{ work: '处理中', todo: '待确认', done: '已入库', err: '出错' }[b.status]}</span>${b.status !== 'done' ? `<button class="btn sm ghost" data-drop="${b.id}">不要了</button>` : ''}</div>
+    ${b.err ? `<div class="warn">${esc(b.err)}</div>` : ''}${b.file ? `<a class="sm" href="${BASE}f/${b.file}" target="_blank">${b.kind === 'audio' ? '🎤 听录音' : '📎 原文件'}</a>` : ''}${b.text && b.kind === 'audio' ? `<div class="sm" style="margin:4px 0"><b>听到的：</b>${esc(b.text)}</div>` : ''}${(b.warn || []).length ? `<div class="warn">${b.warn.map(esc).join('；')}</div>` : ''}
+    ${b.status === 'todo' || b.status === 'done' ? `<table class="rc" style="margin-top:6px">${b.drafts.map((d, i) => `<tr><td>${esc(d.name || (d.visit && d.visit.brand) || '')}${d.type === 'recipe' ? `<div class="xs mut">${d.recipe.groups ? d.recipe.groups.reduce((a, g) => a + g.rows.length, 0) + ' 样配料' : ''}${d.matchId ? ' · 会成为已有菜的新版本' : ' · 新建档案'}${(d.recipe.warn || []).length ? ' · <span class="bad">' + esc(d.recipe.warn[0]) + '</span>' : ''}</div>` : d.type === 'dish' ? `<div class="xs mut">${d.price ? '¥' + d.price : '价格看不清'}${d.unsure ? ' ⚠️ 拿不准' : ''}</div>` : `<div class="xs mut">${(d.visit.dishes || []).length} 道菜</div>`}</td><td style="width:150px;text-align:right">${d.done ? `<span class="good sm">已入库${d.v ? ' 第' + d.v + '版' : ''}</span>${d.made && d.type !== 'visit' ? ` <button class="btn sm ghost" data-open="${d.made}">打开</button>` : ''}` : d.type === 'recipe' ? `<button class="btn sm pri" data-chk="${b.id}|${i}">核对入库</button>` : `<button class="btn sm pri" data-ok="${b.id}|${i}">入库</button>`}</td></tr>`).join('')}</table>
+    ${b.drafts.some(d => d.type === 'dish' && !d.done) ? `<div class="row" style="margin-top:6px"><span class="sm">入到哪次探店：</span><select data-vsel="${b.id}" style="width:auto">${visitOpts('')}</select><button class="btn sm" data-allok="${b.id}">全部入库</button></div>` : ''}
+    ${b.drafts.some(d => d.type === 'recipe' && !d.done) && b.drafts.length > 1 ? `<div class="xs mut" style="margin-top:4px">一道一道点「核对入库」：先看配料和步骤对不对，黄色的是拿不准的。</div>` : ''}` : ''}</div>`).join('') || '<div class="empty">还没有录入</div>';
+  $('#inbox').onclick = async e => {
+    const t = e.target;
+    if (t.dataset.drop) { await api('inbox', { id: t.dataset.drop, drop: 1 }); return inbox(); }
+    if (t.dataset.open) return openItem(t.dataset.open);
+    if (t.dataset.ok || t.dataset.allok) { const id = (t.dataset.ok || t.dataset.allok).split('|')[0]; const box = j.items.find(x => x.id === id); const sel = document.querySelector(`[data-vsel="${id}"]`); const visitId = sel ? sel.value : ''; const idx = t.dataset.ok ? [+t.dataset.ok.split('|')[1]] : box.drafts.map((d, i) => d.done ? -1 : i).filter(i => i >= 0); for (const i of idx) { const r = await api('inbox', { id, i, visitId }); if (!r.ok) break; } return inbox(); }
+    if (t.dataset.chk) { const [id, i] = t.dataset.chk.split('|'); const box = j.items.find(x => x.id === id); const d = box.drafts[+i]; const tgt = d.matchId ? (await api('item?id=' + d.matchId)).item : null; const x = tgt || { name: d.name, brand: box.brand }; recipeEditor(x, null, Object.assign({}, d.recipe, { changes: d.changes, files: box.file ? [box.file] : [] }), async rec => { const r = await api('inbox', { id, i: +i, brand: box.brand, draft: { recipe: rec } }); if (r.ok) { toast('已入库'); inbox(); } }); }
+  };
+}
+
+/* ---------------- 设置 ---------------- */
+async function setPage() {
+  const D = S.dict = await api('dict'); const can = ME.role === 'boss' || ME.role === 'gm';
+  const us = ME.role === 'boss' ? await api('users') : null; const ug = await api('usage');
+  const list = (dim, L) => `<div class="sec">${DIMN[dim] || dim}</div><div class="opts">${L.map(v => `<span class="chip">${esc(v)}${can ? ` <a href="#" data-del="${dim}|${esc(v)}">✕</a>` : ''}</span>`).join(' ')}${can ? ` <input type="text" data-add="${dim}" placeholder="加一个，回车" style="width:120px;padding:3px 8px">` : ''}</div>`;
+  $('#main').innerHTML = `<div class="card"><h3 style="margin:0">标签字典</h3><div class="sm mut">AI 自动打标签也按这个字典；改了以后新录的按新的打，已有的不自动改。${can ? '' : '（只有林总和李总能改）'}</div>
+    ${list('ing', D.tags.ing)}${list('taste', D.tags.taste)}${list('method', D.tags.method)}${list('cat', D.tags.cat)}${list('scene', D.tags.scene)}
+    <div class="sec">价格带分界（元，逗号隔开）</div>${['yes', 'yj'].map(b => `<div class="row sm"><span style="width:80px">${BR[b]}</span><input type="text" data-band="${b}" value="${(D.bands[b] || []).join(',')}" style="max-width:220px" ${can ? '' : 'disabled'}>${can ? `<button class="btn sm" data-bsave="${b}">保存</button>` : ''}</div>`).join('')}
+    <div class="sec">别名（把某个叫法归到一道标准菜）</div><div class="sm">${Object.entries(D.alias || {}).map(([k, v]) => `<span class="tg">${esc(k)} → ${esc(v)}${can ? ` <a href="#" data-adel="${esc(k)}">✕</a>` : ''}</span>`).join('') || '<span class="mut">还没有</span>'}</div>${can ? `<div class="row" style="margin-top:6px"><input type="text" id="af" placeholder="叫法，如 鹅掌亦" style="max-width:160px"> → <input type="text" id="at" placeholder="标准名，如 卤水鹅掌翼" style="max-width:160px"><button class="btn sm" id="asave">加</button></div>` : ''}</div>
+  ${us ? `<div class="card"><h3 style="margin:0">账号</h3><div class="sm mut">开账号会生成一个 24 小时内有效的设置链接，发给对方，他自己设登录名和密码。停用后已经登录的也立刻失效。研发看不到收入金额。</div><table class="rc" style="margin-top:8px"><tr><th>名字</th><th>角色</th><th>登录名</th><th>状态</th><th></th></tr>${us.users.map(u => `<tr><td>${esc(u.name)}</td><td>${esc(u.roleName)}</td><td>${esc(u.login || '—')}</td><td>${u.off ? '<span class="bad">已停用</span>' : u.hasPass ? '在用' : '<span class="mut">还没设密码</span>'}</td><td>${u.role !== 'boss' ? (u.off ? `<button class="btn sm" data-uop="on|${u.id}">恢复</button>` : `<button class="btn sm" data-uop="off|${u.id}">停用</button>`) : ''} <button class="btn sm" data-uop="reset|${u.id}">重发设置链接</button></td></tr>`).join('')}</table>
+    <div class="row" style="margin-top:8px"><input type="text" id="un" placeholder="名字，如 荣哥" style="max-width:160px"><select id="ur" style="width:auto"><option value="rd">研发</option><option value="gm">总经理（全部能看）</option></select><button class="btn pri sm" id="uadd">开账号</button></div><div id="ulink"></div></div>` : ''}
+  <div class="card"><h3 style="margin:0">AI 用量（近 31 天）</h3><div class="sm">${Object.entries(ug.by || {}).map(([k, v]) => `${{ asr: '语音转文字', text: 'AI 整理文字', vision: '看图识别' }[k] || k}：${v.calls} 次，${k === 'asr' ? '共 ' + v.n + ' 秒' : v.n + ' token'}`).join('<br>') || '还没用过'}</div><div class="xs mut">${esc(ug.note || '')}</div></div>
+  <div class="card"><h3 style="margin:0">全网数据</h3><div class="sm mut">每小时自动从爆品库同步一次（只读，不加采集量）。</div><button class="btn sm" id="sync" style="margin-top:6px">现在同步一次</button></div>`;
+  const M = $('#main');
+  M.onclick = async e => { const t = e.target;
+    if (t.dataset.del) { e.preventDefault(); const [dim, v] = t.dataset.del.split('|'); await api('tags', { dim, del: v }); setPage(); }
+    if (t.dataset.adel) { e.preventDefault(); await api('tags', { dim: 'alias', from: t.dataset.adel, to: '' }); setPage(); }
+    if (t.id === 'asave') { await api('tags', { dim: 'alias', from: $('#af').value, to: $('#at').value }); setPage(); }
+    if (t.dataset.bsave) { await api('tags', { dim: 'bands', brand: t.dataset.bsave, v: M.querySelector(`[data-band="${t.dataset.bsave}"]`).value }); toast('已保存'); }
+    if (t.dataset.uop) { const [op, id] = t.dataset.uop.split('|'); if (op === 'off' && !confirm('停用这个账号？')) return; const r = await api('users', { op, id }); if (r.link) showLink(r.link); else setPage(); }
+    if (t.id === 'uadd') { const r = await api('users', { op: 'add', name: $('#un').value, role: $('#ur').value }); if (r.ok) { showLink(r.link); } }
+    if (t.id === 'sync') { t.disabled = true; t.textContent = '同步中…'; const r = await api('sync', {}); toast(r.ok ? `同步好了：${r.web.items} 款、${r.web.posts} 篇` : '没成功'); t.disabled = false; t.textContent = '现在同步一次'; }
+  };
+  M.onkeydown = async e => { if (e.key === 'Enter' && e.target.dataset.add) { await api('tags', { dim: e.target.dataset.add, add: e.target.value.trim() }); setPage(); } };
+  function showLink(l) { const full = location.origin + l; $('#ulink').innerHTML = `<div class="warn">设置链接（24 小时内有效、只能用一次，发给对方）：<br><input type="text" value="${esc(full)}" readonly onclick="this.select()"><button class="btn sm" onclick="navigator.clipboard.writeText('${esc(full)}').then(()=>toast('已复制'))">复制</button></div>`; }
+}
+
+head(); window.onhashchange();
+</script>
+</body></html>
