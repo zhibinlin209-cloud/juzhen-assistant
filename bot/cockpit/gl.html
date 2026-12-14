@@ -1050,7 +1050,7 @@ async function linksPage(m) {
   const list = d.list || [];
   const LPP = ((d.ppl || {})[LK.kind] || []); /* 发布人员下拉（林总 12-14）：只列飞书对应表（抖音素人号-数据 / 抖音矩阵号-数据）里已有的发布人员，最近发过的在前 */
   const TA = ((d.accs || {})[LK.kind] || []); /* 飞书这张表里的账号：这个人的排前面 */
-  const lkAccSel = (nm, cur) => `<option value="">不选（按链接自动认）</option>` + [...TA.filter(x => nm && x.name === nm), ...TA.filter(x => !(nm && x.name === nm))].map(x => `<option value="${h(x.acct)}" ${x.acct === cur ? 'selected' : ''}>${h(x.acct)}${x.name ? '（' + h(x.name) + '）' : ''}</option>`).join(''); /* 抖音账号下拉单选（林总 12-14）：飞书对应表里的账号昵称，选了人员这个人的号排前面 */
+  const lkAccSel = (nm, cur) => `<option value="">不选（按链接自动认）</option>` + [...TA.filter(x => nm && x.name === nm), ...TA.filter(x => !(nm && x.name === nm))].filter((x, i, A) => A.findIndex(y => y.acct === x.acct) === i).map(x => `<option value="${h(x.acct)}" ${x.acct === cur ? 'selected' : ''}>${h(x.acct)}${x.name ? '（' + h(x.name) + '）' : ''}</option>`).join(''); /* 抖音账号下拉单选（林总 12-14）：飞书对应表里的账号昵称，选了人员这个人的号排前面 */
   const L = (list || []).filter(x => x.kind === LK.kind), mon = new Date(Date.now() + 8 * 3600e3).toISOString().slice(0, 7), dOf = t => new Date(t + 8 * 3600e3).toISOString().slice(0, 10);
   const nMon = L.filter(x => dOf(x.at).slice(0, 7) === mon && /已回填|已更新/.test(x.st)).length;
   const col = st => /已回填|已更新/.test(st) ? '#16a34a' : /已经有了/.test(st) ? '#888' : '#dc2626';
