@@ -130,7 +130,7 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
       { k: 'tuan', name: '美团点评团购', what: '卖出、核销', last: TU && TU.last, due: 9, err: TS.err, need: re('美团经营宝 ecom.meituan.com') },
       { k: 'dyl', name: '抖音来客', what: '门店页访问、抖音团购、搜索词', last: D.last, due: 10, err: D.err, need: re('抖音来客 life.douyin.com') },
       { k: 'zf', name: '桌访', what: '新客从哪来、中差评', last: ZF && ZF.last, due: 8, err: ZF && ZF.err, need: '在经营日报群发「桌访状态」看原因' },
-      { k: 'oe', name: '抖音本地推', what: '花费、转化', at: OE.at, maxH: 6, need: '在经营日报群发「巨量状态」看原因' },
+      { k: 'oe', name: '抖音本地推', what: '花费、转化', at: OE.at, maxH: 10 /* 0–7 点不拉，夜里隔 8 小时是正常的 */, need: '在经营日报群发「巨量状态」看原因' },
       { k: 'jg', name: '小红书聚光', what: '花费、关键词', at: JG.at, maxH: 30, need: '在经营日报群发「聚光状态」看原因' },
       { k: 'xhskw', name: '小红书品牌词', what: '每天多少人搜我们', last: X.last, due: 10, err: X.err, need: re('小红书聚光 ad.xiaohongshu.com') },
       { k: 'bi', name: '美团接口', what: '和管家对账用', off: B.acct ? '' : '还没录密钥：在经营日报群发「BI密钥 …」', last: [B.last, B.mtLast].filter(Boolean).sort().pop() || '', due: 6, err: B.mtErr || B.err, need: '在经营日报群发「BI状态」看原因' }

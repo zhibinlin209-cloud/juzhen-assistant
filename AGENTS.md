@@ -85,6 +85,7 @@
 - `zf.js` 桌访（自家「禧聚餐饮桌访 CEM」，workbuddy 托管）：用桌访网页自己的接口（POST `/.cloud/database/rest/rpc/api_*`，头 x-wb-webapp-access-key，钥匙从页面 js/config.js 自动读），林总在经营日报群发「桌访账号 网址 用户名 密码」录入（存 data/zf-app.json，600）；每天 7:30 后拉近 7 天（第一次拉 10-01 以来全部），存 data/zf/日期.json（不存顾客姓名电话）；营业日按凌晨 6 点切。AI 驾驶舱第 6 个「桌访 Agent」+ 早上简报带一段。群指令「桌访状态」「拉桌访」。
 - `bplib.js` 爆品库（2026-12-03）：全国餐饮爆品，按 地区/城市/美食品类/产品 分好，数据 `data/bp/`，和攻略平台爆款库分开；多台电脑插件分平台（小红书/抖音）慢速采集、人工「放一篇好帖子进来」、产品名归一和去重。页面在攻略平台「爆品库」（老板、运营）、插件「爆品库」页（`extension/baopin.js`，通用版不带）、`/cockpit/bp`（`bot/cockpit/bp.html`，只老板）。开关 29 bpLib。详见文末「2026-12-03 爆品库」一节。
 - `adfx.js` 投放效果（2026-12-09）：AI 驾驶舱「投放 Agent」详情第一页用。把每天的投放花费（推广通明细、本地推和巨量营销 oe.summary、聚光 jgdata.summary）和门店自己的数（美团经营宝的曝光/访问/购买人数 + 同商圈同行、美团·点评和抖音的团购 tuan.dayAll、抖音来客门店页访问 dyl.day、搜索词 dyl.searchDay、小红书品牌词 xhskw.day、全部门店营业额 opsreport.trend）按天对齐，本期和对比期各一份，再按店合计（店名用 canon 统一，已闭店不算）。哪一天没收全就当没有（营业额：报上来的店比平时少、管家那天的数又没到）。只读，不发消息。接口 `/cockpit/api/adfx`（只老板）。
+- `bossloop.js` 老板首页「从发内容到营业额 / 今天先做这几件 / 数据到哪天」和投放效果「值不值」的算法（12-16）：纯函数，不读数据、不 require 别的模块；`verdict(adfx结果)`、`loop({…})`、`sources([…])`。真版由 web.js 的 bossLoop() 喂数（`/api/state` 的 loop、`/api/adfx` 的 vd，只老板），演示版由 demo-state.js / demo-ads.js 喂编的数。
 - `demo.js` + `demo-*.js`（demo-world/state/details/ads/content/ops）演示版驾驶舱的假数据（12-10）：`/cockpit/demo/`、`/cockpit/demo/ops` 公开不用登录，品牌、门店、老板名、账号、数据全是编的，**不准 require 真实数据模块、不读 data/**；必须放在 bot/lib 根上（服务器 update.sh 只拷 lib/*.js，放子文件夹上不了线）。驾驶舱页面加了新接口，demo.js 的 ROUTES 也要跟着加。详见文末「2026-12-10 演示版驾驶舱」。 12-15 加 `demo-case.js` + `bot/cockpit/case.html`：案例链路演示页 `/cockpit/demo/case`，这一页用的是真品牌名和一条真实作品的累计数，是演示版里的例外，详见文末「2026-12-15 案例链路演示页」。
 - `ghtok.js` GitHub 只读令牌（12-11，仓库改私密的准备）：林总在经营日报群发「GitHub令牌 …」录入，只存服务器 `data/gh-token`（600，不回显、不记日志）；`test()` 试能不能读到仓库、仓库是不是私密、令牌是不是给了写权限（给大了会提醒换只读的）；`zip()` 给插件自动更新代下代码包（`/lib/ext/zip`）。没录令牌照旧走公开地址。群里「GitHub状态」看。
 - 研发中台进程：`bot/index.js` 用 child_process.fork 起 `bot/rd/server.js`（端口 cfg.rdPort，默认 18920；挂了退避重启，不影响机器人）；web.js 把 `/cockpit/rd/*` 转过去，`/cockpit/rd-int/*` 凭每次启动随机的内部口令（请求头 x-rd-secret）给它只读爆品库（q、img）和两个 POST（kw、add）。
@@ -593,3 +594,9 @@
 
 ### 2026-12-15 研发中台换样子（林总）
 - `bot/rd/index.html` 整页和 server.js 里的登录页换成 AI 驾驶舱那套深蓝底、青色强调、同一套字体和卡片，功能和接口没变。改样式的变量名对照见 CLAUDE.md 第 6 节「研发中台」。
+
+### 2026-12-16 老板 AI 驾驶舱更新（林总：看看 David、洛琳的有什么好的点，再把案例链路 DEMO 里值得学的搬进来）
+- 首页 CEO 框里加「从发内容到营业额」五步 + 「今天先做这几件」 + 「数据到哪天」；投放详情「投放效果」最上面加「这段时间的投放，值不值」。算法在 `bot/lib/bossloop.js`，`/cockpit/api/state` 多一个 `loop`、`/cockpit/api/adfx` 多一个 `vd`，**都只给老板**：营销部（mkt）、投流（ad）两个账号的 state 里 loop 是 null，adfx 给投流账号时不带 vd，运营 403。以后 state 加新字段要记得在这两段里置空。
+- 团购详情可以选一家店看（读 `/cockpit/api/m/tuan?store=`，和营销部驾驶舱同一份）；投放「美团推广通」可以选门店；值得投的内容老板页也带链接和合作码；柱子、色带上直接写数；手机上的表格和数字卡重新排过。
+- 演示版 `/cockpit/demo/` 同步有这几块（数是编的），demo.js 的 ROUTES 多了 `/api/m/tuan`。
+- 规矩（首页、投放判断都按这个）：涨跌按每天平均比；天数不够不比；花费变化不到 15% 不说是广告带来的；前后对比只当线索，不写「证明」。
