@@ -322,6 +322,7 @@ function state() {
   return {
     sample: false, boss: W.BOSS, briefTime: '09:00', date: md(y), weekday: W.WEEK[W.wd(y)], now,
     ceo: { patrols: Math.floor(minToday / 10), reports: after9 ? 1 : 0, say, last: after9 ? hm(briefAt) : '—' },
+    loop: loopOf(y, now, C, RV, TG), /* 首页「从发内容到营业额」（12-16） */
     agents, dyl: DY, tuan: TU, zf: ZF, rv: RV,
     todos, todoN: todos.filter(t => t.status === '待定').length, todoRaw: todos.reduce((t, x) => t + x.ids.length, 0),
     chan: { jg: chJg, oe: chOe }, partial: null,
@@ -331,6 +332,18 @@ function state() {
     ads: { text: adsText(TG, y), at: adsAt, by: 'AI' }, deep: { text: deepText(C, y), at: deepAt, by: 'AI' }, pipe,
     missing: [], brief, briefAt, suggest: C.suggest, near: C.near, spend: [], notes: [], at: now, stale: false,
   };
+}
+
+/* 首页「从发内容到营业额」+「今天先做这几件」+「数据到哪天」（12-16）：算法是 bossloop.js（和真驾驶舱同一份），喂的全是编的数 */
+function loopOf(y, now, C, RV, TG) {
+  try {
+    const A = require('./demo-ads'), fx = A.adfx({ from: addDays(y, -6), to: y, pf: addDays(y, -13), pt: addDays(y, -7) });
+    const items = {}; for (const p of C.all || []) (items[PLAT_SHOW[p.plat] || p.plat] = items[PLAT_SHOW[p.plat] || p.plat] || []).push({ ds: p.date });
+    const sumR = (s, a, b) => dates(a, b).reduce((t, d) => t + ((W.rev(s, d) || {}).total || 0), 0);
+    const alerts = STORES.map(s => ({ s, c: ch(sumR(s, fx.from, fx.to), sumR(s, fx.pf, fx.pt)) })).filter(x => x.c != null && x.c <= -0.04).sort((a, b) => a.c - b.c).slice(0, 1).map(x => ({ lvl: 'bad', store: x.s.name, text: `${x.s.short} 营业额 ${pc0(x.c)}：19 点少开 ${int(3, 6, 'lpt', x.s.id, y)} 桌，人均没怎么变` }));
+    const day = k => ({ last: k });
+    return require('./bossloop').loop({ now, fx, items, alerts, rv: RV, tgt: TG, suggest: C.suggest, missing: [], src: [['gj', '美团管家', '营业额、桌数、菜品'], ['jyb', '美团经营宝', '门店曝光访问、差评原文'], ['tgt', '美团推广通', '花费、团购单'], ['tuan', '美团点评团购', '卖出、核销'], ['dyl', '抖音来客', '门店页访问、抖音团购、搜索词'], ['zf', '桌访', '新客从哪来、中差评'], ['xhskw', '小红书品牌词', '每天多少人搜我们']].map(([k, name, what]) => Object.assign({ k, name, what, due: 8 }, day(y))).concat([{ k: 'oe', name: '抖音本地推', what: '花费、转化', at: now - 25 * 60e3, maxH: 6 }, { k: 'jg', name: '小红书聚光', what: '花费、关键词', at: now - 5 * 3600e3, maxH: 30 }]) });
+  } catch (e) { return null; }
 }
 
 module.exports = { state };

@@ -154,11 +154,11 @@ function zf(q) {
 const z6 = () => ({ payCnt: 0, payAmt: 0, verCnt: 0, verAmt: 0, refCnt: 0, refAmt: 0 });
 const F6 = Object.keys(z6());
 const add6 = (a, x) => { for (const f of F6) a[f] += x[f] || 0; };
-function tuanAgg(a, b) {
+function tuanAgg(a, b, only) {
   const P = { mt: z6(), dp: z6(), dy: z6() }, S = {}, G = {}, H = { mt: 0, dy: 0 }, D = [];
   for (const d of dates(a, b)) {
     const dd = { d, mt: 0, dp: 0, dy: 0, has: { mt: true, dy: true } }; let any = false;
-    for (const s of STORES) {
+    for (const s of only ? [only] : STORES) {
       const t = W.tuanDay(s, d); if (!t) continue; any = true;
       const o = S[s.name] = S[s.name] || { mt: z6(), dp: z6(), dy: z6() };
       for (const p of ['mt', 'dp', 'dy']) { add6(P[p], t[p]); add6(o[p], t[p]); dd[p] += t[p].payAmt; }
@@ -184,6 +184,19 @@ function tuan(q) {
   }
   pos.stores.sort((a, b) => (b.mt + b.dy) - (a.mt + a.dy));
   return { ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, P: C.P, PP: V.P, has: C.H, phas: V.H, stores, prods, daily: C.D, catalog, err: '', pos };
+}
+
+/* 单店团购页（12-16 老板页加的「看一家店」）：格式照 bot/mkt/api.js 的 tuanStore */
+function tuanStore(q) {
+  const P = period(q), s = STORES.find(x => x.name === (q || {}).store) || STORES[0];
+  const C = tuanAgg(P.from, P.to, s), V = tuanAgg(P.pf, P.pt, s), A = tuanAgg(P.from, P.to).S, tot = o => o ? ['mt', 'dp', 'dy'].reduce((t, k) => t + o[k].payAmt, 0) : 0;
+  const prods = Object.entries(C.G).filter(([, g]) => g.payCnt || g.verCnt).sort((a, b) => b[1].payAmt - a[1].payAmt)
+    .map(([id, g]) => Object.assign(g, { prev: (V.G[id] || {}).payCnt || 0, avg: g.payCnt ? Math.round(g.payAmt / g.payCnt * 10) / 10 : null }));
+  const { trafficOf } = require('./demo-ads');
+  const po = (a, b) => { const dy = { pv: 0, uv: 0, click: 0, n: 0 }, mt = { view: 0, visit: 0, buy: 0, n: 0 }; for (const d of dates(a, b)) { const F = trafficOf(s, d); if (!F) continue; dy.n++; mt.n++; dy.pv += F.dyPv; dy.uv += F.dyUv; dy.click += F.dyClick; mt.view += F.mtView; mt.visit += F.mtVisit; mt.buy += F.mtBuy; } return { dy, mt }; };
+  const c = po(P.from, P.to), v = po(P.pf, P.pt);
+  return { ok: true, store: s.name, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, P: C.P, PP: V.P, has: C.H, phas: V.H, stores: [], prods, daily: C.D,
+    storeList: STORES.map(x => x.name).sort((a, b) => tot(A[b]) - tot(A[a])), poi: { dy: c.dy, dyp: v.dy, mt: c.mt, mtp: v.mt } };
 }
 
 /* ======================= 口碑 ======================= */
@@ -234,4 +247,4 @@ function rep(q) {
   return { ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, jybOk: true, stores, list: list.slice(0, 200), n: list.length, un: list.filter(b => b.replied === false).length, daily };
 }
 
-module.exports = { biz, zf, tuan, rep, period };
+module.exports = { biz, zf, tuan, tuanStore, rep, period };

@@ -163,11 +163,11 @@ function suggest() {
 }
 function ads(q) {
   const { from, to, days, pf, pt } = range(q || {});
-  const C = z5t(), P = z5t(), S = {}, SP = {}, daily = [];
-  for (const d of dates(from, to)) { const t = z5t(); for (const s of MT) { const r = tgtDay(s, d); addT(t, r); addT(C, r); addT(S[s.id] = S[s.id] || z5t(), r); } daily.push(Object.assign({ d }, t)); }
-  for (const d of dates(pf, pt)) for (const s of MT) { const r = tgtDay(s, d); addT(P, r); addT(SP[s.id] = SP[s.id] || z5t(), r); }
+  const C = z5t(), P = z5t(), S = {}, SP = {}, daily = [], one = (q && q.store && MT.find(s => sname(s) === q.store)) || null, on = s => !one || s === one; /* 选了一家店：合计、每天只算这家，门店那张表照旧全有（12-16） */
+  for (const d of dates(from, to)) { const t = z5t(); for (const s of MT) { const r = tgtDay(s, d); if (on(s)) { addT(t, r); addT(C, r); } addT(S[s.id] = S[s.id] || z5t(), r); } daily.push(Object.assign({ d }, t)); }
+  for (const d of dates(pf, pt)) for (const s of MT) { const r = tgtDay(s, d); if (on(s)) addT(P, r); addT(SP[s.id] = SP[s.id] || z5t(), r); }
   const stores = MT.map(s => ({ store: sname(s), c: S[s.id] || z5t(), p: SP[s.id] || null })).sort((a, b) => b.c.spend - a.c.spend);
-  return { ok: true, from, to, days, pf, pt, C, P, stores, daily, last: yesterday(), verdicts: verdicts(), suggest: suggest(), chan: null,
+  return { ok: true, from, to, days, pf, pt, store: one ? q.store : '', C, P, stores, daily, last: yesterday(), verdicts: verdicts(), suggest: suggest(), chan: null,
     oe: oeSummary(from, to, pf, pt), jg: jgSummary(from, to, pf, pt) };
 }
 
@@ -200,8 +200,10 @@ function adfx(q) {
   const stores = STORES.map(s => ({ store: sname(s), c: strip(BC[s.id]), p: BP[s.id] ? strip(BP[s.id]) : null })).sort((a, b) => b.c.tgt - a.c.tgt || b.c.mtVisit - a.c.mtVisit);
   const cv = n => ({ days: n, tgt: n, jyb: n, dy: n, dys: n, xhs: n, tuanMt: n, tuanDy: n, rev: n, oe: true, jg: true });
   const y = yesterday();
-  return { ok: true, from, to, pf, pt, days, daily, pdaily, stores, cover: { C: cv(daily.length), P: cv(pdaily.length) },
+  const R = { ok: true, from, to, pf, pt, days, daily, pdaily, stores, cover: { C: cv(daily.length), P: cv(pdaily.length) },
     last: { tgt: y, oe: today(), oeCost: y, jg: y, dyl: y, dylErr: '' } };
+  R.vd = require('./bossloop').verdict(R); /* 最上面「值不值」那块的判断，和真驾驶舱同一份算法（12-16；bossloop.js 是纯函数，不读真实数据） */
+  return R;
 }
 
 /* ---------- /api/m/dyvisit：抖音门店页流量 + 品牌热搜词 ---------- */
@@ -255,4 +257,4 @@ function xhskw(q) {
     monthAt: Date.parse(last + 'T01:30:00Z'), err: '' };
 }
 
-module.exports = { ads, adfx, dyvisit, xhskw };
+module.exports = { ads, adfx, dyvisit, xhskw, trafficOf };

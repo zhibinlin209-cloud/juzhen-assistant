@@ -7,6 +7,7 @@ const ROUTES = {
   '/api/biz': () => require('./demo-details').biz,
   '/api/zf': () => require('./demo-details').zf,
   '/api/tuan': () => require('./demo-details').tuan,
+  '/api/m/tuan': () => require('./demo-details').tuanStore, /* 团购详情「看一家店」（12-16） */
   '/api/rep': () => require('./demo-details').rep,
   '/api/ads': () => require('./demo-ads').ads,
   '/api/adfx': () => require('./demo-ads').adfx,
