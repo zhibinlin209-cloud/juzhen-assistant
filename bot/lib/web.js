@@ -353,7 +353,8 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
         if (p === '/demo') return send(res, 302, '', 'text/plain', { location: base + 'demo/' });
         if (p.startsWith('/demo/api/')) { let out; try { out = require('./demo').api(p.slice(5), Object.fromEntries(u.searchParams), req.method); } catch (e) { log('[演示] ' + p + ' 出错：' + e.message); out = { ok: false, error: '演示数据出错' }; } return send(res, 200, JSON.stringify(out)); }
         const fix = h => require('./demo').page(h); /* 换链接、换写死的品牌名、拦住写操作：都在 bot/lib/demo.js */
-        if (p === '/demo/' || p === '/demo/index.html') { const h = page('index.html'); if (!h) return send(res, 503, '演示页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(fix(h)), 'text/html; charset=utf-8'); }
+        if (p === '/demo/' || p === '/demo/index.html') { const h = page('index.html'); if (!h) return send(res, 503, '演示页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(require('./demo').page(h, { caseBtn: true })), 'text/html; charset=utf-8'); }
+        if (p === '/demo/case' || p === '/demo/case/') { const h = page('case.html'); if (!h) return send(res, 503, '演示页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, require('./demo').casePage(h), 'text/html; charset=utf-8'); } /* EP03 案例链路（12-15） */
         if (p === '/demo/ops' || p === '/demo/ops/') { const h = page('ops.html'); if (!h) return send(res, 503, '演示页面还在更新，请 5 分钟后再刷新', 'text/plain; charset=utf-8'); return send(res, 200, wrapPage(fix(h)), 'text/html; charset=utf-8'); }
         return send(res, 404, '{}');
       }

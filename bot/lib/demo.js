@@ -16,6 +16,7 @@ const ROUTES = {
   '/api/m/ranks': () => require('./demo-content').ranks,
   '/api/m/accounts': () => require('./demo-content').accounts,
   '/api/ops': () => require('./demo-ops').ops,
+  '/api/case': () => require('./demo-case').caseData, /* EP03 案例链路（12-15） */
 };
 function api(p, q, method) {
   if (method && method !== 'GET') return { ok: true, demo: true };
@@ -33,5 +34,8 @@ const SWAP = () => { const { BRAND: B, BOSS } = require('./demo-world'); return 
   ['/cockpit/api/', '/cockpit/demo/api/'], ['/cockpit/ops', '/cockpit/demo/ops'], ['/cockpit/logout', '/cockpit/demo/'], ['href="/cockpit/"', 'href="/cockpit/demo/"'], ["'/cockpit/login?next=ops'", "'/cockpit/demo/ops'"],
   ['YES也是大排档', B], ['也是大排档', B], ['yes大排档', '好味'], ['惠州水东街、佛山保利西街', '天河、福田'],
 ]; };
-function page(h) { let s = String(h); for (const [a, b] of SWAP()) s = s.split(a).join(b); return SHIM + s; }
-module.exports = { api, page };
+/* 演示首页右下角加一个「案例链路」入口（12-15，EP03 视频用）；案例页 case.html 用真品牌名，不走 SWAP */
+const CASEBTN = '<a href="/cockpit/demo/case" style="position:fixed;right:18px;bottom:18px;z-index:50;background:#4cc9f0;color:#070d18;font-weight:700;border-radius:999px;padding:10px 18px;text-decoration:none;box-shadow:0 6px 20px #0008">▶ 案例链路：从爆款到营业额</a>';
+function page(h, o) { let s = String(h); for (const [a, b] of SWAP()) s = s.split(a).join(b); if (o && o.caseBtn) s = s.includes('</body>') ? s.replace('</body>', CASEBTN + '</body>') : s + CASEBTN; return SHIM + s; }
+function casePage(h) { return String(h).replace('<head>', '<head>' + SHIM); }
+module.exports = { api, page, casePage };

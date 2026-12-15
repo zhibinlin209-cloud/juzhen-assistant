@@ -1,0 +1,419 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>粤迹 AI 经营驾驶舱 · 案例链路演示</title>
+<style>
+:root {
+  --ink: #e6edf7; --mute: #8b9bb4; --faint: #56657d;
+  --deep: #070d18; --panel: #0d1626; --panel2: #111d31; --line: #1e2c45;
+  --cyan: #4cc9f0; --amber: #ffb547; --good: #3ddc97; --bad: #ff6b6b; --violet: #a78bfa; --dy: #fe2c55;
+  --f-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+body { margin: 0; background: radial-gradient(1200px 600px at 50% -10%, #12234080, transparent 70%), var(--deep); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.55; padding: 0 20px 60px }
+.mono { font-family: var(--f-data); font-variant-numeric: tabular-nums }
+button { font: inherit; cursor: pointer }
+.top { display: flex; align-items: center; gap: 14px; padding: 14px 0; border-bottom: 1px solid var(--line); flex-wrap: wrap }
+.logo { font-weight: 700; font-size: 17px; letter-spacing: .02em } .logo i { font-style: normal; color: var(--cyan) }
+.case { background: var(--panel2); border: 1px solid var(--line); border-radius: 999px; padding: 4px 12px; font-size: 12.5px }
+.case b { color: var(--amber); font-family: var(--f-data) }
+.legend { margin-left: auto; display: flex; gap: 8px; font-size: 12px; color: var(--mute); align-items: center; flex-wrap: wrap }
+.tg { display: inline-block; font-style: normal; font-size: 11px; line-height: 1.4; border-radius: 4px; padding: 1px 6px; vertical-align: 2px; white-space: nowrap; font-weight: 500 }
+.tg.real { background: #3ddc9722; color: var(--good); border: 1px solid #3ddc9755 }
+.tg.demo { background: #ffb54722; color: var(--amber); border: 1px solid #ffb54755 }
+.tg.fn { background: #a78bfa22; color: var(--violet); border: 1px solid #a78bfa55 }
+.steps { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; margin: 16px 0 18px }
+.step { position: relative; background: var(--panel); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; text-align: left; color: var(--mute) }
+.step b { display: block; color: var(--ink); font-size: 14.5px } .step small { font-size: 11.5px }
+.step .n { font-family: var(--f-data); color: var(--faint); font-size: 12px }
+.step.on { border-color: var(--cyan); background: linear-gradient(180deg, #4cc9f018, var(--panel)); box-shadow: 0 0 0 1px #4cc9f044 inset }
+.step.on .n { color: var(--cyan) }
+.step.done .n::after { content: ' ✓'; color: var(--good) }
+.step:not(:last-child)::after { content: '→'; position: absolute; right: -9px; top: 50%; transform: translateY(-50%); color: var(--faint); font-size: 12px; z-index: 1 }
+.pg { display: none } .pg.on { display: block; animation: fi .25s ease }
+@keyframes fi { from { opacity: 0; transform: translateY(6px) } to { opacity: 1; transform: none } }
+h2 { font-size: 20px; margin: 0 0 4px } .lead { color: var(--mute); margin: 0 0 14px; font-size: 13px }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 16px; margin-bottom: 14px }
+.card h3 { margin: 0 0 10px; font-size: 15px; display: flex; align-items: center; gap: 8px; flex-wrap: wrap }
+.card h3 .r { margin-left: auto; font-weight: 400 }
+.grid2 { display: grid; grid-template-columns: 1.5fr 1fr; gap: 14px; align-items: start }
+.grid3 { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px }
+.chips { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 12px }
+.chip { background: var(--panel2); border: 1px solid var(--line); color: var(--mute); border-radius: 999px; padding: 3px 11px; font-size: 12.5px }
+.chip.on { color: var(--deep); background: var(--cyan); border-color: var(--cyan) }
+.hot { display: grid; grid-template-columns: repeat(auto-fill, minmax(230px, 1fr)); gap: 10px }
+.hc { text-align: left; background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 12px; color: var(--ink); position: relative }
+.hc:hover { border-color: #4cc9f077 } .hc.on { border-color: var(--cyan); box-shadow: 0 0 0 1px var(--cyan) inset }
+.hc .t { font-weight: 600; font-size: 13.5px; line-height: 1.45; min-height: 40px }
+.hc .a { color: var(--faint); font-size: 12px; margin: 4px 0 8px }
+.hc .m { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; font-size: 11.5px; color: var(--mute) } .hc .m b { display: block; color: var(--ink); font-family: var(--f-data); font-size: 14px }
+.hc .pick { position: absolute; top: 10px; right: 10px; font-size: 11px; color: var(--deep); background: var(--amber); border-radius: 4px; padding: 0 6px; font-weight: 600 }
+.kw { display: inline-block; font-size: 11.5px; color: var(--cyan); background: #4cc9f014; border-radius: 4px; padding: 0 6px; margin: 2px 4px 0 0 }
+.kv { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 10px }
+.kpi { background: var(--panel2); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px }
+.kpi span { display: block; color: var(--mute); font-size: 12px }
+.kpi b { display: block; font-family: var(--f-data); font-size: 24px; font-weight: 600; letter-spacing: -.01em; line-height: 1.25 }
+.kpi small { color: var(--faint); font-size: 11.5px } .kpi span.tg { display: inline-block }
+.kpi.big b { font-size: 34px; color: var(--amber) }
+.up { color: var(--good) } .dn { color: var(--bad) }
+table { width: 100%; border-collapse: collapse; font-size: 13px }
+th { text-align: left; color: var(--mute); font-weight: 500; font-size: 12px; padding: 7px 8px; border-bottom: 1px solid var(--line); white-space: nowrap }
+td { padding: 8px; border-bottom: 1px solid #1e2c4588; vertical-align: middle }
+td.n, th.n { text-align: right; font-family: var(--f-data); font-variant-numeric: tabular-nums }
+tr.click { cursor: pointer } tr.click:hover td { background: #4cc9f00d } tr.sel td { background: #4cc9f01a }
+tr.sel td:first-child { box-shadow: 3px 0 0 var(--cyan) inset }
+.btn { background: var(--cyan); color: var(--deep); border: 0; border-radius: 10px; padding: 9px 16px; font-weight: 600 }
+.btn.ghost { background: none; color: var(--cyan); border: 1px solid var(--cyan) }
+.btn.sm { padding: 4px 10px; font-size: 12.5px; border-radius: 8px }
+.btn.ok { background: var(--good) } .btn.no { background: none; color: var(--bad); border: 1px solid var(--bad) }
+.next { display: flex; justify-content: flex-end; gap: 10px; margin-top: 6px }
+.sub { display: flex; gap: 6px; border-bottom: 1px solid var(--line); margin-bottom: 14px; flex-wrap: wrap }
+.sub button { background: none; border: 0; color: var(--mute); padding: 8px 12px; border-bottom: 2px solid transparent }
+.sub button.on { color: var(--ink); border-bottom-color: var(--cyan) }
+.sub button .c { font-family: var(--f-data); font-size: 11px; background: var(--panel2); border-radius: 999px; padding: 0 6px; margin-left: 4px }
+.score { display: flex; gap: 16px; align-items: center }
+.ring { width: 116px; height: 116px; flex: none; position: relative }
+.ring b { position: absolute; inset: 0; display: grid; place-items: center; font-family: var(--f-data); font-size: 34px; font-weight: 700 }
+.ring b small { display: block; font-size: 11px; color: var(--mute); font-weight: 400; font-family: var(--f-body); margin-top: -26px }
+.bar { height: 8px; background: var(--panel2); border-radius: 4px; overflow: hidden; min-width: 60px } .bar i { display: block; height: 100% }
+.note { color: var(--faint); font-size: 12px; margin-top: 8px }
+.why li { margin: 4px 0 } .why { margin: 6px 0 0; padding-left: 18px; color: var(--mute) } .why b { color: var(--ink) }
+.seg { display: inline-flex; background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 3px; gap: 2px }
+.seg button { background: none; border: 0; color: var(--mute); border-radius: 8px; padding: 5px 12px; font-size: 13px }
+.seg button.on { background: var(--cyan); color: var(--deep); font-weight: 600 }
+.tools { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 12px }
+svg text { font-family: var(--f-data); fill: var(--mute); font-size: 11px }
+.chart { width: 100%; height: auto; display: block }
+.chart .hit { cursor: pointer; fill: transparent } .chart .hit:hover { fill: #4cc9f012 }
+.lg { display: flex; gap: 14px; font-size: 12px; color: var(--mute); flex-wrap: wrap; margin-top: 6px } .lg i { display: inline-block; width: 12px; height: 8px; border-radius: 2px; margin-right: 5px; vertical-align: 0 }
+.node { background: var(--panel2); border: 1px solid var(--cyan); border-radius: 12px; padding: 12px 14px; margin-top: 10px }
+.node b.d { color: var(--cyan) }
+.lag { display: grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 4px }
+.lag div { background: var(--panel2); border-radius: 10px; padding: 8px 10px; position: relative } .lag div span { color: var(--mute); font-size: 12px; display: block } .lag div b { font-family: var(--f-data); font-size: 18px }
+.lag div:not(:last-child)::after { content: '→'; position: absolute; right: -8px; top: 50%; transform: translateY(-50%); color: var(--faint) }
+.qa { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px }
+.q { background: var(--panel); border: 1px solid var(--line); border-radius: 14px; padding: 14px; display: flex; flex-direction: column; gap: 6px }
+.q .h { color: var(--mute); font-size: 12.5px }
+.q .a { font-size: 17px; font-weight: 700; line-height: 1.35 }
+.q .a.ok { color: var(--good) } .q .a.wa { color: var(--amber) } .q .a.bd { color: var(--bad) }
+.q ul { margin: 0; padding-left: 16px; color: var(--mute); font-size: 12.5px } .q ul b { color: var(--ink) }
+.q .tv { font-size: 12px; color: var(--amber); border-top: 1px dashed var(--line); padding-top: 6px; margin-top: auto }
+.dec { display: grid; grid-template-columns: 1.1fr 1fr 1fr; gap: 12px }
+.verdict { background: linear-gradient(135deg, #3ddc9722, #4cc9f014); border: 1px solid #3ddc9766; border-radius: 16px; padding: 16px }
+.verdict .k { font-size: 12.5px; color: var(--mute) } .verdict .v { font-size: 26px; font-weight: 800; color: var(--good); margin: 2px 0 6px }
+.opts { display: flex; gap: 6px; margin: 8px 0 } .opts span { flex: 1; text-align: center; border-radius: 8px; padding: 6px 0; font-size: 12.5px; background: var(--panel2); color: var(--faint); border: 1px solid var(--line) }
+.opts span.on { color: var(--deep); background: var(--good); border-color: var(--good); font-weight: 700 }
+ol.act { margin: 6px 0 0; padding-left: 18px } ol.act li { margin: 5px 0 } ol.act b { color: var(--cyan) }
+.chk { list-style: none; padding: 0; margin: 6px 0 0 } .chk li { padding: 6px 0; border-bottom: 1px dashed var(--line); display: flex; justify-content: space-between; gap: 8px; font-size: 13px } .chk li span { color: var(--mute); font-size: 12px; text-align: right }
+.foot { color: var(--faint); font-size: 12px; margin-top: 24px; border-top: 1px solid var(--line); padding-top: 12px }
+.toast { position: fixed; left: 50%; bottom: 30px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--cyan); border-radius: 10px; padding: 10px 16px; display: none; z-index: 9 }
+@media (max-width: 1000px) { .grid2, .dec { grid-template-columns: 1fr } .qa { grid-template-columns: 1fr 1fr } .grid3 { grid-template-columns: 1fr } .steps { grid-template-columns: repeat(5, minmax(110px, 1fr)); overflow-x: auto } }
+@media (max-width: 640px) { body { padding: 0 10px 40px } .qa { grid-template-columns: 1fr } .lag { grid-template-columns: 1fr 1fr } .step small { display: none } .legend { margin-left: 0 } }
+</style>
+</head>
+<body>
+<div class="top">
+  <div class="logo">粤迹 <i>AI</i> 经营驾驶舱</div>
+  <div class="case" id="caseChip">案例 <b>…</b></div>
+  <div class="legend"><span class="tg real">真实</span>作品后台数据 <span class="tg demo">DEMO</span>模拟数据 <span class="tg fn">功能演示</span>标准版在做</div>
+</div>
+<div class="steps" id="steps"></div>
+
+<!-- A 爆款库 -->
+<section class="pg" id="pg-a">
+  <h2>① 爆款研究 · 选题 <span class="tg demo">DEMO 示意账号</span></h2>
+  <p class="lead">系统每天把同城、同品类的爆款收进来，按分享率、点赞率排好。点一条看它为什么火、能不能拿来做我们的店。</p>
+  <div class="grid2">
+    <div class="card"><div class="chips" id="hotKw"></div><div class="hot" id="hotList"></div></div>
+    <div>
+      <div class="card" id="hotDetail"></div>
+      <div class="card" id="topicCard"></div>
+    </div>
+  </div>
+</section>
+
+<!-- B 内容监控 -->
+<section class="pg" id="pg-b">
+  <h2>② 内容发布 · 作品监控</h2>
+  <p class="lead">每条作品发出去就进监控：哪个平台、哪家店、照哪条爆款做的，发布后数据一直在跟。</p>
+  <div class="grid2">
+    <div class="card"><h3>发布记录 <span class="tg demo">其他作品为 DEMO</span><span class="r note" style="margin:0">点一行看详情</span></h3><table id="workTb"></table></div>
+    <div class="card" id="workDetail"></div>
+  </div>
+</section>
+
+<!-- C AI 投流工作台 -->
+<section class="pg" id="pg-c">
+  <h2>③ AI 投流工作台 <span class="tg fn">功能演示</span></h2>
+  <p class="lead">投手每天打开这一页：AI 先按「投放前能看到的数」给每条作品打潜力分，挑出值得投的，写好原因和预算，人点审核才投。</p>
+  <div class="sub" id="cSub"></div>
+  <div id="cBody"></div>
+</section>
+
+<!-- D 营销经营复盘 -->
+<section class="pg" id="pg-d">
+  <h2>④ 营销经营复盘：传播 × 投放 × 营业额，同一屏看</h2>
+  <p class="lead" id="dLead"></p>
+  <div class="card">
+    <h3>作品累计表现 <span class="tg real">真实 · 抖音作品后台</span><span class="r note" style="margin:0" id="realSrc"></span></h3>
+    <div class="kv" id="realKpi"></div>
+  </div>
+  <div class="card">
+    <div class="tools">
+      <b>观察周期</b><div class="seg" id="segN"></div>
+      <b>和谁比</b><div class="seg" id="segC"></div>
+      <span class="note" style="margin:0">点图上任何一天，看那天的传播和生意</span>
+    </div>
+    <div id="dChart"></div>
+    <div id="dNode"></div>
+  </div>
+  <div class="grid3" id="dCmp"></div>
+  <div class="grid2">
+    <div class="card" id="dLag"></div>
+    <div class="card" id="dRefs"></div>
+  </div>
+  <div class="next"><button class="btn" data-go="e">⑤ 让 AI 给下一步建议 →</button></div>
+</section>
+
+<!-- E AI 经营决策 -->
+<section class="pg" id="pg-e">
+  <h2>⑤ AI 经营决策 <span class="tg fn">功能演示</span> <span class="tg demo">营业额为 DEMO</span></h2>
+  <p class="lead" id="eLead"></p>
+  <div class="qa" id="eQa"></div>
+  <div class="dec" id="eDec" style="margin-top:12px"></div>
+</section>
+
+<div class="foot" id="foot"></div>
+<div class="toast" id="toast"></div>
+
+<script>
+'use strict';
+/* EP03 案例链路演示页（林总 12-15）。数据 /cockpit/demo/api/case（bot/lib/demo-case.js）。
+   一个案例编号贯穿 ①–⑤；页面上「真实 / DEMO / 功能演示」三种标签不能去掉。所有按钮都只改本页显示，不往服务器写任何东西。 */
+const $ = s => document.querySelector(s);
+const fmt = n => n == null ? '—' : Math.round(n).toLocaleString('zh-CN');
+const wan = n => n >= 10000 ? (n / 10000).toFixed(n >= 100000 ? 1 : 2).replace(/\.?0+$/, '') + '万' : fmt(n);
+const pct = (x, d = 1) => (x >= 0 ? '+' : '') + (x * 100).toFixed(d) + '%';
+const cls = x => x >= 0 ? 'up' : 'dn';
+const md = d => +d.slice(5, 7) + '/' + +d.slice(8);
+const WEEK = '日一二三四五六';
+const wkOf = d => '周' + WEEK[new Date(d + 'T00:00:00Z').getUTCDay()];
+const T = { a: ['爆款研究', '选题'], b: ['内容监控', '发布后一直跟'], c: ['AI 投流', '挑素材、给预算'], d: ['经营复盘', '传播 × 营业额'], e: ['AI 决策', '下一步怎么投'] };
+const S = { pg: 'a', hot: 'h3', kw: '全部', work: null, csub: 'pool', n: 14, cmp: 'wk', node: null, review: {} };
+let D = null;
+const toast = m => { const t = $('#toast'); t.textContent = m; t.style.display = 'block'; clearTimeout(toast.h); toast.h = setTimeout(() => t.style.display = 'none', 2200); };
+
+function go(p) {
+  S.pg = p; location.hash = p;
+  document.querySelectorAll('.pg').forEach(x => x.classList.toggle('on', x.id === 'pg-' + p));
+  $('#steps').innerHTML = Object.keys(T).map((k, i) => `<button class="step${k === p ? ' on' : ''}${'abcde'.indexOf(k) < 'abcde'.indexOf(p) ? ' done' : ''}" data-go="${k}"><span class="n">0${i + 1}</span><b>${T[k][0]}</b><small>${T[k][1]}</small></button>`).join('');
+  ({ a: drawA, b: drawB, c: drawC, d: drawD, e: drawE })[p]();
+  window.scrollTo({ top: 0, behavior: 'smooth' });
+}
+document.addEventListener('click', e => {
+  const g = e.target.closest('[data-go]'); if (g) { if (g.dataset.work) S.work = g.dataset.work; return go(g.dataset.go); }
+});
+
+/* ---------------- ① 爆款库 ---------------- */
+function drawA() {
+  const kws = ['全部', '抖音', '小红书', '图文', '高分享'];
+  $('#hotKw').innerHTML = kws.map(k => `<button class="chip${S.kw === k ? ' on' : ''}" data-kw="${k}">${k}</button>`).join('');
+  const L = D.hot.filter(h => S.kw === '全部' || h.plat === S.kw || h.form === S.kw || (S.kw === '高分享' && h.shareRate >= 2)).sort((a, b) => b.shareRate - a.shareRate);
+  $('#hotList').innerHTML = L.map(h => `<button class="hc${S.hot === h.id ? ' on' : ''}" data-hot="${h.id}">${D.topic.from.includes(h.id) ? '<span class="pick">已选题</span>' : ''}<div class="t">${h.title}</div><div class="a">${h.acct} · ${h.plat}${h.form}</div><div class="m"><div>播放<b>${wan(h.play)}</b></div><div>分享率<b>${h.shareRate}%</b></div><div>点赞率<b>${h.likeRate}%</b></div></div>${h.kw.map(k => `<span class="kw">#${k}</span>`).join('')}</button>`).join('');
+  const h = D.hot.find(x => x.id === S.hot) || L[0];
+  const avgS = D.hot.reduce((a, x) => a + x.shareRate, 0) / D.hot.length;
+  $('#hotDetail').innerHTML = `<h3>研究对象 <span class="tg demo">DEMO</span></h3><div style="font-weight:700;font-size:15px">${h.title}</div><div class="note" style="margin:2px 0 10px">${h.acct} · ${h.plat}${h.form}</div>
+    <div class="kv"><div class="kpi"><span>播放</span><b>${wan(h.play)}</b></div><div class="kpi"><span>分享</span><b>${wan(h.share)}</b></div><div class="kpi"><span>分享率</span><b class="${h.shareRate >= avgS ? 'up' : ''}">${h.shareRate}%</b><small>库里平均 ${avgS.toFixed(2)}%</small></div><div class="kpi"><span>评论</span><b>${wan(h.cmt)}</b></div></div>
+    <ul class="why"><li>打法：<b>${h.angle}</b></li><li>关键词：${h.kw.map(k => `<span class="kw">#${k}</span>`).join('')}</li><li>分享率是库里平均的 <b>${(h.shareRate / avgS).toFixed(1)} 倍</b>${h.shareRate >= avgS ? '，有人愿意转给朋友' : '，偏「自己看」'}</li></ul>
+    <div class="next"><button class="btn ghost sm" data-addtopic="${h.id}">${D.topic.from.includes(h.id) ? '✓ 已在本周选题里' : '＋ 加进选题'}</button></div>`;
+  const t = D.topic;
+  $('#topicCard').innerHTML = `<h3>本周选题 <span class="tg fn">AI 组合两条爆款</span></h3><div style="font-size:16px;font-weight:700;color:var(--amber)">${t.name}</div>
+    <ul class="why">${t.why.map(x => `<li>${x}</li>`).join('')}</ul>
+    <div class="note" style="color:var(--mute)">落到门店：<b style="color:var(--ink)">${t.plan.store}</b> · ${t.plan.form}<br>封面：${t.plan.hook}<br>${t.plan.must.map(x => '· ' + x).join('<br>')}</div>
+    <div class="next" style="margin-top:12px"><button class="btn" data-go="b" data-work="${D.case.id}">用这个选题发布 → 看作品 ${D.case.id}</button></div>`;
+}
+document.addEventListener('click', e => {
+  const k = e.target.closest('[data-kw]'); if (k) { S.kw = k.dataset.kw; drawA(); }
+  const h = e.target.closest('[data-hot]'); if (h) { S.hot = h.dataset.hot; drawA(); }
+  const a = e.target.closest('[data-addtopic]'); if (a) { if (!D.topic.from.includes(a.dataset.addtopic)) D.topic.from.push(a.dataset.addtopic); toast('已加进本周选题（演示，不保存）'); drawA(); }
+});
+
+/* ---------------- ② 内容监控 ---------------- */
+const rate = (m, k) => (m[k] / m.play * 100);
+function drawB() {
+  if (!S.work) S.work = D.case.id;
+  const hot = id => D.hot.find(h => h.id === id);
+  $('#workTb').innerHTML = `<tr><th>发布</th><th>作品</th><th>门店</th><th>选题来源</th><th class="n">24h 播放</th><th class="n">分享率</th><th>状态</th></tr>` + D.works.map(w => `<tr class="click${S.work === w.id ? ' sel' : ''}" data-work-row="${w.id}"><td class="mono">${md(w.pub)}</td><td><div style="font-weight:${w.real ? 700 : 400}">${w.title} ${w.real ? '<span class="tg real">案例</span>' : ''}</div><div class="note" style="margin:0">${w.id} · ${w.plat}${w.form}</div></td><td>${w.store.replace(/店$/, '')}</td><td style="font-size:12px;color:var(--mute)">${(hot(w.from) || {}).title ? hot(w.from).title.slice(0, 12) + '…' : '—'}</td><td class="n">${fmt(w.m24.play)}</td><td class="n">${rate(w.m24, 'share').toFixed(2)}%</td><td>${w.real ? '<span class="tg real">已投 DOU+ ×2</span>' : w.score >= 60 ? '<span class="tg fn">潜力池</span>' : '<span style="color:var(--faint);font-size:12px">监控中</span>'}</td></tr>`).join('');
+  const w = D.works.find(x => x.id === S.work);
+  const h = hot(w.from) || {};
+  if (w.real) {
+    const R = D.case.real;
+    $('#workDetail').innerHTML = `<h3>${w.id} <span class="tg real">真实作品</span></h3><div style="font-weight:700;font-size:15px">${w.title}</div><div class="note" style="margin:2px 0 10px">${D.case.brand} · ${w.store} · ${w.plat}${w.form} · ${md(w.pub)} 发布 · 选题来自「${h.title || '—'}」</div>
+      <div class="kv"><div class="kpi big"><span>累计播放 <span class="tg real">真实</span></span><b>${wan(R.play)}</b></div><div class="kpi"><span>点赞</span><b>${wan(R.like)}</b></div><div class="kpi"><span>分享</span><b>${wan(R.share)}</b></div><div class="kpi"><span>评论</span><b>${fmt(R.cmt)}</b></div><div class="kpi"><span>收藏</span><b>${fmt(R.fav)}</b></div><div class="kpi"><span>推荐页流量</span><b>${R.recRate}%</b></div></div>
+      <div class="note">发布后 24 小时（投放前）：播放 ${fmt(w.m24.play)} · 分享率 ${rate(w.m24, 'share').toFixed(2)}% <span class="tg demo">24h 快照为 DEMO</span></div>
+      <div class="next" style="margin-top:12px"><button class="btn" data-go="c">进入投流分析 → ${w.id}</button></div>`;
+  } else {
+    $('#workDetail').innerHTML = `<h3>${w.id} <span class="tg demo">DEMO 作品</span></h3><div style="font-weight:700">${w.title}</div><div class="note" style="margin:2px 0 10px">${w.store} · ${w.plat}${w.form} · ${md(w.pub)} 发布 · 选题来自「${h.title || '—'}」</div>
+      <div class="kv"><div class="kpi"><span>24h 播放</span><b>${wan(w.m24.play)}</b></div><div class="kpi"><span>分享率</span><b>${rate(w.m24, 'share').toFixed(2)}%</b></div><div class="kpi"><span>点赞率</span><b>${rate(w.m24, 'like').toFixed(2)}%</b></div><div class="kpi"><span>AI 潜力分</span><b>${w.score}</b></div></div>
+      <div class="next" style="margin-top:12px"><button class="btn ghost" data-go="c">看投流分析 →</button></div>`;
+  }
+}
+document.addEventListener('click', e => { const r = e.target.closest('[data-work-row]'); if (r) { S.work = r.dataset.workRow; drawB(); } });
+
+/* ---------------- ③ AI 投流工作台 ---------------- */
+function ring(v) { const c = 2 * Math.PI * 50, col = v >= 75 ? 'var(--good)' : v >= 60 ? 'var(--amber)' : 'var(--faint)'; return `<div class="ring"><svg viewBox="0 0 116 116" width="116" height="116"><circle cx="58" cy="58" r="50" fill="none" stroke="#1e2c45" stroke-width="10"/><circle cx="58" cy="58" r="50" fill="none" stroke="${col}" stroke-width="10" stroke-linecap="round" stroke-dasharray="${c * v / 100} ${c}" transform="rotate(-90 58 58)"/></svg><b>${v}<small>潜力分</small></b></div>`; }
+function drawC() {
+  const pool = D.works.filter(w => w.score >= 60), wait = pool.filter(w => !w.real && S.review[w.id] == null);
+  const done = [D.works.find(w => w.real)].concat(pool.filter(w => S.review[w.id] === 'ok'));
+  const subs = [['all', '全部监控作品', D.works.length], ['pool', '潜力素材池', pool.length], ['wait', '待投放审核', wait.length], ['done', '已投放', done.length], ['perf', '投放表现分析', '']];
+  $('#cSub').innerHTML = subs.map(([k, n, c]) => `<button class="${S.csub === k ? 'on' : ''}" data-csub="${k}">${n}${c !== '' ? `<span class="c">${c}</span>` : ''}</button>`).join('');
+  const list = L => `<table><tr><th>作品</th><th>门店</th><th class="n">24h 播放</th><th class="n">分享率</th><th class="n">点赞率</th><th class="n">推荐页</th><th class="n">潜力分</th></tr>${L.sort((a, b) => b.score - a.score).map(w => `<tr class="click${w.real ? ' sel' : ''}" data-cwork="${w.id}"><td><b style="font-weight:${w.real ? 700 : 400}">${w.title}</b> ${w.real ? '<span class="tg real">案例</span>' : ''}<div class="note" style="margin:0">${w.id}</div></td><td>${w.store.replace(/店$/, '')}</td><td class="n">${fmt(w.m24.play)}</td><td class="n">${rate(w.m24, 'share').toFixed(2)}%</td><td class="n">${rate(w.m24, 'like').toFixed(2)}%</td><td class="n">${w.m24.rec}%</td><td class="n"><b style="color:${w.score >= 75 ? 'var(--good)' : w.score >= 60 ? 'var(--amber)' : 'var(--faint)'}">${w.score}</b></td></tr>`).join('')}</table>`;
+  const P = D.pre, SC = D.preScore, C = D.case;
+  const scoreCard = `<div class="card"><h3>AI 潜力评分 · ${C.id} <span class="tg fn">功能演示</span><span class="tg demo">24h 快照为 DEMO</span></h3>
+    <div class="score">${ring(SC.total)}<div><div style="font-size:16px;font-weight:700">${C.title}</div><div class="note" style="margin:2px 0 6px">打分时间：${P.asOf} · 当时播放 ${fmt(P.play)}</div>
+    <div style="background:#a78bfa14;border:1px solid #a78bfa44;border-radius:8px;padding:6px 10px;font-size:12.5px;color:var(--violet)">🔒 只用投放前能看到的数打分。后来的 48.8 万播放是投放之后的结果，不参与打分。</div></div></div>
+    <table style="margin-top:12px"><tr><th>看什么</th><th class="n">这条（24h）</th><th class="n">账号平时</th><th class="n">倍数</th><th>得分</th><th>为什么看</th></tr>${SC.items.map(x => `<tr><td>${x.k}</td><td class="n">${x.u ? x.v + x.u : fmt(x.v)}</td><td class="n">${x.u ? x.base + x.u : fmt(x.base)}</td><td class="n ${x.x >= 1.5 ? 'up' : ''}">${x.x}×</td><td><div style="display:flex;gap:6px;align-items:center"><div class="bar" style="width:70px"><i style="width:${x.pts / x.w * 100}%;background:var(--cyan)"></i></div><span class="mono" style="font-size:12px">${x.pts}/${x.w}</span></div></td><td style="color:var(--mute);font-size:12px">${x.why}</td></tr>`).join('')}</table></div>`;
+  const dpT = D.dpTotal;
+  const reason = `<div class="card"><h3>投放原因 · 预算建议 <span class="tg fn">功能演示</span></h3>
+    <ul class="why"><li><b>分享率 ${SC.items[0].v}%</b>，是账号平时的 ${SC.items[0].x} 倍：看的人愿意转给朋友，最接近「想去吃」</li><li>推荐页流量 ${P.rec}%：平台已经在主动推，花钱是加速，不是硬推</li><li>门店有团购、有座位，晚市接得住</li></ul>
+    <div class="kv" style="margin-top:10px"><div class="kpi"><span>建议先投</span><b>1,500 元</b><small>DOU+ · 门店 5 公里 · 1 天</small></div><div class="kpi"><span>达标再追</span><b>700 元</b><small>每千次播放 ≤ 25 元</small></div><div class="kpi"><span>停投条件</span><b style="font-size:16px">分享率 &lt; 1%</b><small>或 3 天没起色</small></div></div>
+    <div class="note">实际执行 <span class="tg real">真实</span>：两笔 DOU+ 共 ${fmt(dpT.cost)} 元（1,585.39 + 715），和建议基本一致。</div></div>`;
+  let body = '';
+  if (S.csub === 'all') body = `<div class="card">${list(D.works.slice())}</div>`;
+  else if (S.csub === 'pool') body = `<div class="grid2"><div>${scoreCard}</div><div>${reason}<div class="card"><h3>潜力素材池（≥60 分）</h3>${list(pool.slice())}</div></div></div>`;
+  else if (S.csub === 'wait') body = `<div class="card"><h3>待投放审核 <span class="tg fn">功能演示 · 点了不会真的投</span></h3>${wait.length ? wait.map(w => `<div style="display:flex;gap:12px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)"><div style="flex:1"><b>${w.title}</b><div class="note" style="margin:0">${w.id} · ${w.store} · 潜力分 ${w.score} · 分享率 ${rate(w.m24, 'share').toFixed(2)}% · AI 建议先投 ${w.score >= 70 ? '1,000' : '500'} 元</div></div><button class="btn ok sm" data-rv="${w.id}" data-v="ok">通过</button><button class="btn no sm" data-rv="${w.id}" data-v="no">先不投</button></div>`).join('') : '<div class="note">都审完了</div>'}<div class="note">林总定：投放只推荐，人审核才投；驾驶舱不会自己花钱。</div></div>`;
+  else if (S.csub === 'done') body = `<div class="card"><h3>已投放 · ${C.id} <span class="tg real">真实 · DOU+ 记录</span></h3><table><tr><th>订单</th><th class="n">消耗（元）</th><th class="n">带来播放</th><th class="n">带来分享</th><th class="n">每千次播放</th><th class="n">每次分享</th></tr>${C.douplus.map(o => `<tr><td>第 ${o.no} 笔 · 发布后第 ${o.day + 1} 天</td><td class="n">${o.cost.toFixed(2)}</td><td class="n">${fmt(o.play)}</td><td class="n">${fmt(o.share)}</td><td class="n">${(o.cost / o.play * 1000).toFixed(1)} 元</td><td class="n">${(o.cost / o.share).toFixed(2)} 元</td></tr>`).join('')}<tr><td><b>合计</b></td><td class="n"><b>${dpT.cost.toFixed(2)}</b></td><td class="n"><b>${fmt(dpT.play)}</b></td><td class="n"><b>${fmt(dpT.share)}</b></td><td class="n">${(dpT.cost / dpT.play * 1000).toFixed(1)} 元</td><td class="n">${(dpT.cost / dpT.share).toFixed(2)} 元</td></tr></table>
+    <div class="note">⚠️ ${C.dpCheck}。投放带来的播放、分享已经算在作品累计里，不重复相加。</div>${pool.filter(w => S.review[w.id] === 'ok').map(w => `<div class="note">＋ ${w.title}（刚才审核通过，演示）</div>`).join('')}</div>`;
+  else {
+    const R = C.real, org = R.play - dpT.play;
+    body = `<div class="grid2"><div class="card"><h3>投放表现 · ${C.id} <span class="tg real">真实</span></h3>
+      <div style="display:flex;height:34px;border-radius:8px;overflow:hidden;margin:6px 0"><div style="width:${dpT.play / R.play * 100}%;background:var(--dy);display:grid;place-items:center;font-size:12px;font-weight:700">DOU+ ${(dpT.play / R.play * 100).toFixed(1)}%</div><div style="flex:1;background:#4cc9f055;display:grid;place-items:center;font-size:12px">自然流量 ${(org / R.play * 100).toFixed(1)}%</div></div>
+      <div class="kv"><div class="kpi"><span>DOU+ 带来播放</span><b>${wan(dpT.play)}</b></div><div class="kpi"><span>自然播放</span><b>${wan(org)}</b></div><div class="kpi"><span>DOU+ 带来分享</span><b>${fmt(dpT.share)}</b><small>占全部分享 ${(dpT.share / R.share * 100).toFixed(0)}%</small></div><div class="kpi"><span>每千次播放</span><b>${(dpT.cost / dpT.play * 1000).toFixed(1)} 元</b></div></div>
+      <ul class="why"><li>花 ${fmt(dpT.cost)} 元带来约 <b>${wan(dpT.play)}</b> 播放，剩下 <b>${wan(org)}</b> 是平台自己推的</li><li>投放的分享占比高：投的人群对得上，愿意转发</li></ul></div>
+      <div class="card"><h3>下一步去哪看</h3><p class="note" style="font-size:13px;color:var(--mute)">播放和分享只说明「被看到了」。这条有没有给门店带来生意，要放到营业额里一起看。</p><div class="next"><button class="btn" data-go="d">④ 看它有没有带来生意 →</button></div></div></div>`;
+  }
+  $('#cBody').innerHTML = body + (S.csub !== 'perf' ? `<div class="next"><button class="btn ghost" data-csub="perf">投放表现分析 →</button><button class="btn" data-go="d">④ 经营复盘 →</button></div>` : '');
+}
+document.addEventListener('click', e => {
+  const s = e.target.closest('[data-csub]'); if (s) { S.csub = s.dataset.csub; drawC(); }
+  const r = e.target.closest('[data-rv]'); if (r) { S.review[r.dataset.rv] = r.dataset.v; toast(r.dataset.v === 'ok' ? '已通过（演示，不会真的下单）' : '已标「先不投」（演示）'); drawC(); }
+  const w = e.target.closest('[data-cwork]'); if (w) { S.work = w.dataset.cwork; go('b'); }
+});
+
+/* ---------------- ④ 经营复盘：算数 ---------------- */
+const byD = () => Object.fromEntries(D.daily.map(x => [x.d, x]));
+function calc(n, cmp) {
+  const M = byD(), cur = D.daily.filter(x => x.t >= 0 && x.t < n);
+  const cmpOf = x => cmp === 'wk' ? D.daily.find(y => y.t === x.t - 7) : D.daily.find(y => y.t === x.t - n);
+  const sum = (L, f) => L.reduce((a, x) => a + f(x), 0);
+  const C = cur.map(cmpOf);
+  const rJ = sum(cur, x => x.rev), pJ = sum(C, x => x.rev);
+  const refC = D.refs.map((_, i) => sum(cur, x => x.refs[i])), refP = D.refs.map((_, i) => sum(C, x => x.refs[i]));
+  const refChg = refC.map((v, i) => v / refP[i] - 1), refAvg = refChg.reduce((a, b) => a + b, 0) / refChg.length;
+  const jChg = rJ / pJ - 1;
+  /* 每天的营业额涨幅（和上周同一天比） */
+  const dayChg = cur.map(x => { const p = D.daily.find(y => y.t === x.t - 7); const rf = x.refs.reduce((a, b) => a + b, 0) / p.refs.reduce((a, b) => a + b, 0) - 1; return { d: x.d, t: x.t, c: x.rev / p.rev - 1, net: x.rev / p.rev - 1 - rf }; });
+  let start = null; for (let i = 0; i + 1 < dayChg.length; i++) if (dayChg[i].net > 0.05 && dayChg[i + 1].net > 0.05) { start = dayChg[i]; break; }
+  const peak = (L, f) => L.reduce((a, x) => f(x) > f(a) ? x : a, L[0]);
+  const all30 = D.daily.filter(x => x.t >= 0);
+  const pPlay = peak(all30, x => x.play), pUv = peak(all30, x => x.uv - (D.daily.find(y => y.t === x.t - 7) || x).uv);
+  const dc30 = all30.map(x => { const p = D.daily.find(y => y.t === x.t - 7); return { x, v: x.rev / p.rev - 1 - (x.refs.reduce((a, b) => a + b, 0) / p.refs.reduce((a, b) => a + b, 0) - 1) }; });
+  const pRev = dc30.reduce((a, y) => y.v > a.v ? y : a, dc30[0]).x;
+  return { n, cur, C, rJ, pJ, jChg, refC, refP, refChg, refAvg, net: jChg - refAvg, extra: rJ - pJ * (1 + refAvg), dayChg, start, pPlay, pUv, pRev,
+    play: sum(cur, x => x.play), share: sum(cur, x => x.share), dp: sum(cur, x => x.dpCost), uvC: sum(cur, x => x.uv), uvP: sum(C, x => x.uv), tuC: sum(cur, x => x.tuan), tuP: sum(C, x => x.tuan) };
+}
+const CMPN = { wk: '上周同期', pre: '发布前同样天数' };
+function chart(n) {
+  const days = D.daily.filter(x => x.t >= 0 && x.t < n);
+  const W = 1000, H = 300, L = 54, R = 58, Tp = 18, B = 34, iw = W - L - R, ih = H - Tp - B, bw = iw / days.length;
+  const maxP = Math.max(...days.map(x => x.play)) * 1.1;
+  const prev = days.map(x => D.daily.find(y => y.t === x.t - 7).rev);
+  const maxR = Math.max(...days.map(x => x.rev), ...prev) * 1.12, minR = Math.min(...days.map(x => x.rev), ...prev) * 0.8;
+  const yP = v => Tp + ih - v / maxP * ih, yR = v => Tp + ih - (v - minR) / (maxR - minR) * ih, xC = i => L + bw * i + bw / 2;
+  let s = `<svg class="chart" viewBox="0 0 ${W} ${H}">`;
+  for (let k = 0; k <= 4; k++) { const y = Tp + ih * k / 4; s += `<line x1="${L}" x2="${W - R}" y1="${y}" y2="${y}" stroke="#1e2c45" stroke-dasharray="2 4"/><text x="${L - 6}" y="${y + 4}" text-anchor="end">${wan(maxP * (1 - k / 4))}</text><text x="${W - R + 6}" y="${y + 4}" fill="#ffb547">${(((maxR - minR) * (1 - k / 4) + minR) / 10000).toFixed(1)}万</text>`; }
+  days.forEach((x, i) => {
+    const org = x.play - x.dpPlay, x0 = L + bw * i + bw * 0.18, w = bw * 0.64;
+    s += `<rect x="${x0}" y="${yP(x.play)}" width="${w}" height="${Math.max(0, yP(org) - yP(x.play))}" fill="#fe2c55" rx="2"/><rect x="${x0}" y="${yP(org)}" width="${w}" height="${yP(0) - yP(org)}" fill="#4cc9f066" rx="2"/>`;
+    if (n <= 14 || i % 3 === 0) s += `<text x="${xC(i)}" y="${H - 14}" text-anchor="middle">${md(x.d)}</text>`;
+    if (S.node === x.d) s += `<rect x="${L + bw * i}" y="${Tp}" width="${bw}" height="${ih}" fill="#4cc9f01c" stroke="#4cc9f0"/>`;
+  });
+  const path = (arr, f) => arr.map((v, i) => (i ? 'L' : 'M') + xC(i).toFixed(1) + ' ' + f(v).toFixed(1)).join(' ');
+  s += `<path d="${path(prev, yR)}" fill="none" stroke="#ffb547" stroke-width="2" stroke-dasharray="5 5" opacity=".6"/><path d="${path(days.map(x => x.rev), yR)}" fill="none" stroke="#ffb547" stroke-width="3"/>`;
+  days.forEach((x, i) => s += `<circle cx="${xC(i)}" cy="${yR(x.rev)}" r="${S.node === x.d ? 6 : 3.5}" fill="#ffb547"/>`);
+  D.case.douplus.forEach(o => { if (o.day < n) { const x = xC(o.day); s += `<line x1="${x}" x2="${x}" y1="${Tp}" y2="${Tp + ih}" stroke="#fe2c55" stroke-dasharray="3 3"/><rect x="${x - 34}" y="${Tp - 2}" width="68" height="18" rx="4" fill="#fe2c55"/><text x="${x}" y="${Tp + 11}" text-anchor="middle" style="fill:#fff;font-size:11px">DOU+ ${fmt(o.cost)}元</text>`; } });
+  s += `<text x="${xC(0)}" y="${Tp + ih - 6}" text-anchor="middle" style="fill:#4cc9f0">发布</text>`;
+  days.forEach((x, i) => s += `<rect class="hit" data-node="${x.d}" x="${L + bw * i}" y="${Tp}" width="${bw}" height="${ih}"/>`);
+  return s + `</svg><div class="lg"><span><i style="background:#4cc9f066"></i>每天播放 · 自然 <span class="tg demo">按真实累计拆分</span></span><span><i style="background:#fe2c55"></i>DOU+ 带来的播放</span><span><i style="background:#ffb547;height:3px"></i>江南西营业额 <span class="tg demo">DEMO</span></span><span><i style="background:#ffb547;height:2px;opacity:.6"></i>上周同一天</span></div>`;
+}
+function drawD() {
+  const R = D.case.real, K = calc(S.n, S.cmp);
+  $('#dLead').innerHTML = `案例 <b class="mono" style="color:var(--amber)">${D.case.id}</b> · ${D.case.brand} ${D.case.store} · ${md(D.case.pub)} 发布。作品数据是真实的；<b style="color:var(--amber)">营业额、参照店是 DEMO 模拟</b>，用来演示驾驶舱怎么把传播和生意放在一起看。`;
+  $('#realSrc').textContent = D.case.realSrc;
+  $('#realKpi').innerHTML = [['累计播放', wan(R.play), 'big'], ['点赞', wan(R.like)], ['分享', wan(R.share), 'big'], ['评论', fmt(R.cmt)], ['收藏', fmt(R.fav)], ['分享率', R.shareRate + '%'], ['点赞率', R.likeRate + '%'], ['推荐页流量', R.recRate + '%']].map(([k, v, c]) => `<div class="kpi ${c || ''}"><span>${k}</span><b>${v}</b></div>`).join('') + `<div class="kpi"><span>DOU+ 投放 <span class="tg real">真实</span></span><b>${fmt(D.dpTotal.cost)} 元</b><small>2 笔 · 带来 ${wan(D.dpTotal.play)} 播放（已含在累计里）</small></div>`;
+  $('#segN').innerHTML = [7, 14, 30].map(n => `<button class="${S.n === n ? 'on' : ''}" data-n="${n}">${n} 天</button>`).join('');
+  $('#segC').innerHTML = Object.entries(CMPN).map(([k, v]) => `<button class="${S.cmp === k ? 'on' : ''}" data-cmp="${k}">${v}</button>`).join('');
+  $('#dChart').innerHTML = chart(S.n);
+  drawNode();
+  const c3 = (t, tag, v, sub) => `<div class="card" style="margin:0 0 14px"><h3>${t} ${tag}</h3>${v}<div class="note">${sub}</div></div>`;
+  $('#dCmp').innerHTML =
+    c3('江南西营业额', '<span class="tg demo">DEMO</span>', `<div class="kpi big" style="background:none;border:0;padding:0"><b>${pct(K.jChg)}</b></div>`, `发布后 ${S.n} 天合计 ${wan(K.rJ)} 元 · ${CMPN[S.cmp]} ${wan(K.pJ)} 元`) +
+    c3('参照店（没发这条）', '<span class="tg demo">DEMO</span>', `<div class="kpi" style="background:none;border:0;padding:0"><b class="${cls(K.refAvg)}">${pct(K.refAvg)}</b></div>`, `3 家平均 · 用来扣掉天气、节日这些大家都有的变化`) +
+    c3('扣掉大盘后多涨', '<span class="tg demo">DEMO</span>', `<div class="kpi" style="background:none;border:0;padding:0"><b class="${cls(K.net)}" style="font-size:30px">${pct(K.net)}</b></div>`, `约多出 <b style="color:var(--ink)">${wan(K.extra)} 元</b> 营业额 · 门店页访问 ${pct(K.uvC / K.uvP - 1, 0)} · 团购核销 ${pct(K.tuC / K.tuP - 1, 0)}`);
+  const lagD = K.pRev.t - K.pPlay.t;
+  $('#dLag').innerHTML = `<h3>曝光 → 到店的时间差 <span class="tg demo">营业额 DEMO</span></h3>
+    <div class="lag"><div><span>发布</span><b>${md(D.case.pub)}</b></div><div><span>播放最高</span><b>${md(K.pPlay.d)}</b><small class="note"> 第 ${K.pPlay.t + 1} 天</small></div><div><span>门店页访问涨最多</span><b>${md(K.pUv.d)}</b><small class="note"> 第 ${K.pUv.t + 1} 天</small></div><div><span>营业额多涨最多</span><b>${md(K.pRev.d)}</b><small class="note"> 第 ${K.pRev.t + 1} 天</small></div></div>
+    <ul class="why"><li>营业额比播放高峰晚 <b>${lagD} 天</b>：刷到 → 收藏 → 约朋友 → 周末来吃，有个过程</li><li>${K.start ? `连续两天比上周多涨 5% 以上，从 <b>${md(K.start.d)}（发布后第 ${K.start.t + 1} 天）</b>开始` : `这 ${S.n} 天里没有连续两天多涨 5% 以上`}</li><li>所以只看发布当天的营业额会低估；<b>至少看 14 天</b></li></ul>`;
+  $('#dRefs').innerHTML = `<h3>和参照店比 <span class="tg demo">DEMO</span><span class="r note" style="margin:0">${S.n} 天 vs ${CMPN[S.cmp]}</span></h3><table><tr><th>门店</th><th class="n">本期</th><th class="n">对比期</th><th class="n">变化</th></tr><tr class="sel"><td><b>${D.case.store}</b></td><td class="n">${wan(K.rJ)}</td><td class="n">${wan(K.pJ)}</td><td class="n ${cls(K.jChg)}"><b>${pct(K.jChg)}</b></td></tr>${D.refs.map((r, i) => `<tr><td>${r}</td><td class="n">${wan(K.refC[i])}</td><td class="n">${wan(K.refP[i])}</td><td class="n ${cls(K.refChg[i])}">${pct(K.refChg[i])}</td></tr>`).join('')}</table>${S.cmp === 'wk' && S.n > 7 ? '<div class="note">提醒：看 14/30 天时「上周同期」里也有发布后的日子，会把涨幅算小；换成「发布前同样天数」更准。</div>' : ''}`;
+}
+function drawNode() {
+  const x = D.daily.find(y => y.d === S.node);
+  if (!x || x.t >= S.n) { $('#dNode').innerHTML = ''; return; }
+  const p = D.daily.find(y => y.t === x.t - 7), rf = x.refs.reduce((a, b) => a + b, 0) / p.refs.reduce((a, b) => a + b, 0) - 1, c = x.rev / p.rev - 1;
+  const o = D.case.douplus.filter(o => x.t >= o.day && x.t < o.day + 3);
+  $('#dNode').innerHTML = `<div class="node"><b class="d">${md(x.d)} ${wkOf(x.d)} · 发布后第 ${x.t + 1} 天</b>
+    <div class="kv" style="margin-top:8px"><div class="kpi"><span>当天播放</span><b>${wan(x.play)}</b><small>${x.dpPlay ? 'DOU+ ' + wan(x.dpPlay) : '全是自然流量'}</small></div><div class="kpi"><span>当天分享</span><b>${fmt(x.share)}</b></div><div class="kpi"><span>营业额 <span class="tg demo">DEMO</span></span><b>${wan(x.rev)}</b><small>上周${wkOf(p.d).slice(1)} ${wan(p.rev)}</small></div><div class="kpi"><span>比上周同一天</span><b class="${cls(c)}">${pct(c)}</b><small>参照店 ${pct(rf)}</small></div></div>
+    <div class="note" style="color:var(--mute)">${o.length ? `这天 DOU+ 第 ${o.map(z => z.no).join('、')} 笔在跑。` : ''}${c - rf > 0.05 ? `扣掉参照店，这天多涨 <b style="color:var(--good)">${pct(c - rf)}</b>。` : c - rf < -0.02 ? '这天没跑赢参照店。' : '这天和参照店差不多。'}${x.t < 2 ? '刚发出来，客人还在「刷到」阶段，生意一般要晚 2–3 天才动。' : ''}</div></div>`;
+}
+document.addEventListener('click', e => {
+  const a = e.target.closest('[data-n]'); if (a) { S.n = +a.dataset.n; drawD(); }
+  const b = e.target.closest('[data-cmp]'); if (b) { S.cmp = b.dataset.cmp; drawD(); }
+  const c = e.target.closest('[data-node]'); if (c) { S.node = c.dataset.node; $('#dChart').innerHTML = chart(S.n); drawNode(); }
+});
+
+/* ---------------- ⑤ AI 经营决策 ---------------- */
+function drawE() {
+  const n = Math.max(S.n, 14), K = calc(n, 'pre'), R = D.case.real, dp = D.dpTotal, org = R.play - dp.play;
+  $('#eLead').innerHTML = `案例 <b class="mono" style="color:var(--amber)">${D.case.id}</b> · 按发布后 ${n} 天、和发布前同样天数比。AI 读的是：作品后台数据、DOU+ 记录、门店营业额、参照店、门店页访问、团购核销。`;
+  const Q = [
+    ['这条内容有没有获得有效传播？', '有，而且是「愿意转发」的那种', 'ok', [`累计 <b>${wan(R.play)}</b> 播放，推荐页 ${R.recRate}%`, `分享率 <b>${R.shareRate}%</b>，账号平时约 ${D.pre.base.shareRate}%`, `自然流量 ${wan(org)}，DOU+ 只占 ${(dp.play / R.play * 100).toFixed(0)}%`], '分享的人在不在门店 5 公里内（要平台人群数据）', 'real'],
+    ['门店营业额有没有增长？', K.net > 0.03 ? `有，扣掉大盘多涨 ${pct(K.net)}` : '看不出明显增长', K.net > 0.03 ? 'ok' : 'wa', [`江南西 ${pct(K.jChg)}，参照店 ${pct(K.refAvg)}`, `约多出 <b>${wan(K.extra)} 元</b>`, `门店页访问 ${pct(K.uvC / K.uvP - 1, 0)}、团购核销 ${pct(K.tuC / K.tuP - 1, 0)}`], '同期有没有别的活动（新菜、节日、团购调价）', 'demo'],
+    ['增长出现在什么时候？', K.start ? `发布后第 ${K.start.t + 1} 天开始` : '还没出现', K.start ? 'ok' : 'wa', [`播放高峰在第 ${K.pPlay.t + 1} 天`, `营业额多涨最多在第 ${K.pRev.t + 1} 天（${md(K.pRev.d)} ${wkOf(K.pRev.d)}）`, `时间差约 <b>${K.pRev.t - K.pPlay.t} 天</b>，周末放大`], '桌访里问「从哪知道我们」，对上抖音的新客', 'demo'],
+    ['能不能证明是广告带来的增量？', '还不能单独证明', 'wa', [`DOU+ 和自然流量叠在同几天，拆不开`, `参照店对比只能说明「这条内容」有用`, `证据等级：<b>中</b>（有参照店，没有停投对照）`], '下一次留一家同类店不投，做对照', 'fn'],
+    ['接下来怎么办？', '调整后小额继续', 'ok', [`作品已经过了高峰，自然流量每天在降`, `每千次播放 ${(dp.cost / dp.play * 1000).toFixed(1)} 元，算便宜`, `原样再投，边际效果会变差`], '改投「门店 5 公里 + 晚 6–10 点」能不能把核销拉上去', 'fn'],
+    ['重点盯什么？', '门店页访问 → 团购核销 → 营业额', 'ok', ['每天看门店页访问有没有跟着投放动', '3 天看团购核销', '7 天看营业额和参照店的差'], '核销数要能分出是不是这条带来的（专属团购券）', 'fn'],
+  ];
+  const tag = { real: '<span class="tg real">真实数据</span>', demo: '<span class="tg demo">营业额 DEMO</span>', fn: '<span class="tg fn">AI 判断</span>' };
+  $('#eQa').innerHTML = Q.map(([q, a, c, why, tv, t]) => `<div class="q"><div class="h">${q} ${tag[t]}</div><div class="a ${c}">${a}</div><ul>${why.map(x => `<li>${x}</li>`).join('')}</ul><div class="tv">待验证：${tv}</div></div>`).join('');
+  $('#eDec').innerHTML = `<div class="verdict"><div class="k">AI 建议 <span class="tg fn">功能演示 · 人审核才执行</span></div><div class="v">调整投放，小额继续</div><div class="opts"><span>继续原样投</span><span class="on">调整后投</span><span>暂缓</span></div>
+      <div class="note" style="color:var(--mute)">理由：内容被证明能带客，但高峰已过、广告增量还没单独验证，不加大，换投法小额试。</div></div>
+    <div class="card" style="margin:0"><h3>下一步行动</h3><ol class="act"><li><b>500 元/天 × 3 天</b>，DOU+ 定向门店 5 公里、晚 6–10 点</li><li>配一张这条作品专属的团购券，核销能对上</li><li>留参照店 A 不投，做对照</li><li>第 3 天看数，达标再加，不达标停</li></ol></div>
+    <div class="card" style="margin:0"><h3>复盘时看这几个数</h3><ul class="chk"><li>门店页访问<span>比投前 ≥ +20%</span></li><li>专属团购券核销<span>3 天 ≥ 30 张</span></li><li>每千次播放<span>≤ 25 元</span></li><li>营业额（扣参照店）<span>7 天 ≥ +5%</span></li><li>差评有没有跟着变多<span>桌访 / 点评</span></li></ul><div class="next"><button class="btn sm" onclick="toast('已生成下一阶段投放审核单（演示，不会真的下单）')">生成投放审核单</button></div></div>`;
+}
+
+window.addEventListener('hashchange', () => { const h = location.hash.slice(1, 2); if (D && h && 'abcde'.includes(h) && h !== S.pg) go(h); });
+/* ---------------- 启动 ---------------- */
+fetch(location.pathname.replace(/\/case\/?$/, '/') + 'api/case').then(r => r.json()).then(j => {
+  if (!j.ok) throw new Error(j.error || '没读到');
+  D = j; S.work = D.case.id; S.node = D.daily.find(x => x.t === 2).d;
+  $('#caseChip').innerHTML = `案例 <b>${D.case.id}</b> · ${D.case.store} · ${D.case.plat}${D.case.form}`;
+  $('#foot').innerHTML = `数据说明：<span class="tg real">真实</span> ${D.note.real}　<span class="tg demo">DEMO</span> ${D.note.demo}　<span class="tg fn">功能演示</span> ${D.note.fn}`;
+  const h = (location.hash || '#a').slice(1); go('abcde'.includes(h) && h ? h[0] : 'a');
+}).catch(e => { document.body.insertAdjacentHTML('beforeend', '<div class="card">没读到演示数据：' + e.message + '</div>'); });
+</script>
+</body>
+</html>
