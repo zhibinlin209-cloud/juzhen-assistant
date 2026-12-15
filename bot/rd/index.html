@@ -1,83 +1,97 @@
 <!doctype html>
 <html lang="zh-CN"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>餐饮产品研发中台</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
-:root{--red:#8b1a1a;--red2:#b23a2e;--bg:#f5f3ee;--card:#fff;--line:#e8e3d8;--mut:#8a8478;--ink:#2a2620;--yel:#fff3c4;--grn:#e6f2e6;--pink:#fbe3e1;--blue:#e7eef9}
-*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font:15px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif}
-a{color:var(--red)}button{font:inherit;cursor:pointer}input,select,textarea{font:inherit;color:inherit}
-header{position:relative;z-index:20;background:var(--red);color:#fff;padding:10px 14px calc(10px) ;display:flex;align-items:center;gap:10px;flex-wrap:wrap}
-header h1{font-size:17px;margin:0;font-weight:600;white-space:nowrap}
-.bsw{display:flex;background:#ffffff22;border-radius:20px;padding:2px}.bsw button{border:0;background:none;color:#fff;padding:4px 12px;border-radius:18px;font-size:14px}.bsw button.on{background:#fff;color:var(--red);font-weight:600}
-.me{margin-left:auto;font-size:13px;opacity:.9;white-space:nowrap}.me a{color:#fff}
-nav.tabs{display:flex;gap:4px;padding:8px 12px;background:#fff;border-bottom:1px solid var(--line);position:sticky;top:0;z-index:19;overflow-x:auto}
-nav.tabs a{padding:6px 14px;border-radius:18px;text-decoration:none;color:var(--ink);white-space:nowrap}nav.tabs a.on{background:var(--red);color:#fff}
-main{max-width:1100px;margin:0 auto;padding:12px 12px 90px}
-.card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;margin:10px 0}
+/* 12-15 林总：研发中台换成 AI 驾驶舱同一套样子（深蓝底、青色强调、Noto Sans SC + IBM Plex Mono） */
+:root{--ink:#e6edf7;--mute:#8b9bb4;--faint:#56657d;--deep:#070d18;--panel:#0d1626;--panel2:#111d31;--line:#1e2c45;--cyan:#4cc9f0;--amber:#ffb547;--good:#3ddc97;--bad:#ff6b6b;
+--f-body:"Noto Sans SC","PingFang SC","Microsoft YaHei",system-ui,sans-serif;--f-data:"IBM Plex Mono",ui-monospace,"SFMono-Regular",Menlo,monospace;
+--red:var(--cyan);--bg:var(--deep);--card:var(--panel);--mut:var(--mute);--yel:#ffb5471f;color-scheme:dark}
+*{box-sizing:border-box}[hidden]{display:none!important}
+html,body{margin:0;color:var(--ink);font:14px/1.55 var(--f-body)}
+body{background:radial-gradient(1200px 600px at 50% -10%,#12234080,transparent 70%),var(--deep);background-attachment:fixed;min-height:100vh}
+a{color:var(--cyan)}button{font:inherit;cursor:pointer;color:inherit}input,select,textarea{font:inherit;color:inherit}
+::selection{background:#4cc9f055}
+header{position:relative;z-index:20;max-width:1180px;margin:0 auto;padding:14px 16px 6px;display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+header h1{font-size:13px;margin:0;font-weight:900;letter-spacing:.08em;white-space:nowrap}header h1 b{color:var(--cyan)}
+.bsw{display:flex;gap:4px}.bsw button{border:1px solid transparent;background:none;color:var(--mute);padding:4px 10px;border-radius:6px;font-size:13px}.bsw button.on{color:var(--ink);border-color:var(--line);background:var(--panel)}
+.me{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap;display:flex;align-items:center;gap:6px}.me::before{content:"";width:7px;height:7px;border-radius:50%;background:var(--good);box-shadow:0 0 8px var(--good)}.me a{color:var(--mute)}.me a:hover{color:var(--ink)}
+nav.tabs{display:flex;gap:4px;padding:8px max(16px,calc((100% - 1148px)/2));position:sticky;top:0;z-index:19;overflow-x:auto;background:linear-gradient(var(--deep) 75%,transparent)}
+nav.tabs a{padding:5px 14px;border-radius:6px;border:1px solid transparent;text-decoration:none;color:var(--mute);white-space:nowrap}nav.tabs a:hover{color:var(--ink)}nav.tabs a.on{color:var(--ink);border-color:var(--line);background:var(--panel);box-shadow:inset 0 -2px 0 var(--cyan)}
+main{max-width:1180px;margin:0 auto;padding:8px 16px 90px}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:14px;margin:10px 0}
 .row{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.grow{flex:1;min-width:0}
-.btn{border:1px solid var(--line);background:#fff;padding:7px 14px;border-radius:8px}.btn.pri{background:var(--red);border-color:var(--red);color:#fff}.btn.sm{padding:3px 10px;font-size:13px}.btn.ghost{border-color:transparent;background:none;color:var(--red)}
-.btn:disabled{opacity:.5}
-input[type=text],input[type=number],input[type=date],select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:#fff;width:100%}
-textarea{min-height:90px;resize:vertical}
-.sb{display:flex;gap:8px}.sb input{flex:1;font-size:16px;padding:11px 12px}
-.srcs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}.srcs button{border:1px solid var(--line);background:#fff;border-radius:20px;padding:6px 12px;font-size:14px}.srcs button.on{background:var(--ink);color:#fff;border-color:var(--ink)}
-.srcs b{font-weight:700}
-.fbar{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}.chip{border:1px solid var(--line);background:#fff;border-radius:16px;padding:3px 10px;font-size:13px;white-space:nowrap;cursor:pointer}.chip.on{background:var(--red);color:#fff;border-color:var(--red)}.chip i{font-style:normal;opacity:.65;margin-left:3px}
-.fpanel{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}.fpanel h4{margin:8px 0 4px;font-size:13px;color:var(--mut);font-weight:600}.fpanel .opts{display:flex;flex-wrap:wrap;gap:6px}
+.btn{border:1px solid var(--line);background:none;color:var(--ink);padding:6px 14px;border-radius:6px;font-size:13px}.btn:hover{border-color:var(--mute)}
+.btn.pri{background:var(--cyan);border-color:var(--cyan);color:#04121c;font-weight:700}.btn.pri:hover{filter:brightness(1.08)}
+.btn.sm{padding:3px 10px;font-size:12px}.btn.ghost{border-color:transparent;background:none;color:var(--cyan)}.btn:disabled{opacity:.45}
+.btn:focus-visible,nav.tabs a:focus-visible{outline:2px solid var(--cyan);outline-offset:2px}
+input[type=text],input[type=number],input[type=date],input[type=password],input:not([type]),select,textarea{border:1px solid var(--line);border-radius:8px;padding:8px 10px;background:var(--panel2);width:100%;color:var(--ink)}
+input:focus,select:focus,textarea:focus{outline:none;border-color:#4cc9f099;box-shadow:0 0 0 3px #4cc9f022}
+input::placeholder,textarea::placeholder{color:var(--faint)}select option{background:var(--panel2)}
+textarea{min-height:90px;resize:vertical}input[type=checkbox],input[type=radio]{accent-color:var(--cyan)}
+.sb{display:flex;gap:8px}.sb input{flex:1;font-size:15px;padding:11px 12px}
+.srcs{display:flex;gap:6px;margin:10px 0;flex-wrap:wrap}.srcs button{border:1px solid var(--line);background:var(--panel);color:var(--mute);border-radius:8px;padding:6px 12px;font-size:13px}.srcs button.on{color:var(--ink);border-color:#4cc9f077;box-shadow:inset 0 -2px 0 var(--cyan)}
+.srcs b{font-weight:700;font-family:var(--f-data)}
+.fbar{display:flex;gap:6px;overflow-x:auto;padding:2px 0 8px}
+.chip{display:inline-block;border:1px solid var(--line);background:var(--panel);color:var(--mute);border-radius:6px;padding:3px 10px;font-size:12px;white-space:nowrap;cursor:pointer}.chip:hover{color:var(--ink)}.chip.on{background:var(--cyan);color:#04121c;border-color:var(--cyan);font-weight:700}.chip i{font-style:normal;opacity:.65;margin-left:3px;font-family:var(--f-data)}
+.fpanel{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px 12px;margin-bottom:10px}.fpanel h4{margin:8px 0 4px;font-size:11px;letter-spacing:.08em;color:var(--faint);font-weight:500}.fpanel .opts{display:flex;flex-wrap:wrap;gap:6px}
 .grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px}
-.it{background:#fff;border:1px solid var(--line);border-radius:12px;padding:12px;cursor:pointer;display:flex;gap:10px;position:relative}
-.it:hover{border-color:#cfc6b4}.it .th{width:64px;height:64px;border-radius:8px;object-fit:cover;background:#eee;flex:none}
-.it h3{margin:0 0 2px;font-size:15px}.it .m{font-size:12.5px;color:var(--mut)}
-.tg{display:inline-block;font-size:11.5px;padding:0 6px;border-radius:5px;background:#f1ede4;color:#6b6457;margin:2px 3px 0 0}
-.src-in{background:var(--grn);color:#2e6b2e}.src-brand{background:var(--blue);color:#2c4f87}.src-web{background:#f6e8f5;color:#7a3a76}
-.st-dev{background:var(--yel)}.st-ready{background:#ffe1b3}.st-sale{background:var(--grn)}.st-stop{background:#eee;color:#888}
-.good{color:#2e7d32}.bad{color:#c62828}.mut{color:var(--mut)}.sm{font-size:13px}.xs{font-size:12px}
-.grp{display:flex;gap:8px;overflow-x:auto;margin:4px 0 10px}.grp .g{background:#fff;border:1px solid var(--line);border-radius:10px;padding:6px 10px;white-space:nowrap;cursor:pointer;font-size:13px}
-.ov{position:fixed;inset:0;background:#0007;z-index:50;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:16px 8px}
-.pg{background:var(--bg);border-radius:14px;max-width:900px;width:100%;padding:0 0 20px;position:relative;min-height:60vh}
-.pg .hd{background:#fff;border-radius:14px 14px 0 0;padding:14px 16px;border-bottom:1px solid var(--line);position:sticky;top:-16px;z-index:2}
-.pg .hd h2{margin:0;font-size:19px}.pg .bd{padding:4px 14px}.x{position:absolute;right:12px;top:10px;border:0;background:none;font-size:26px;line-height:1;color:#999}
-table.rc{width:100%;border-collapse:collapse;font-size:14px}table.rc td,table.rc th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}table.rc th{font-size:12px;color:var(--mut);font-weight:600}
-table.rc tr.gh td{background:#faf7f0;font-weight:600;font-size:13px}.uns{background:var(--yel)}
-.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:14px}.kv b{color:var(--mut);font-weight:500}
-.diff{font-size:13px;color:#555}.diff li{margin:2px 0}
-.warn{background:var(--yel);border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0}
-.ed td{padding:3px 2px}.ed input{padding:5px 6px;font-size:14px}
-.mic{display:inline-flex;align-items:center;gap:6px;background:var(--red);color:#fff;border:0;border-radius:24px;padding:10px 18px;font-size:15px}.mic.rec{background:#c62828;animation:pl 1s infinite}@keyframes pl{50%{opacity:.7}}
-.drop{border:2px dashed #cfc6b4;border-radius:12px;padding:20px;text-align:center;color:var(--mut);background:#fff}
-.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:#222;color:#fff;padding:10px 18px;border-radius:20px;z-index:99;font-size:14px;max-width:90vw}
-.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.posts a{display:block;text-decoration:none;color:inherit;font-size:12px;background:#fff;border:1px solid var(--line);border-radius:8px;overflow:hidden}.posts img{width:100%;aspect-ratio:3/4;object-fit:cover;background:#eee;display:block}.posts div{padding:4px 6px}
-.empty{color:var(--mut);text-align:center;padding:30px 0}
+.it{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:12px;cursor:pointer;display:flex;gap:10px;position:relative;color:var(--ink)}
+.it:hover,.went:hover,.wt:hover{border-color:#4cc9f077}.it .th{width:64px;height:64px;border-radius:8px;object-fit:cover;background:var(--panel2);flex:none}
+.it h3{margin:0 0 2px;font-size:14px;font-weight:700}.it .m{font-size:12px;color:var(--mute)}
+.tg{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;border:1px solid var(--line);color:var(--mute);margin:2px 3px 0 0}
+.src-in{color:var(--good);border-color:#3ddc9755}.src-brand{color:var(--cyan);border-color:#4cc9f055}.src-web{color:#b28dff;border-color:#b28dff55}
+.st-dev{color:var(--amber);border-color:#ffb54755}.st-ready{color:#ff9f43;border-color:#ff9f4355}.st-sale{color:var(--good);border-color:#3ddc9755}.st-stop{color:var(--faint)}
+.good{color:var(--good)}.bad{color:var(--bad)}.mut{color:var(--mute)}.sm{font-size:13px}.xs{font-size:12px}
+.grp{display:flex;gap:8px;overflow-x:auto;margin:4px 0 10px}.grp .g{background:var(--panel);border:1px solid var(--line);border-radius:8px;padding:6px 10px;white-space:nowrap;cursor:pointer;font-size:13px;color:var(--mute)}.grp .g:hover{color:var(--ink)}
+.ov{position:fixed;inset:0;background:#02060dcc;backdrop-filter:blur(3px);z-index:50;display:flex;justify-content:center;align-items:flex-start;overflow:auto;padding:16px 8px}
+.pg{background:var(--panel);border:1px solid var(--line);border-top:3px solid var(--cyan);border-radius:14px;max-width:960px;width:100%;padding:0 0 20px;position:relative;min-height:60vh;box-shadow:0 30px 80px -20px #000}
+.pg .hd{background:var(--panel);border-radius:14px 14px 0 0;padding:16px 20px;border-bottom:1px solid var(--line);position:sticky;top:-16px;z-index:2}
+.pg .hd h2{margin:0;font-size:18px}.pg .bd{padding:4px 16px}.pg .card{background:var(--panel2)}
+.x{position:absolute;right:14px;top:12px;border:0;background:none;font-size:24px;line-height:1;color:var(--mute);z-index:3}.x:hover{color:var(--ink)}
+table.rc{width:100%;border-collapse:collapse;font-size:13px}table.rc td,table.rc th{border-bottom:1px solid var(--line);padding:6px 4px;text-align:left;vertical-align:top}table.rc th{font-size:12px;color:var(--faint);font-weight:400}
+table.rc tr.gh td{background:#4cc9f00d;color:var(--cyan);font-weight:500;font-size:12px;letter-spacing:.04em}.uns{background:#ffb5471f}
+.kv{display:grid;grid-template-columns:auto 1fr;gap:4px 12px;font-size:13px}.kv b{color:var(--faint);font-weight:400}
+.diff{font-size:13px;color:var(--mute)}.diff li{margin:2px 0}
+.warn{background:#ffb54714;border:1px solid #ffb54744;color:var(--ink);border-radius:8px;padding:8px 10px;font-size:13px;margin:6px 0}
+.ed td{padding:3px 2px}.ed input{padding:5px 6px;font-size:13px}
+.mic{display:inline-flex;align-items:center;gap:6px;background:var(--cyan);color:#04121c;font-weight:700;border:0;border-radius:24px;padding:10px 18px;font-size:14px;box-shadow:0 0 0 1px #4cc9f022,0 8px 30px -10px #4cc9f088}.mic.rec{background:var(--bad);color:#fff;animation:pl 1s infinite}@keyframes pl{50%{opacity:.7}}
+.drop{border:1.5px dashed #4cc9f055;border-radius:10px;padding:20px;text-align:center;color:var(--mute);background:var(--panel2)}
+.toast{position:fixed;left:50%;bottom:80px;transform:translateX(-50%);background:var(--panel2);border:1px solid #4cc9f066;color:var(--ink);padding:10px 18px;border-radius:10px;z-index:99;font-size:13px;max-width:90vw;box-shadow:0 10px 40px -10px #000}
+.posts{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:8px}.posts a{display:block;text-decoration:none;color:inherit;font-size:12px;background:var(--panel);border:1px solid var(--line);border-radius:8px;overflow:hidden}.posts img{width:100%;aspect-ratio:3/4;object-fit:cover;background:var(--panel2);display:block}.posts div{padding:4px 6px}
+.empty{color:var(--faint);text-align:center;padding:30px 0;font-size:13px}
 .pill{display:inline-block;border-radius:10px;padding:1px 8px;font-size:12px}
-.sec{font-size:13px;color:var(--mut);margin:14px 0 4px;font-weight:600}
-.rb{display:inline-block;color:#fff;border-radius:5px;padding:0 6px;font-size:12px;font-weight:700;line-height:19px;vertical-align:1px}.rb.big{font-size:18px;padding:2px 12px;line-height:28px;border-radius:8px}
-.imgbad{visibility:hidden}.wt img.imgbad,.wthumbs img.imgbad{visibility:visible;background:#eee}
-.th.up{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:20px;border:1.5px dashed #cfc6b4;background:#faf7f0;color:var(--mut);cursor:copy}.th.up span{font-size:11px}.th.up:hover{border-color:var(--red);color:var(--red)}
-.addb{margin-left:6px}.gimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.gi{position:relative}.gi img{width:96px;height:96px;object-fit:cover;border-radius:8px;display:block}.gdel{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;border:0;background:#0009;color:#fff;font-size:14px;line-height:22px;padding:0}
-.lvl{font-size:12px;color:var(--mut);align-self:center;margin:0 2px 0 6px}.lvl:first-child{margin-left:0}
-.bt{display:inline-block;font-size:11px;padding:0 6px;border-radius:5px;margin:2px 3px 0 0;background:#eee;color:#777}.bt-yes{background:#fde7d9;color:#a3471b}.bt-yj{background:#e3ecf7;color:#2c4f87}
-.cg{background:#fff8;border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:8px 0}
-.pk{display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.pk img,.pk .pki{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:#eee;display:flex;align-items:center;justify-content:center}
+.sec{font-size:11px;color:var(--faint);margin:14px 0 6px;font-weight:500;letter-spacing:.08em}
+.rb{display:inline-block;color:#fff;border-radius:4px;padding:0 6px;font-size:11px;font-weight:700;line-height:19px;vertical-align:1px}.rb.big{font-size:16px;padding:2px 12px;line-height:28px;border-radius:6px}
+.imgbad{visibility:hidden}.wt img.imgbad,.wthumbs img.imgbad{visibility:visible;background:var(--panel2)}
+.th.up{display:flex;flex-direction:column;align-items:center;justify-content:center;font-size:20px;border:1.5px dashed var(--line);background:var(--panel2);color:var(--faint);cursor:copy}.th.up span{font-size:11px}.th.up:hover{border-color:var(--cyan);color:var(--cyan)}
+.addb{margin-left:6px}.gimgs{display:flex;gap:8px;flex-wrap:wrap;margin-top:8px}.gi{position:relative}.gi img{width:96px;height:96px;object-fit:cover;border-radius:8px;display:block;border:1px solid var(--line)}.gdel{position:absolute;right:-6px;top:-6px;width:22px;height:22px;border-radius:50%;border:1px solid var(--line);background:var(--deep);color:var(--ink);font-size:14px;line-height:20px;padding:0}
+.lvl{font-size:11px;color:var(--faint);align-self:center;margin:0 2px 0 6px;letter-spacing:.06em}.lvl:first-child{margin-left:0}
+.bt{display:inline-block;font-size:11px;padding:0 6px;border-radius:4px;margin:2px 3px 0 0;border:1px solid var(--line);color:var(--mute)}.bt-yes{color:#ff9f43;border-color:#ff9f4355}.bt-yj{color:var(--cyan);border-color:#4cc9f055}
+.cg{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:8px 10px 10px;margin:8px 0}
+.pk{display:flex;gap:10px;align-items:center;padding:6px 4px;border-bottom:1px solid var(--line);cursor:pointer}.pk img,.pk .pki{width:44px;height:44px;border-radius:6px;object-fit:cover;flex:none;background:var(--panel2);display:flex;align-items:center;justify-content:center}
 .wtt{display:block;color:var(--ink);text-decoration:none;font-size:13px;font-weight:600;line-height:1.35;max-height:2.7em;overflow:hidden}
-.nms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.it.nm{padding:8px 12px;font-size:14.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.chk{display:inline-block;background:#fff3cd;color:#8a5a00;border:1px solid #f0d58a;border-radius:6px;font-size:11px;padding:0 5px;margin-left:4px;vertical-align:middle;font-weight:normal}
-table.pr input{padding:4px 6px}table.vc td,table.vc th{text-align:center;white-space:nowrap}table.vc td:first-child{text-align:left}table.vc td.chg{background:#fff3cd;font-weight:600}tr.tot td{border-top:2px solid #e6dccd}
-.chip{display:inline-block;padding:3px 10px;border:1px solid #ddd;border-left-width:4px;border-radius:14px;font-size:13px;cursor:pointer;background:#fff}.chip.on{background:#8b1a1a;color:#fff;border-color:#8b1a1a}.pbar{height:6px;background:#eee;border-radius:3px;overflow:hidden}.pbar i{display:block;height:100%;background:#2e7d32}table.pjt td{vertical-align:middle}
-#jobbar{position:fixed;right:14px;bottom:14px;z-index:60;max-width:380px;display:flex;flex-direction:column;gap:8px}#jobbar .jb{background:#fff;border:1px solid #e6dccd;border-left:4px solid #c76a00;border-radius:10px;padding:10px 12px;box-shadow:0 4px 18px #0002;font-size:14px}#jobbar .jb.ok{border-left-color:#2e7d32}#jobbar .jb.bad{border-left-color:#b71c1c}
-table.bk input{padding:4px 6px;font-size:14px}table.bk .gi img{width:56px;height:56px}
-.roleban{display:flex;align-items:center;gap:10px;border-left:5px solid;border-radius:8px;padding:6px 10px;margin-top:8px}
-.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12.5px;color:var(--mut);margin:4px 0 6px}
-.sech{display:flex;align-items:center;gap:10px;margin:18px 0 6px;flex-wrap:wrap}.sech h2{margin:0;font-size:18px}
-.more{margin-left:auto;font-size:13px;cursor:pointer;color:var(--red);white-space:nowrap}.more.blk{display:block;text-align:right;margin:6px 0}
-.rg{border-left:5px solid;border-radius:10px;padding:8px 10px 10px;margin:8px 0}.rgh{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
-.went{display:flex;gap:12px;align-items:center;background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;cursor:pointer}.went:hover{border-color:#cfc6b4}
-.wthumbs{display:flex;gap:4px;flex:none}.wthumbs img{width:60px;height:80px;object-fit:cover;border-radius:6px;background:#eee}.wtx{min-width:0}
+.nms{display:grid;grid-template-columns:repeat(auto-fill,minmax(170px,1fr));gap:6px}.it.nm{padding:8px 12px;font-size:13.5px;display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.chk{display:inline-block;background:#ffb5471f;color:var(--amber);border:1px solid #ffb54766;border-radius:4px;font-size:11px;padding:0 5px;margin-left:4px;vertical-align:middle;font-weight:normal}
+table.pr input{padding:4px 6px}table.vc td,table.vc th{text-align:center;white-space:nowrap;font-variant-numeric:tabular-nums}table.vc td:first-child{text-align:left}table.vc td.chg{background:#ffb5471f;color:var(--amber);font-weight:600}tr.tot td{border-top:2px solid var(--line)}
+.chip[data-pf]{border-left-width:3px}.pbar{height:4px;background:var(--line);border-radius:2px;overflow:hidden;margin-top:3px}.pbar i{display:block;height:100%;background:var(--good)}table.pjt td{vertical-align:middle}
+#jobbar{position:fixed;right:14px;bottom:14px;z-index:60;max-width:380px;display:flex;flex-direction:column;gap:8px}#jobbar .jb{background:var(--panel2);border:1px solid var(--line);border-left:3px solid var(--amber);border-radius:10px;padding:10px 12px;box-shadow:0 10px 40px -10px #000;font-size:13px}#jobbar .jb.ok{border-left-color:var(--good)}#jobbar .jb.bad{border-left-color:var(--bad)}
+table.bk input{padding:4px 6px;font-size:13px}table.bk .gi img{width:56px;height:56px}
+.roleban{display:flex;align-items:center;gap:10px;border-left:4px solid;border-radius:8px;padding:6px 10px;margin-top:8px;background:var(--panel2)}
+.legend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:12px;color:var(--mute);margin:4px 0 6px}
+.sech{display:flex;align-items:center;gap:10px;margin:20px 0 8px;flex-wrap:wrap}.sech h2{margin:0;font-size:16px}
+.more{margin-left:auto;font-size:12px;cursor:pointer;color:var(--cyan);white-space:nowrap}.more.blk{display:block;text-align:right;margin:6px 0}
+.rg{border:1px solid var(--line);border-left:3px solid;border-radius:10px;padding:8px 10px 10px;margin:8px 0;background:var(--panel)!important}.rgh{display:flex;align-items:center;gap:6px;margin-bottom:6px;flex-wrap:wrap}
+.went{display:flex;gap:12px;align-items:center;background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:10px;cursor:pointer}
+.wthumbs{display:flex;gap:4px;flex:none}.wthumbs img{width:60px;height:80px;object-fit:cover;border-radius:6px;background:var(--panel2)}.wtx{min-width:0}
 .wgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(160px,1fr));gap:10px}
-.wt{background:#fff;border:1px solid var(--line);border-radius:12px;overflow:hidden;cursor:pointer}.wt:hover{border-color:#cfc6b4}
-.wt img,.wt .noimg{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:#eee}.wt .noimg{display:flex;align-items:center;justify-content:center;font-size:34px}.wt .wb{padding:8px 10px}.wt b{font-size:14px}
-.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}.stat{background:#faf7f0;border-radius:10px;padding:8px 10px}.stat .n{font-size:20px;font-weight:700}.stat .l{font-size:12px;color:var(--mut)}
-@media(max-width:640px){.wthumbs img:nth-child(n+4){display:none}.wgrid{grid-template-columns:repeat(2,1fr)}header h1{font-size:15px}.grid{grid-template-columns:1fr}.it .th{width:56px;height:56px}}
+.wt{background:var(--panel);border:1px solid var(--line);border-radius:10px;overflow:hidden;cursor:pointer}
+.wt img,.wt .noimg{width:100%;aspect-ratio:3/4;object-fit:cover;display:block;background:var(--panel2)}.wt .noimg{display:flex;align-items:center;justify-content:center;font-size:34px}.wt .wb{padding:8px 10px}.wt b{font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:10px}.stat{background:var(--panel2);border:1px solid var(--line);border-radius:10px;padding:10px 12px}.stat .n{font-size:20px;font-weight:600;font-family:var(--f-data);font-variant-numeric:tabular-nums}.stat .l,.stat .xs{font-size:11px;color:var(--faint)}.stat b{font-family:var(--f-data);font-weight:600}
+.pg .stat{background:var(--panel)}
+@media(max-width:640px){.wthumbs img:nth-child(n+4){display:none}.wgrid{grid-template-columns:repeat(2,1fr)}.grid{grid-template-columns:1fr}.it .th{width:56px;height:56px}.me{margin-left:0}}
 </style></head><body>
-<header><h1>🍳 研发中台</h1><div class="bsw" id="bsw"></div><div class="me" id="me"></div></header>
+<header><h1>粤迹 <b>研发中台</b></h1><div class="bsw" id="bsw"></div><div class="me" id="me"></div></header>
 <nav class="tabs" id="tabs"></nav>
 <main id="main"></main>
 <script>
@@ -107,7 +121,7 @@ function go() { $('#bsw').style.display = ''; ({ lib: libPage, brand: brandPage,
 document.addEventListener('error', e => { const t = e.target; if (t.tagName === 'IMG' && !t.dataset.bad) { t.dataset.bad = 1; t.removeAttribute('src'); t.alt = ''; t.classList.add('imgbad'); } }, true); /* 图拿不到时不显示破图标 */
 /* ---------------- 产品库 ---------------- */
 /* 林总 12-14：「全部」太乱 → 分成 也是大排档菜品 / 粤迹菜品 / 探店 / 全网爆品；内部菜按君臣佐使分组、分颜色；全网单独点进去按产品看、带图 */
-const ROLE = { 君: { c: '#b71c1c', bg: '#fdecea', d: '招牌爆品：撑门面、带客人来' }, 臣: { c: '#c76a00', bg: '#fff1df', d: '主力菜：销量的大头' }, 佐: { c: '#1f6fb2', bg: '#e6f0fa', d: '搭配菜：素菜小炒，凑一桌' }, 使: { c: '#2e7d32', bg: '#e8f4e8', d: '引流小食、饮品：价低带点单' }, '': { c: '#8a8478', bg: '#f1ede4', d: '还没定君臣佐使' } };
+const ROLE = { 君: { c: '#ff6b6b', bg: '#ff6b6b14', d: '招牌爆品：撑门面、带客人来' }, 臣: { c: '#ff9f43', bg: '#ff9f4314', d: '主力菜：销量的大头' }, 佐: { c: '#4cc9f0', bg: '#4cc9f014', d: '搭配菜：素菜小炒，凑一桌' }, 使: { c: '#3ddc97', bg: '#3ddc9714', d: '引流小食、饮品：价低带点单' }, '': { c: '#8b9bb4', bg: '#8b9bb414', d: '还没定君臣佐使' } };
 const roleOf = x => (x.tags && ROLE[x.tags.role] && x.tags.role) || '';
 const roleBadge = (r, big) => `<span class="rb${big ? ' big' : ''}" style="background:${ROLE[r].c}">${r || '未定'}</span>`;
 /* 林总 12-14 定的结构：内部 = 粤迹公司总库（全部内部菜）→ 各品牌从总库选菜；外部 = 探店库 + 全网爆品库（自己搜、点「加入」） */
@@ -264,7 +278,7 @@ async function bulkImport(target, pre) {
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${lib ? '📥 批量录入公司总库' : '📄 上传菜单，自动录进探店库'}</h2><div class="sm mut">${lib ? '可以传菜品照片、菜单、Excel（.xlsx）、Word（.docx）、PDF，一次可以选几个文件（图片和 PDF 合计最多 10 页）。' : '一次传 1–10 页菜单照片（或 PDF）。'}AI 在后台把每道菜的菜名、价格读出来${lib ? '' : '，菜单上有菜品照片的会自动裁下来'}。传完就能关掉干别的，读完自动入库（拿不准的菜标「待核对」），进度在右下角和「📋 录入记录」里看。</div></div><div class="bd"><div class="card" id="bkf">
     ${lib ? `<div class="sec">放进哪些品牌（可都不勾，先只放总库）</div><div class="row">${Object.entries(BRS).map(([k, v]) => `<label class="sm"><input type="checkbox" class="bkbr" value="${k}" ${pre === k ? 'checked' : ''}> ${v}</label>`).join('')}</div>${ME.status ? `<div class="sec">状态</div><select id="bkst"><option value="sale">在售（菜单上已经有的）</option><option value="dev">研发中</option><option value="ready">待上架</option></select>` : ''}`
     : `<div class="sec">哪个品牌（别家店）</div><select id="bkb"><option value="">选一个…</option>${brands.map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join('')}<option value="+">＋ 新品牌</option></select><input type="text" id="bkbn" placeholder="新品牌名" style="display:none;margin-top:6px"><div class="sec">哪家门店（可空）</div><input type="text" id="bkstore" placeholder="比如：天河太古汇店">`}
-    <div class="sec">选文件</div><div class="drop" id="bkdrop">点这里选${lib ? '图片 / Excel / Word / PDF' : '菜单照片或 PDF'}（可以多选）<br><b style="color:#8b1a1a">也可以截图后直接 Ctrl+V 粘贴进来</b>，或者把图片拖进这个框<input type="file" id="bkin" multiple accept="${lib ? 'image/*,.pdf,.xlsx,.docx,.csv,.txt' : 'image/*,.pdf'}" style="display:none"></div><div id="bkls" class="sm" style="margin-top:6px"></div>
+    <div class="sec">选文件</div><div class="drop" id="bkdrop">点这里选${lib ? '图片 / Excel / Word / PDF' : '菜单照片或 PDF'}（可以多选）<br><b style="color:var(--cyan)">也可以截图后直接 Ctrl+V 粘贴进来</b>，或者把图片拖进这个框<input type="file" id="bkin" multiple accept="${lib ? 'image/*,.pdf,.xlsx,.docx,.csv,.txt' : 'image/*,.pdf'}" style="display:none"></div><div id="bkls" class="sm" style="margin-top:6px"></div>
     <div class="row" style="margin-top:12px"><button class="btn pri" id="bkgo">交给后台识别</button><span class="sm mut" id="bkpg"></span></div></div><div id="bkres"></div></div>`);
   let files = [];
   const sb = o.querySelector('#bkb'); if (sb) sb.onchange = () => { o.querySelector('#bkbn').style.display = sb.value === '+' ? '' : 'none'; };
@@ -279,7 +293,7 @@ async function bulkImport(target, pre) {
     if (!imgs.length) { if (ev.target.tagName !== 'INPUT' && ev.target.tagName !== 'TEXTAREA') toast('剪贴板里没有图片：先截图或在图片上点「复制图片」'); return; }
     ev.preventDefault(); addFiles(imgs.map(f => new File([f], `粘贴的图${++pasteN}.${(f.type.split('/')[1] || 'png').replace('jpeg', 'jpg')}`, { type: f.type }))); toast(`粘贴了 ${imgs.length} 张图`); };
   document.addEventListener('paste', onPaste);
-  const dp = o.querySelector('#bkdrop'); dp.ondragover = ev => { ev.preventDefault(); dp.style.background = '#fff3e8'; }; dp.ondragleave = () => { dp.style.background = ''; }; dp.ondrop = ev => { ev.preventDefault(); dp.style.background = ''; addFiles(ev.dataTransfer.files); };
+  const dp = o.querySelector('#bkdrop'); dp.ondragover = ev => { ev.preventDefault(); dp.style.background = '#4cc9f01a'; }; dp.ondragleave = () => { dp.style.background = ''; }; dp.ondrop = ev => { ev.preventDefault(); dp.style.background = ''; addFiles(ev.dataTransfer.files); };
   const pg = t => { o.querySelector('#bkpg').textContent = t; };
   o.querySelector('#bkgo').onclick = async e => {
     if (!files.length) return toast('还没选文件');
@@ -481,7 +495,7 @@ async function recipeEditor(x, base, preset, onSaved) {
   const grpH = g => `<div class="card" data-g style="padding:8px"><div class="row"><input data-gn value="${esc(g.g)}" style="font-weight:600;max-width:200px"><button class="btn sm ghost" data-delg>删这组</button></div><table class="rc ed"><tbody>${g.rows.map(rowH).join('')}</tbody></table><button class="btn sm" data-addr>＋ 加一行</button></div>`;
   const B = v.basis || {}, C = v.cost || {};
   const o = modal(`<button class="x">×</button><div class="hd"><h2>${base ? '改配方' : '录配方'}：${esc(x.name)}</h2><div class="sm mut">点「确认保存」才生成新版本；黄色的是 AI 拿不准的，请核对。</div></div><div class="bd">
-    <div class="card" style="background:#faf7f0"><b>🎤 直接说（或打字），AI 帮你填进下面的表</b><div class="sm mut">比如「乳鸽一只，成本 18 块；盐 6 克、糖 15 克、胡椒粉 2 克；卤水 3 块，油 1 块 5」。没说的照下面现在的表沿用；说到的原料单价会自动记进「原料价格」。</div><div id="rmic" style="margin-top:6px"></div><div class="row"><input type="text" id="rtx" class="grow" placeholder="也可以直接打字或粘贴…"><button class="btn" id="rgo">整理进表格</button></div></div>
+    <div class="card" style="background:var(--panel2)"><b>🎤 直接说（或打字），AI 帮你填进下面的表</b><div class="sm mut">比如「乳鸽一只，成本 18 块；盐 6 克、糖 15 克、胡椒粉 2 克；卤水 3 块，油 1 块 5」。没说的照下面现在的表沿用；说到的原料单价会自动记进「原料价格」。</div><div id="rmic" style="margin-top:6px"></div><div class="row"><input type="text" id="rtx" class="grow" placeholder="也可以直接打字或粘贴…"><button class="btn" id="rgo">整理进表格</button></div></div>
     ${(v.pricesSaved || []).length ? `<div class="card sm">💰 顺手记进原料价格：${v.pricesSaved.map(esc).join('、')}</div>` : ''}${(v.warn || []).length ? `<div class="warn">${v.warn.map(esc).join('<br>')}</div>` : ''}${(v.changes || []).length ? `<div class="card sm"><b>这次说到的改动：</b>${v.changes.map(esc).join('；')}</div>` : ''}
     <div class="card"><div class="row"><div class="grow"><div class="sec">制作基准（做多少份）</div><input type="text" id="bp" value="${esc(B.portions || '')}" placeholder="例如：1 份 / 10 份备料 / 一批酱 5 斤"></div><div class="grow"><div class="sec">成品产量</div><input type="text" id="by" value="${esc(B.yield || '')}" placeholder="例如：出 500 克 / 8 只"></div></div>
     <div class="row"><div class="grow"><div class="sec">成本（元）</div><input type="number" id="ca" value="${C.amt ?? ''}"></div><div class="grow"><div class="sec">每份还是每批</div><input type="text" id="cp" value="${esc(C.per || '')}" placeholder="每份"></div><div class="grow"><div class="sec">包含哪些成本</div><input type="text" id="cs" value="${esc(C.scope || '')}" placeholder="原料 / 含包装…"></div></div></div>
@@ -537,7 +551,7 @@ async function pricePage() {
   const L = PRICES;
   $('#main').innerHTML = `<div class="card"><div class="row"><h3 class="grow" style="margin:0">💰 原料价格（${L.length} 样）</h3><button class="btn sm pri" id="padd">＋ 加一样</button></div>
     <div class="sm mut" style="margin:4px 0 10px">每样原材料「多少钱 / 多少量」。配方里写了用量，就按这里自动算每一项成本和整道菜成本（克、斤、两、公斤会自动换算；毫升、升也会）。价格变了直接改，旧价格会留记录。</div>
-    <div class="card" style="background:#faf7f0"><b>🎤 直接说价格</b> <span class="sm mut">比如「乳鸽一只 18 块，盐 500 克 2 块，花生油一桶 5 升 98，卤水一斤 6 块」</span><div id="pmic" style="margin-top:6px"></div><div class="row"><input type="text" id="ptx" class="grow" placeholder="也可以打字或粘贴一段价格…"><button class="btn" id="pgo">整理进价格表</button></div></div>
+    <div class="card" style="background:var(--panel2)"><b>🎤 直接说价格</b> <span class="sm mut">比如「乳鸽一只 18 块，盐 500 克 2 块，花生油一桶 5 升 98，卤水一斤 6 块」</span><div id="pmic" style="margin-top:6px"></div><div class="row"><input type="text" id="ptx" class="grow" placeholder="也可以打字或粘贴一段价格…"><button class="btn" id="pgo">整理进价格表</button></div></div>
     <table class="rc pr"><tr><th>原材料</th><th>多少钱（元）</th><th>多少量</th><th>单位</th><th>折算</th><th>谁、什么时候改的</th><th></th></tr>
     ${L.map(p => `<tr data-pid="${p.id}"><td><input data-k="n" value="${esc(p.n)}"></td><td><input data-k="amt" inputmode="decimal" value="${p.amt}"></td><td><input data-k="q" inputmode="decimal" value="${p.q}"></td><td><input data-k="u" value="${esc(p.u)}"></td><td class="xs mut">${GU[String(p.u).toLowerCase()] ? yuan(p.amt / p.q / GU[String(p.u).toLowerCase()] * 500) + ' 元/斤' : yuan(p.amt / p.q) + ' 元/' + esc(p.u)}</td><td class="xs mut">${esc(p.by || '')} ${fmtD(p.at)}${(p.hist || []).length ? `<br>以前：${p.hist.slice(-2).map(h => `${h.amt}元/${h.q}${esc(h.u)}`).join('、')}` : ''}</td><td><button class="btn sm ghost" data-pdel="${p.id}">✕</button></td></tr>`).join('') || '<tr><td colspan="7" class="mut">还没有价格，点「＋ 加一样」或者直接说</td></tr>'}</table></div>`;
   const M = $('#main');
@@ -620,7 +634,7 @@ async function brandPage() {
   const j = await api('brands'); if (!j.ok) return;
   $('#main').innerHTML = `<div class="row"><div class="grow sec" style="margin:0">共 ${j.brands.length} 个品牌</div><button class="btn sm" id="nb">＋ 品牌</button><button class="btn sm pri" id="nv">＋ 探店记录</button></div>
   ${j.brands.map(b => `<div class="card"><div class="row"><h3 class="grow" style="margin:0">${esc(b.name)}</h3><button class="btn sm ghost" data-eb="${b.id}">改</button></div><div class="sm mut">${esc(b.positioning || '')}${b.avg ? ' · 客单价 ' + esc(b.avg) : ''}${b.signature ? ' · 招牌：' + esc(b.signature) : ''}</div>
-    ${b.visits.map(v => `<div class="sm" style="margin-top:8px;padding:8px;background:#faf7f0;border-radius:8px"><b>${esc(v.date || '')} ${esc(v.store || '')}</b> <span class="mut">${esc(v.area || '')}</span> <button class="btn sm ghost" data-mv="${v.id}">传菜单照片</button> <button class="btn sm ghost" data-vph="${v.id}">📷 加照片</button><div style="white-space:pre-wrap">${esc(v.takeaway || '')}</div>${(v.photos || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${v.photos.map(f => `<a href="${BASE}f/${f}" target="_blank"><img src="${BASE}f/${f}" loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:8px;display:block"></a>`).join('')}</div>` : ''}</div>`).join('')}
+    ${b.visits.map(v => `<div class="sm" style="margin-top:8px;padding:8px;background:var(--panel2);border-radius:8px"><b>${esc(v.date || '')} ${esc(v.store || '')}</b> <span class="mut">${esc(v.area || '')}</span> <button class="btn sm ghost" data-mv="${v.id}">传菜单照片</button> <button class="btn sm ghost" data-vph="${v.id}">📷 加照片</button><div style="white-space:pre-wrap">${esc(v.takeaway || '')}</div>${(v.photos || []).length ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:6px">${v.photos.map(f => `<a href="${BASE}f/${f}" target="_blank"><img src="${BASE}f/${f}" loading="lazy" style="width:96px;height:96px;object-fit:cover;border-radius:8px;display:block"></a>`).join('')}</div>` : ''}</div>`).join('')}
     <div class="grid" style="margin-top:8px">${b.dishes.map(itemCard).join('')}</div></div>`).join('')}`;
   $('#main').onclick = async e => {
     const t = e.target; if (t.closest('.it')) return openItem(t.closest('.it').dataset.id);
@@ -633,7 +647,7 @@ async function brandPage() {
 
 /* ---------------- 研发项目 ---------------- */
 const PST = { todo: '未开始', doing: '研发中', trial: '试菜中', done: '已完成', pause: '暂停', drop: '不做了' };
-const PSC = { todo: '#9e9e9e', doing: '#c76a00', trial: '#1f6fb2', done: '#2e7d32', pause: '#757575', drop: '#bdbdbd' };
+const PSC = { todo: '#8b9bb4', doing: '#ffb547', trial: '#4cc9f0', done: '#3ddc97', pause: '#56657d', drop: '#3a475c' };
 async function projPage() {
   const j = await api('projects?b=' + S.b); if (!j.ok) return;
   S.pf = S.pf || 'all'; S.pq = S.pq || '';
