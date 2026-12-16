@@ -34,6 +34,8 @@ const bj = (ms = Date.now()) => new Date(ms + 8 * 3600e3);
 const today = () => bj().toISOString().slice(0, 10);
 const addDays = (d, n) => { const t = new Date(d + 'T00:00:00Z'); t.setUTCDate(t.getUTCDate() + n); return t.toISOString().slice(0, 10); };
 const yesterday = () => addDays(today(), -1);
+/* 各 Agent 详情最上面「选月份」的名单：最近 24 个月，新的在前（12-16） */
+const months = () => { const L = []; for (let d = yesterday().slice(0, 8) + '01'; L.length < 24; d = addDays(d, -1).slice(0, 8) + '01') L.push(d.slice(0, 7)); return L; };
 const dates = (from, to) => { const out = []; if (!from || !to || from > to) return out; for (let d = from; d <= to && out.length < 800; d = addDays(d, 1)) out.push(d); return out; };
 const wd = d => new Date(d + 'T00:00:00Z').getUTCDay(); /* 0 = 周日 */
 const WEEK = ['日', '一', '二', '三', '四', '五', '六'];
@@ -198,4 +200,4 @@ function postStat(po, asOf) {
 }
 function posts(from, to) { const out = []; for (const d of dates(from, to)) out.push(...postsOn(d)); return out; }
 
-module.exports = { BOSS, BRAND, BRAND2, STORES, byName, seed, noise, pick, int, r0, r1, r2, today, yesterday, addDays, dates, wd, WEEK, dayF, rev, PRODUCTS, PLAT_NAME, tuanDay, zfDay, ZF_CH, repDay, spend, traffic, xhsBrand, DISHES, XHS_ACC, DY_ACC, DY_KOC, title, GOOD_TXT, BAD_TXT, MID_TXT, KEYWORDS, PLATS, postsOn, postStat, posts };
+module.exports = { BOSS, BRAND, BRAND2, STORES, byName, seed, noise, pick, int, r0, r1, r2, today, yesterday, months, addDays, dates, wd, WEEK, dayF, rev, PRODUCTS, PLAT_NAME, tuanDay, zfDay, ZF_CH, repDay, spend, traffic, xhsBrand, DISHES, XHS_ACC, DY_ACC, DY_KOC, title, GOOD_TXT, BAD_TXT, MID_TXT, KEYWORDS, PLATS, postsOn, postStat, posts };

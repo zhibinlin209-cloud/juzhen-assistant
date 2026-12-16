@@ -51,7 +51,7 @@ function content(q) {
   const all30 = items(W.addDays(to, -29), to);
   const rk = n => { const a0 = W.addDays(to, -(n - 1)); return all30.filter(x => x.ds >= a0 && x.ds <= to).map(x => ({ plat: x.plat, acc: x.acc, person: x.person, title: x.title, ds: x.ds, views: x.views, er: x.er || 0, boosted: x.boosted })).sort((a, b) => b.views - a.views).slice(0, 60); };
   return {
-    ok: true, from, to, days, pf, pt,
+    ok: true, from, to, days, pf, pt, months: W.months(),
     ranks: { day: rk(1), week: rk(7), month: rk(30), end: to },
     P, PP, daily: D,
     persons: Object.entries(per).map(([k, v]) => ({ person: k, n: v.n, views: v.views })).sort((a, b) => b.n - a.n || b.views - a.views).slice(0, 30),

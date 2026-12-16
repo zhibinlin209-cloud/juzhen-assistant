@@ -84,7 +84,8 @@ function createJgData({ jg, dataDir, log }) {
     for (let d = from; d <= to; d = addD(d, 1)) daily.push(Object.assign({ d }, Object.values(D.days[d] || {}).reduce(add, z())));
     const grp = (src, keyOf, nameOf) => { const G = {}; for (const [d, o] of Object.entries(src)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = keyOf(x); G[k] = G[k] || Object.assign({ name: nameOf(x) }, z()); add(G[k], x); } } return Object.values(G).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost); };
     let last = ''; for (const d of Object.keys(D.days)) if (d > last) last = d;
-    return { ok: true, at: D.at, last, C, P, daily, camp: grp(D.camp, x => x.id || x.name, x => x.name || x.id).slice(0, 15), kw: grp(D.kw, x => x.kw, x => x.kw).slice(0, 20), accts: Object.values(D.accts).map(a => a.name), pull: lastPull };
+    const months = [...new Set(Object.entries(D.days).filter(([, o]) => Object.values(o).some(r => r.cost > 0)).map(([d]) => d.slice(0, 7)))]; /* 有花费的月份，投放详情「选月份」用（12-16） */
+    return { ok: true, at: D.at, last, months, C, P, daily, camp: grp(D.camp, x => x.id || x.name, x => x.name || x.id).slice(0, 15), kw: grp(D.kw, x => x.kw, x => x.kw).slice(0, 20), accts: Object.values(D.accts).map(a => a.name), pull: lastPull };
   }
 
   setInterval(() => {

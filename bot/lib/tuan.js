@@ -86,6 +86,11 @@ function createTuan({ dataDir, log, dyl, storeOf }) {
     return { from, to, days, pf, pt, P: C.P, PP: Pv.P, has: C.H, phas: Pv.H, stores, prods, daily: C.D, catalog: st.catalog || [], err: st.err || '' };
   }
   const status = () => ({ okAt: st.okAt || 0, err: st.err || '' });
-  return { need, ingest, dayAll, summary, range, status, PL };
+  /* 存了数的月份（'2026-11' 这样），驾驶舱团购详情「选月份」用（林总 12-16）：看有哪几天的文件，美团点评一份、抖音一份，有一份就算 */
+  function months() {
+    const S = new Set(); for (const D of [DIR, path.join(dataDir, 'dyl', 'prod')]) { let L = []; try { L = fs.readdirSync(D); } catch (e) { } for (const f of L) if (/^\d{4}-\d{2}-\d{2}\.json$/.test(f)) S.add(f.slice(0, 7)); }
+    return [...S];
+  }
+  return { need, ingest, dayAll, summary, range, months, status, PL };
 }
 module.exports = { createTuan };

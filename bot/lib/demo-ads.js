@@ -167,7 +167,7 @@ function ads(q) {
   for (const d of dates(from, to)) { const t = z5t(); for (const s of MT) { const r = tgtDay(s, d); if (on(s)) { addT(t, r); addT(C, r); } addT(S[s.id] = S[s.id] || z5t(), r); } daily.push(Object.assign({ d }, t)); }
   for (const d of dates(pf, pt)) for (const s of MT) { const r = tgtDay(s, d); if (on(s)) addT(P, r); addT(SP[s.id] = SP[s.id] || z5t(), r); }
   const stores = MT.map(s => ({ store: sname(s), c: S[s.id] || z5t(), p: SP[s.id] || null })).sort((a, b) => b.c.spend - a.c.spend);
-  return { ok: true, from, to, days, pf, pt, store: one ? q.store : '', C, P, stores, daily, last: yesterday(), verdicts: verdicts(), suggest: suggest(), chan: null,
+  return { ok: true, from, to, days, pf, pt, months: W.months(), store: one ? q.store : '', C, P, stores, daily, last: yesterday(), verdicts: verdicts(), suggest: suggest(), chan: null,
     oe: oeSummary(from, to, pf, pt), jg: jgSummary(from, to, pf, pt) };
 }
 

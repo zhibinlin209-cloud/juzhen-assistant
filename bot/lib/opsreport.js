@@ -252,14 +252,21 @@ function createOpsReport({ gj, store, chat, log, dyl }) {
     for (let k = days - 1; k >= 0; k--) { const d = addDays(end, -k); const G = gj.day(d); const o = { date: d }; for (const s of STORES) { const x = storeDay(G, R, s, d); o[short(s)] = x.total != null ? Math.round(x.total) : null; } out.push(o); }
     return out;
   }
-  /* 有营业额的月份（'2026-05' 这样，新的在前），老板驾驶舱经营详情「选月份」用（林总 12-16）：只认在营的店，10 分钟内不重复查 */
-  let MC = null;
-  function months() {
-    if (MC && Date.now() - MC.at < 600e3) return MC.list;
+  /* 有营业额的月份（'2026-05' 这样，新的在前），老板驾驶舱经营详情「选月份」用（林总 12-16）：只认在营的店，10 分钟内不重复查。
+     kind = 'rep'：口碑详情用，门店日报里报过评分或差评数的月份 */
+  const MC = {};
+  function months(kind) {
+    const k = kind === 'rep' ? 'rep' : 'biz', c = MC[k]; if (c && Date.now() - c.at < 600e3) return c.list;
+    const P4 = ['点评', '美团', '抖音', '外卖'], cond = k === 'rep' ? P4.flatMap(p => [`"${p}评分" > 0`, `"${p}差评" > 0`]).join(' OR ') : '"总营业额" > 0';
     const S = new Set(), cur = addDays(ymd(Date.now()), -1).slice(0, 7);
-    try { if (store && store.ok) for (const r of store.raw(`SELECT "门店" AS s, strftime('%Y-%m', "日期" / 1000 + 28800, 'unixepoch') AS m FROM daily WHERE "总营业额" > 0 GROUP BY 1, 2`)) if (r.m && r.m <= cur && STORES.includes(canon(r.s))) S.add(r.m); } catch (e) { log && log('[运营报表] 有数的月份没列出来：' + e.message); }
-    if (S.size) S.add(cur); const list = [...S].sort().reverse(); MC = { at: Date.now(), list }; return list;
+    try { if (store && store.ok) for (const r of store.raw(`SELECT "门店" AS s, strftime('%Y-%m', "日期" / 1000 + 28800, 'unixepoch') AS m FROM daily WHERE ${cond} GROUP BY 1, 2`)) if (r.m && r.m <= cur && STORES.includes(canon(r.s))) S.add(r.m); } catch (e) { log && log('[运营报表] 有数的月份没列出来：' + e.message); }
+    if (S.size) S.add(cur); const list = [...S].sort().reverse(); MC[k] = { at: Date.now(), list }; return list;
   }
-  return { daily, dailyData, rangeData, period, trend, months, STORES: STORES.map(short) };
+  /* 口碑详情用（12-16）：这一段里有几天门店日报报过评分或差评数（只认在营的店）。报的天数太少的月份，页面上不拿来比 */
+  function repDays(a, b) {
+    const cond = ['点评', '美团', '抖音', '外卖'].flatMap(p => [`"${p}评分" > 0`, `"${p}差评" > 0`]).join(' OR '), t0 = Date.parse(a + 'T00:00:00+08:00'), t1 = Date.parse(b + 'T00:00:00+08:00') + 864e5; if (!(t1 > t0)) return null;
+    try { if (!store || !store.ok) return null; const S = new Set(); for (const r of store.raw(`SELECT "门店" AS s, strftime('%Y-%m-%d', "日期" / 1000 + 28800, 'unixepoch') AS d FROM daily WHERE (${cond}) AND "日期" >= ? AND "日期" < ? GROUP BY 1, 2`, t0, t1)) if (STORES.includes(canon(r.s))) S.add(r.d); return S.size; } catch (e) { log && log('[运营报表] 报评分的天数没数出来：' + e.message); return null; }
+  }
+  return { daily, dailyData, rangeData, period, trend, months, repDays, STORES: STORES.map(short) };
 }
 module.exports = { createOpsReport };

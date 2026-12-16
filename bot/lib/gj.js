@@ -164,10 +164,12 @@ function createGj({ dataDir, log }) {
     return { ok: true, text: `${Object.keys(stores).length} 家店，差评 ${bad} 条` };
   }
   function jybDay(d) { try { return JSON.parse(fs.readFileSync(jfile(d), 'utf8')); } catch (e) { return null; } }
+  /* 点评、美团的差评原文是从哪天开始收的：后来补的历史（backfill）只有核心指标、没有原文。老板口碑详情看以前的月份要写明，也免得拿「有原文的月份」和「没原文的月份」比条数（12-16） */
+  let JF = ''; function jybTextFrom() { if (JF) return JF; try { for (const f of fs.readdirSync(JDIR).filter(x => /^\d{4}-\d{2}-\d{2}\.json$/.test(x)).sort()) { const j = jybDay(f.slice(0, 10)); if (j && j.stores && !j.backfill) { JF = f.slice(0, 10); break; } } } catch (e) { } return JF; }
   function custWeek() { // 最近一份周新老客
     try { const f = fs.readdirSync(JDIR).filter(x => /^week-/.test(x)).sort().pop(); if (!f) return null; const m = f.match(/week-(\d{8})_(\d{8})/); return { from: m && m[1], to: m && m[2], stores: JSON.parse(fs.readFileSync(path.join(JDIR, f), 'utf8')) }; } catch (e) { return null; }
   }
   function status() { const files = fs.readdirSync(DIR).filter(f => /\.json$/.test(f)).sort(); return { days: files.length, first: (files[0] || '').slice(0, 10), last: (files[files.length - 1] || '').slice(0, 10), lastOk: st.lastOk || 0, lastErr: st.lastErr || '', failAt: st.failAt || 0, jOk: st.jOk || 0, jErr: st.jErr || '' }; }
-  return { need, ingest, day, range, status, has, norm, addDays, ymd, jybNeed, jybIngest, jybDay, custWeek };
+  return { need, ingest, day, range, status, has, norm, addDays, ymd, jybNeed, jybIngest, jybDay, jybTextFrom, custWeek };
 }
 module.exports = { createGj, norm, addDays, ymd };

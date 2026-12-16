@@ -191,6 +191,7 @@ function createZf({ dataDir, log }) {
     const storeList = Object.keys(cnt).sort((a, b) => cnt[b] - cnt[a] || a.localeCompare(b));
     store = String(store || '').slice(0, 60); if (store && !storeList.includes(store)) store = '';
     if (store) { R = R.filter(r => r.s === store); RP = RP.filter(r => r.s === store); }
+    const nd = L => new Set(L.map(r => r.b)).size; /* 两段各有几天有记录（选了一家店就只看这家店）：页面按整月比上个月时，有一段没记全就不比（12-16） */
     const A = agg(R), P = agg(RP);
     const stores = Object.entries(A.S).filter(([n]) => !closed(n)).map(([n, x]) => ({ store: n, n: x.n, nw: x.nw, bad: x.bad, mid: x.mid, ch: x.ch, pnw: (P.S[n] || {}).nw || 0, pch: (P.S[n] || {}).ch || {} })).sort((a, b) => b.nw - a.nw);
     const daily = []; for (let d = from; d <= to; d = addDays(d, 1)) { const T = agg(R.filter(r => r.b === d)).T; daily.push({ d, n: T.n, nw: T.nw, bad: T.bad }); }
@@ -198,7 +199,14 @@ function createZf({ dataDir, log }) {
     const dishAll = Object.values(A.DS).sort((a, b) => b.n - a.n).map(g => ({ dish: g.dish, n: g.n, bad: g.bad, mid: g.mid, a: top(g.a, 8), st: top(g.st, 8) })); /* 12-10 林总上新调研：每道菜的中差评都要看，页面不画，只给查数用 */
     const recent = R.filter(r => (r.sat === '差评' || r.sat === '中评') && !closed(r.s)).sort((a, b) => b.b.localeCompare(a.b) || b.t - a.t).slice(0, 80).map(r => ({ b: r.b, s: r.s, tb: r.tb, sat: r.sat, g: r.g, ch: r.ch.slice(0, 3), di: r.di, ua: r.ua, ud: r.ud, cm: r.cm }));
     let last = ''; for (const r of rowsBiz(addDays(to, -30), to)) if (r.b > last) last = r.b;
-    return { from, to, days, pf, pt, T: A.T, PT: P.T, CH: top(A.CH), PCH: Object.fromEntries(top(P.CH)), RP: top(A.RP, 8), stores, daily, dishes, dishAll, recent, last, okAt: st.okAt || 0, err: st.err || '', store, storeList };
+    return { from, to, days, pf, pt, T: A.T, PT: P.T, CH: top(A.CH), PCH: Object.fromEntries(top(P.CH)), RP: top(A.RP, 8), stores, daily, dishes, dishAll, recent, last, okAt: st.okAt || 0, err: st.err || '', store, storeList, dn: nd(R), pdn: nd(RP) };
+  }
+  /* 有桌访记录的月份（'2026-10' 这样），驾驶舱桌访详情「选月份」用（林总 12-16）：那个月有一天不是空的就算；10 分钟内不重复翻文件 */
+  let MC = null;
+  function months() {
+    if (MC && Date.now() - MC.at < 600e3) return MC.list; const S = new Set(); let F = []; try { F = fs.readdirSync(DIR).filter(f => /^\d{4}-\d{2}-\d{2}\.json$/.test(f)).sort(); } catch (e) { }
+    for (const f of F) { const m = f.slice(0, 7); if (!S.has(m) && (loadDay(f.slice(0, 10)) || []).length) S.add(m); }
+    const list = [...S]; MC = { at: Date.now(), list }; return list;
   }
   // 早上简报里带的一段（只老板）
   function briefText() {
@@ -215,6 +223,6 @@ function createZf({ dataDir, log }) {
     return L.join('\n');
   }
   const status = () => ({ acct: hasApp(), okAt: st.okAt || 0, err: st.err || '', role: st.role || '', roleName: ROLE[st.role] || st.role || '', backfilled: st.backfilled || '', lastPull: st.lastPull || null, stores: (st.stores || []).length, busy });
-  return { range, ingestRaw, setApp, test, pull, tick, due, summary, briefText, status, hasApp, rowsBiz };
+  return { range, months, ingestRaw, setApp, test, pull, tick, due, summary, briefText, status, hasApp, rowsBiz };
 }
 module.exports = { createZf, bizOf, slim, agg, ROLE };

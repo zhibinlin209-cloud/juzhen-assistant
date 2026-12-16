@@ -68,7 +68,7 @@ function biz(q) {
   }).sort((a, b) => b.qty - a.qty).slice(0, 12);
   const daily = dates(P.from, P.to).map(d => ({ d, t: LS.reduce((t, s) => t + ((W.rev(s, d) || {}).total || 0), 0) }));
   const bi = biCompare(P); if (only) bi.rows = bi.rows.filter(x => x.store === only.name);
-  const months = []; for (let d = W.yesterday().slice(0, 8) + '01'; months.length < 24; d = addDays(d, -1).slice(0, 8) + '01') months.push(d.slice(0, 7));
+  const months = W.months();
   return {
     ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt,
     mon, moEnd, store: only ? only.name : '', storeList: STORES.map(s => s.name), months,
@@ -155,6 +155,7 @@ function zf(q) {
     ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt,
     T: A.T, PT: B.T, CH: topE(A.CH), PCH: Object.fromEntries(topE(B.CH)), RP: topE(A.RP, 8),
     stores, daily, dishes, recent, last: P.to, okAt: Date.parse(W.today() + 'T07:31:00+08:00'), err: '', store, storeList,
+    dn: daily.filter(x => x.n).length, pdn: dates(P.pf, P.pt).filter(d => list.some(s => (W.zfDay(s, d) || {}).n)).length, months: W.months(),
   };
 }
 
@@ -191,7 +192,7 @@ function tuan(q) {
     pos.T.mt += mt; pos.T.dy += dy; pos.stores.push({ store: r.store, mt, dy });
   }
   pos.stores.sort((a, b) => (b.mt + b.dy) - (a.mt + a.dy));
-  return { ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, P: C.P, PP: V.P, has: C.H, phas: V.H, stores, prods, daily: C.D, catalog, err: '', pos };
+  return { ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, P: C.P, PP: V.P, has: C.H, phas: V.H, stores, prods, daily: C.D, catalog, err: '', pos, months: W.months() };
 }
 
 /* 单店团购页（12-16 老板页加的「看一家店」）：格式照 bot/mkt/api.js 的 tuanStore */
@@ -252,7 +253,7 @@ function rep(q) {
   });
   list.sort((a, b) => b.t.localeCompare(a.t));
   const daily = P.days <= 62 ? dates(P.from, P.to).map(d => ({ d, n: STORES.reduce((t, s) => { const o = badOf(s, d); return t + (o ? o.dp + o.mt + o.dy + o.wm : 0); }, 0) })) : [];
-  return { ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, jybOk: true, stores, list: list.slice(0, 200), n: list.length, un: list.filter(b => b.replied === false).length, daily };
+  return { ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt, months: W.months(), txtFrom: '', jybOk: true, stores, list: list.slice(0, 200), n: list.length, un: list.filter(b => b.replied === false).length, daily };
 }
 
 module.exports = { biz, zf, tuan, tuanStore, rep, period };
