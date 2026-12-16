@@ -138,7 +138,7 @@
 - 评论采集：`comments/send-latest`（POST，把「评论总结」表最新一条再私聊老板一次）、`comments/word?post=帖子ID`（POST，导 Word 私聊老板；不带 post 就是最近总结的那条）。插件里暂时没有按钮调这两个，待确认。都有副作用，别并发调。
 - 聚光：`jg/status`（GET，授权状态，不含令牌）。巨量本地推：`oe/status`（GET，授权状态，不含令牌）。
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
-- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，12-16 起 biz 可带 store=店名 只算一家店、mode=month 按整月算，返回本期 + 对比期；对比期默认上一段同样天数，12-07 起可带 cf/ct 指定对比起止＝上周同期/上月同期/自定义，最多 120 天；`/api/zf` 还可带 store=店名只看一家店，返回 storeList）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。攻略平台「补登飞书」POST `/cockpit/gl/api/batch/<批次>/rereg {no, type?}`（只老板，12-07）：按链接找到飞书原来那一行补 笔记类型/城市/门店/合作码/后交的小红书链接，找不到那一行就不写。
+- 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，12-16 起 biz 可带 store=店名 只算一家店、mode=month 按整月算，6 个都多返回 months＝有数的月份名单，返回本期 + 对比期；对比期默认上一段同样天数，12-07 起可带 cf/ct 指定对比起止＝上周同期/上月同期/自定义，最多 120 天；`/api/zf` 还可带 store=店名只看一家店，返回 storeList）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。攻略平台「补登飞书」POST `/cockpit/gl/api/batch/<批次>/rereg {no, type?}`（只老板，12-07）：按链接找到飞书原来那一行补 笔记类型/城市/门店/合作码/后交的小红书链接，找不到那一行就不写。
 - 小红书品牌词：`xhskw/need`、`xhskw/ingest`（插件）。营销部驾驶舱（12-08）：营销部账号登录后只能 GET `/cockpit/api/state|content|ads|tuan|zf` 和 `/cockpit/api/m/*`（bot/mkt/api.js：ranks、accounts、tuan?store=、dyvisit、xhskw 等，全部只读、不含营业额），别的接口 403；新加的老板接口也要挡 `who === 'mkt'`。`/cockpit/api/content` 多返回 `ranks`（播放榜 日/周/月）。
 - 投放效果（12-09）：`/cockpit/api/adfx?from=&to=&cf=&ct=`（GET，只老板；里面有营业额，运营、营销部都 403）。营销部那套只读接口 `/cockpit/api/m/*` 老板账号也能调了（12-09，内容 Agent 详情用 ranks、accounts，投放详情用 dyvisit、xhskw），运营账号照旧 403。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`、演示版 `/demo/`、`/demo/ops`、`/demo/case` 和 `/demo/api/*`（12-15 加 `/demo/api/case`，只返回 demo-case.js 里的数）。
@@ -599,6 +599,12 @@
 - 老板驾驶舱「经营」最上面两个下拉：门店、月份（月份只列有营业额的，`opsreport.months()`，10 分钟缓存）。选月份默认和上个月比、同比按去年同一个月；两个月天数不一样时多写一句按每天平均比。选一家店时合计、每天、菜只算这家，每家店的列表照旧全列并标亮这家。
 - `/cockpit/api/biz` 多收 `store`、`mode=month`；多返回 storeList、months、mon、moEnd、T.avg、T.avgWow、T.gd，`daily[].t` 那天没数时是 null。照旧只给老板（运营、营销部、投流都 403）。演示版 demo-details.js 的 biz() 跟着改了。
 - 开台、翻台、人均、菜品只有美团管家有，以前的月份只有门店日报：没有就写明没有，不写 0。一段里只有几天有管家数时，老板这页的人均、桌均只按那几天算；`opsreport.js` 原来的算法没动，所以运营驾驶舱、周报月报里这种时段的人均还是偏高，等林总说要不要一起改。
+
+### 2026-12-16 晚 另外 5 个 Agent 也能直接选月份（林总：都加上）
+- 老板驾驶舱的 内容、投放、口碑、团购、桌访 最上面都多一个「月份」下拉（和经营共用 `dqPick / dqMon / DQMS`），默认和上个月比，这个月没过完就比上个月同样几天。David 的投流页、营销部、运营驾驶舱没加。
+- 接口 `/cockpit/api/content|ads|tuan|zf|rep` 多返回 `months`（只列真有数的月份）；zf、rep 多 `dn / pdn`，ads 多 `tdn / tpdn`（两段各有几天有数），rep 多 `txtFrom`（差评原文从哪天开始收）。新加的字段里没有营业额。`opsreport.js` 只加了 `months('rep')`、`repDays()`，老算法没动；`adfx.js` 本地推在有数的第一天之前给 null，不再当 0。
+- 数没收全的月份写「先不比」和原因，没有数写「没有数」，不写 0。内容页账号明细和榜单只有最近 130 天，小红书搜索量按月只有最近 12 个月，抖音热搜词、门店页流量不跟着月份走。
+- 口碑「近30天」顺带改对：两段里只有一段有差评原文时，只比门店日报报的条数（原来会虚高）。细节见 CLAUDE.md 第 6 节。
 
 ### 2026-12-16 老板 AI 驾驶舱更新（林总：看看 David、洛琳的有什么好的点，再把案例链路 DEMO 里值得学的搬进来）
 - 首页 CEO 框里加「从发内容到营业额」五步 + 「今天先做这几件」 + 「数据到哪天」；投放详情「投放效果」最上面加「这段时间的投放，值不值」。算法在 `bot/lib/bossloop.js`，`/cockpit/api/state` 多一个 `loop`、`/cockpit/api/adfx` 多一个 `vd`，**都只给老板**：营销部（mkt）、投流（ad）两个账号的 state 里 loop 是 null，adfx 给投流账号时不带 vd，运营 403。以后 state 加新字段要记得在这两段里置空。
