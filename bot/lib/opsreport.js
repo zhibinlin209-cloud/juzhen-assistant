@@ -97,9 +97,9 @@ function createOpsReport({ gj, store, chat, log, dyl }) {
     const GC = new Map(); const gd = d => { if (!GC.has(d)) GC.set(d, gj.day(d)); return GC.get(d); };
     const days = (f, t) => { const a = []; for (let d = f; d <= t; d = addDays(d, 1)) a.push(d); return a; };
     function agg(s, f, t, full) {
-      const o = { store: s, src: '', total: 0, dine: 0, takeout: 0, tables: 0, guests: 0, orders: 0, discount: 0, n: 0, gjN: 0, tkN: 0, seatDays: 0, ftables: 0, refundAmt: null, refundCnt: null, giftAmt: null, giftManual: null, giftPromo: null, loss: null, lossN: 0, seg: null }; const dishes = {}, hrs = {}; let flip = [], meal = [], open = [], last = null;
+      const o = { store: s, src: '', total: 0, dine: 0, takeout: 0, tables: 0, guests: 0, orders: 0, discount: 0, n: 0, gjN: 0, gDine: 0, tkN: 0, seatDays: 0, ftables: 0, refundAmt: null, refundCnt: null, giftAmt: null, giftManual: null, giftPromo: null, loss: null, lossN: 0, seg: null }; const dishes = {}, hrs = {}; let flip = [], meal = [], open = [], last = null;
       for (const d of days(f, t)) {
-        const x = storeDay(gd(d), R, s, d); if (!x.src) continue; o.n++; if (x.src === '管家') o.gjN++;
+        const x = storeDay(gd(d), R, s, d); if (!x.src) continue; o.n++; if (x.src === '管家') { o.gjN++; o.gDine += x.dine || 0; }
         for (const k of ['total', 'dine', 'takeout', 'tables', 'guests', 'orders', 'discount']) o[k] += x[k] || 0; if (x.takeout != null) o.tkN++;
         if (x.seats && x.tables != null && x.src === '管家') { o.seatDays += x.seats; o.ftables += x.tables; o.seats = x.seats; }
         if (x.refund) { o.refundAmt = (o.refundAmt || 0) + (x.refund.amt || 0); o.refundCnt = (o.refundCnt || 0) + (x.refund.cnt || 0); if (full) for (const z of x.refund.top || []) { const q = (o._rt = o._rt || {})[z.name] = (o._rt || {})[z.name] || { name: z.name, cnt: 0, amt: 0 }; q.cnt += z.cnt; q.amt += z.amt; } }
@@ -153,7 +153,7 @@ function createOpsReport({ gj, store, chat, log, dyl }) {
       const wH = {}; if (ok(w)) for (const h of w.hours || []) wH[h.hh] = h; a.hoursCmp = (a.hours || []).map(h => ({ hh: h.hh, tables: h.tables, prev: wH[h.hh] ? wH[h.hh].tables : (ok(w) && (w.hours || []).length ? 0 : null), amt: h.amt, prevAmt: wH[h.hh] ? wH[h.hh].amt : null, flip: h.flip }));
       for (const h of (ok(w) ? w.hours || [] : [])) if (!a.hoursCmp.some(z => z.hh === h.hh)) a.hoursCmp.push({ hh: h.hh, tables: 0, prev: h.tables, amt: 0, prevAmt: h.amt, flip: 0 });
       a.prev = ok(w) ? { flip: w.flip, refundAmt: w.refundAmt, giftAmt: w.giftAmt, loss: w.loss, seg: w.seg, tables: w.tables, total: w.total, ftables: w.ftables, seatDays: w.seatDays, dine: w.dine } : null;
-      rows.push(Object.assign(a, { c: { total: cmp('total'), dine: cmp('dine'), takeout: cmp('takeout'), tables: cmp('tables'), guests: cmp('guests'), perCap: cmp('perCap'), tableAvg: cmp('tableAvg'), flip: cmpN('flip'), openRate: cmpN('openRate'), refund: cmpN('refundAmt'), gift: cmpN('giftAmt'), loss: cmpN('loss'), mealAmt: segC('meal', 'amt'), mealFlip: segC('meal', 'flip'), nightAmt: segC('night', 'amt'), nightFlip: segC('night', 'flip'), lunchAmt: segC('lunch', 'amt'), dinnerAmt: segC('dinner', 'amt') }, last: { wTotal: ok(w) ? w.total : null, yTotal: ok(y) ? y.total : null } }));
+      rows.push(Object.assign(a, { c: { total: cmp('total'), dine: cmp('dine'), takeout: cmp('takeout'), tables: cmp('tables'), guests: cmp('guests'), perCap: cmp('perCap'), tableAvg: cmp('tableAvg'), flip: cmpN('flip'), openRate: cmpN('openRate'), refund: cmpN('refundAmt'), gift: cmpN('giftAmt'), loss: cmpN('loss'), mealAmt: segC('meal', 'amt'), mealFlip: segC('meal', 'flip'), nightAmt: segC('night', 'amt'), nightFlip: segC('night', 'flip'), lunchAmt: segC('lunch', 'amt'), dinnerAmt: segC('dinner', 'amt') }, last: { wTotal: ok(w) ? w.total : null, yTotal: ok(y) ? y.total : null, wN: ok(w) ? w.n : null } }));
     }
     const has = rows.filter(r => !r.missing); const sum = (L, k) => L.reduce((t, r) => t + (r[k] || 0), 0);
     const T = { total: sum(has, 'total'), dine: sum(has, 'dine'), takeout: sum(has, 'takeout'), tables: sum(has, 'tables'), guests: sum(has, 'guests') };
@@ -252,6 +252,14 @@ function createOpsReport({ gj, store, chat, log, dyl }) {
     for (let k = days - 1; k >= 0; k--) { const d = addDays(end, -k); const G = gj.day(d); const o = { date: d }; for (const s of STORES) { const x = storeDay(G, R, s, d); o[short(s)] = x.total != null ? Math.round(x.total) : null; } out.push(o); }
     return out;
   }
-  return { daily, dailyData, rangeData, period, trend, STORES: STORES.map(short) };
+  /* 有营业额的月份（'2026-05' 这样，新的在前），老板驾驶舱经营详情「选月份」用（林总 12-16）：只认在营的店，10 分钟内不重复查 */
+  let MC = null;
+  function months() {
+    if (MC && Date.now() - MC.at < 600e3) return MC.list;
+    const S = new Set(), cur = addDays(ymd(Date.now()), -1).slice(0, 7);
+    try { if (store && store.ok) for (const r of store.raw(`SELECT "门店" AS s, strftime('%Y-%m', "日期" / 1000 + 28800, 'unixepoch') AS m FROM daily WHERE "总营业额" > 0 GROUP BY 1, 2`)) if (r.m && r.m <= cur && STORES.includes(canon(r.s))) S.add(r.m); } catch (e) { log && log('[运营报表] 有数的月份没列出来：' + e.message); }
+    if (S.size) S.add(cur); const list = [...S].sort().reverse(); MC = { at: Date.now(), list }; return list;
+  }
+  return { daily, dailyData, rangeData, period, trend, months, STORES: STORES.map(short) };
 }
 module.exports = { createOpsReport };

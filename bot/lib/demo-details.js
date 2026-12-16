@@ -34,14 +34,21 @@ const sumRev = (s, a, b) => {
 const ratio = (a, b) => b ? (a - b) / b : null;
 
 function biz(q) {
+  q = q || {};
   const P = period(q);
-  const lyF = addDays(P.from, -364), lyT = addDays(P.to, -364); /* 去年同期：往前 52 周，星期几对得上 */
-  const T = { total: 0, dine: 0, takeout: 0, tables: 0, guests: 0 }; let PTot = 0, LTot = 0;
+  /* 直接选门店（store=）、选月份（mode=month）：参数和返回格式跟 web.js 的 /api/biz 一样（12-16） */
+  const mon = q.mode === 'month' && P.from.slice(8) === '01' && P.from.slice(0, 7) === P.to.slice(0, 7), moEnd = mon && addDays(P.to, 1).slice(8) === '01';
+  const only = STORES.find(s => s.name === q.store) || null, LS = only ? [only] : STORES;
+  const y1 = d => { const y = +d.slice(0, 4) - 1, last = new Date(Date.UTC(y, +d.slice(5, 7), 0)).getUTCDate(); return `${y}-${d.slice(5, 7)}-${String(Math.min(+d.slice(8), last)).padStart(2, '0')}`; };
+  const lyF = mon ? y1(P.from) : addDays(P.from, -364), lyT = mon ? y1(P.to) : addDays(P.to, -364); /* 去年同期：往前 52 周，星期几对得上；选整月就是去年同一个月 */
+  const T = { total: 0, dine: 0, takeout: 0, tables: 0, guests: 0, avg: 0 }; let PTot = 0, LTot = 0, CW = 0, CY = 0, A0 = 0, A1 = 0;
   const rows = STORES.map(s => {
-    const c = sumRev(s, P.from, P.to), p = sumRev(s, P.pf, P.pt), l = sumRev(s, lyF, lyT);
-    T.total += c.total; T.dine += c.dine; T.takeout += c.takeout; T.tables += c.tables; T.guests += c.guests; PTot += p.total; LTot += l.total;
-    /* 对比期天数和本期不一样时按每天平均比 */
-    const wow = p.n ? ratio(c.total / c.n, p.total / p.n) : null, yoy = l.n ? ratio(c.total / c.n, l.total / l.n) : null;
+    const c = sumRev(s, P.from, P.to), p = sumRev(s, P.pf, P.pt), l = sumRev(s, lyF, lyT), on = LS.includes(s), ok = b => b.n && b.n >= Math.max(1, Math.round(c.n * 0.8));
+    const wow = ok(p) ? ratio(c.total, p.total) : null, yoy = ok(l) ? ratio(c.total, l.total) : null;
+    if (on) {
+      T.total += c.total; T.dine += c.dine; T.takeout += c.takeout; T.tables += c.tables; T.guests += c.guests; if (c.n) T.avg += c.total / c.n;
+      if (ok(p)) { PTot += p.total; CW += c.total; A0 += p.total / p.n; A1 += c.total / c.n; } if (ok(l)) { LTot += l.total; CY += c.total; }
+    }
     return {
       store: s.name, total: c.total, dine: c.dine, takeout: c.takeout, tables: c.tables, guests: c.guests,
       flip: c.n ? c.tables / s.seats / c.n : null, perCap: c.guests ? c.dine / c.guests : null, tableAvg: c.tables ? c.dine / c.tables : null,
@@ -51,21 +58,22 @@ function biz(q) {
       loss: r1(c.total * (0.0015 + seed('lsa', s.id, P.from, P.to) * 0.002)),
     };
   });
-  const pdays = nDays(P.pf, P.pt), ldays = nDays(lyF, lyT);
-  T.wow = PTot ? ratio(T.total / P.days, PTot / pdays) : null;
-  T.yoy = LTot ? ratio(T.total / P.days, LTot / ldays) : null;
+  T.wow = PTot ? ratio(CW, PTot) : null; T.yoy = LTot ? ratio(CY, LTot) : null; T.avgWow = A0 ? ratio(A1, A0) : null; T.gd = P.days;
   /* 卖得最多的菜：按每天客人数和菜的受欢迎程度算 */
   const top = W.DISHES.map(dish => {
     const w = 0.03 + seed('dpop', dish) * 0.12;
     let qty = 0;
-    for (const s of STORES) for (const d of dates(P.from, P.to)) { const r = W.rev(s, d); if (r) qty += r0(r.guests * w * W.noise(0.25, 'dq', dish, s.id, d)); }
+    for (const s of LS) for (const d of dates(P.from, P.to)) { const r = W.rev(s, d); if (r) qty += r0(r.guests * w * W.noise(0.25, 'dq', dish, s.id, d)); }
     return { name: dish, qty };
   }).sort((a, b) => b.qty - a.qty).slice(0, 12);
-  const daily = dates(P.from, P.to).map(d => ({ d, t: STORES.reduce((t, s) => t + ((W.rev(s, d) || {}).total || 0), 0) }));
+  const daily = dates(P.from, P.to).map(d => ({ d, t: LS.reduce((t, s) => t + ((W.rev(s, d) || {}).total || 0), 0) }));
+  const bi = biCompare(P); if (only) bi.rows = bi.rows.filter(x => x.store === only.name);
+  const months = []; for (let d = W.yesterday().slice(0, 8) + '01'; months.length < 24; d = addDays(d, -1).slice(0, 8) + '01') months.push(d.slice(0, 7));
   return {
     ok: true, from: P.from, to: P.to, days: P.days, pf: P.pf, pt: P.pt,
-    prevName: P.custom ? '对比期' : `前 ${P.days} 天`, lyName: '去年同期',
-    T, rows, top, daily, bi: biCompare(P), missing: [],
+    mon, moEnd, store: only ? only.name : '', storeList: STORES.map(s => s.name), months,
+    prevName: P.custom ? '对比期' : `前 ${P.days} 天`, lyName: moEnd ? '去年同月' : '去年同期',
+    T, rows, top, daily, bi, missing: [],
   };
 }
 
