@@ -38,7 +38,7 @@
 - `draft.js` 收稿；`creator.js` AI 写稿；`aistudio.js` AI 工作台；`cover.js` 封面。
 - `daily.js` / `dailyimport.js` 门店营业日报解析和历史导入；`store.js` 本地 SQLite（`data/xiju.db`）；`dbbackup.js` 每周备份；`dbmigrate.js` 飞书→本地库。
 - `tgt.js` 推广通报表入库（12-17 加 `ingestHist`：历史只进本地库，飞书只更新已有的行、不加行）；`adsweekly.js` 投放周报。
-- `tgthist.js` 推广通历史补数（12-17）：2025、2026 两年切成 8 个季度，每天那份拉完后一次给插件一份（`/lib/tgt/need` 的起止日期由它定），进度存 `data/tgt-hist.json`，都补好就不再做事。跟着开关 13 tgtAuto 走，不发消息。12-17 22:33 8 份已全部补完、逐月核对过，正常不会再派活；要重拉某一份，得在服务器上从进度文件的 done 里去掉那一份。
+- `tgthist.js` 推广通历史补数（12-17）：2025、2026 两年切成 8 个季度，每天那份拉完后一次给插件一份（`/lib/tgt/need` 的起止日期由它定），进度存 `data/tgt-hist.json`，都补好就不再做事。跟着开关 13 tgtAuto 走，不发消息。12-17 22:33 8 份已全部补完、逐月核对过，正常不会再派活；要重拉某一份，得在服务器上从进度文件的 done 里去掉那一份，再重启机器人（进度只在启动时读一次）。
 - `brief.js` 每日简报；`annual.js` 经营复盘；`deep.js` 深度分析；`hits.js` 爆款公式。
 - `ownlib.js` 自家内容库（插件只按链接读，**不走主页、不按标题搜**，读不了就列出来）。
 - `official.js` 两个抖音蓝 V + 视频号官方数据（插件同步）。
