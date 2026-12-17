@@ -110,7 +110,8 @@
   const O = { busy: false, log: [] };
   const olog = t => { O.log.unshift(new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '  ' + t); O.log = O.log.slice(0, 20); forceRender(); };
   async function bgTab(url, host) {
-    const tabs = await chrome.tabs.query({ url: `https://${host}/*` }); if (tabs.length) return { tab: tabs[0].id, own: false };
+    /* 放在后台被谷歌收起来（省内存）或冻住的页面不能用，在上面跑不了脚本 */
+    const tabs = (await chrome.tabs.query({ url: `https://${host}/*` })).filter(t => !t.discarded && !t.frozen && t.status !== 'unloaded'); if (tabs.length) return { tab: tabs[0].id, own: false };
     const w = await chrome.windows.create({ url, focused: false, width: 1200, height: 860, type: 'normal' }); const t = w.tabs[0].id; await waitLoad(t, 30000); await sleep(4000); return { tab: t, own: true, win: w.id };
   }
   async function syncDouyin(auto) {
@@ -407,22 +408,32 @@
   const GJ = { busy: false, log: [], last: '' };
   const gjlog = t => { GJ.log.unshift(new Date().toLocaleTimeString('zh-CN', { hour12: false }) + '  ' + t); GJ.log = GJ.log.slice(0, 12); forceRender(); };
   async function autoGj(force) {
-    if (GJ.busy || TG.busy) return; let need; try { need = await srv('/lib/gj/need' + (force ? '?force=1' : '')); } catch (e) { if (force) gjlog('✗ ' + e.message); return; }
+    if (GJ.busy || TG.busy) return; let dev = null; try { dev = await devInfo(); } catch (e) { }
+    const me = { dev: dev ? dev.id : '', v: chrome.runtime.getManifest().version }; /* 带上这台电脑的编号：几台电脑都装了插件，哪台没登录只让哪台歇着 */
+    let need; try { need = await srv(`/lib/gj/need?dev=${me.dev}&v=${me.v}${force ? '&force=1' : ''}`); } catch (e) { if (force) gjlog('✗ ' + e.message); return; }
     const rd = need.refundDays || []; if (!need.need || !((need.days || []).length || rd.length)) { if (force) gjlog('今天的数据已经拿过了'); return; }
-    GJ.busy = true; forceRender(); let bt = null;
+    GJ.busy = true; forceRender(); let w = null;
+    const lim = (p, ms, m) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(m)), ms))]), put = o => srv('/lib/gj/ingest', Object.assign({}, me, o));
+    const stop = async er => { er = /no tab|no window|closed|removed/i.test(er) ? '查到一半窗口被关掉了' : /cannot access|error page/i.test(er) ? '美团管家的页面没打开（多半是当时网络不通）' : er; gjlog('✗ ' + er); try { await put({ err: er }); } catch (e) { } }; /* 没查成一定告诉服务器为什么，以前中途出错是不说的，驾驶舱只好瞎猜 */
     try {
       gjlog(need.days.length ? `打开美团管家，查 ${need.days.join('、')} 的营业数据…` : `打开美团管家，补 ${rd.length} 天的退菜、赠菜数据…`);
-      bt = await bgTab('https://pos.meituan.com/web/report/businessIndex#/rms-report/businessIndex', 'pos.meituan.com');
-      await sleep(3000); const tb = await chrome.tabs.get(bt.tab).catch(() => ({}));
-      if (!/^https:\/\/pos\.meituan\.com\/web\//.test(tb.url || '')) { const er = '没登录美团管家（页面跳到了登录页）：请在这个浏览器打开 pos.meituan.com 登录'; gjlog('✗ ' + er); try { await srv('/lib/gj/ingest', { err: er }); } catch (e) { } return; }
-      await chrome.scripting.executeScript({ target: { tabId: bt.tab }, world: 'MAIN', files: ['gjrun.js'] });
-      const [r] = await chrome.scripting.executeScript({ target: { tabId: bt.tab }, world: 'MAIN', args: [need.days, need.tpl || null, rd], func: async (days, tpl, rd) => { try { return await window.__rmGjRun(days, tpl, rd); } catch (e) { return { error: String(e && e.message || e) }; } } });
-      const d = (r && r.result) || { error: '页面没响应' };
-      if (d.error) { gjlog('✗ ' + d.error); try { await srv('/lib/gj/ingest', { err: d.error }); } catch (e) { } return; }
-      const j = await srv('/lib/gj/ingest', { days: d.days, errors: d.errors, missing: d.missing, tpl: need.wantTpl ? d.tpl : undefined });
-      GJ.last = need.days.length ? need.days[need.days.length - 1] : GJ.last; gjlog(`✓ 已交给机器人：${j.text || (d.days.length + ' 天')}${d.errors.length ? '；有 ' + d.errors.length + ' 项没查到：' + d.errors.slice(0, 2).join('；') : ''}`); if (force) toast('美团管家数据已入库');
-    } catch (e) { gjlog('✗ ' + e.message); }
-    finally { try { if (bt && bt.own) await chrome.windows.remove(bt.win); } catch (e) { } GJ.busy = false; forceRender(); }
+      /* 每次自己新开一个后台窗口，不借用已经开着的美团管家页面：放后台久了会被谷歌收起来，在上面查不了（12-14 到 12-16 断数就是碰到这种页面） */
+      w = await lim(chrome.windows.create({ url: 'https://pos.meituan.com/web/report/businessIndex#/rms-report/businessIndex', focused: false, width: 1200, height: 860, type: 'normal' }), 60e3, '美团管家的窗口 1 分钟没打开');
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(7000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!/^https:\/\/pos\.meituan\.com\/web\//.test(tb.url || '')) return await stop('没登录美团管家（页面跳到了登录页）：请在这个浏览器打开 pos.meituan.com 登录');
+      await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['gjrun.js'] }), 60e3, '美团管家页面 1 分钟没响应');
+      /* 一天一天查、查完一天交一天：中途出错，前面查到的不白查 */
+      const jobs = (need.days || []).map(d => [[d], []]).concat(rd.length ? [[[], rd]] : []), texts = [], miss = []; let tplSent = false;
+      for (const [ds, rs] of jobs) {
+        const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [ds, need.tpl || null, rs], func: async (days, tpl, rd) => { try { return await window.__rmGjRun(days, tpl, rd); } catch (e) { return { error: String(e && e.message || e) }; } } }), (ds.length ? 10 : 15) * 60e3, `查${ds[0] ? ' ' + ds[0] : '退菜'}的时候美团管家页面好几分钟没响应`);
+        const d = (r && r.result) || { error: '页面没响应' }; if (d.error) return await stop(d.error);
+        const j = await put({ days: d.days, errors: d.errors, missing: d.missing, tpl: need.wantTpl && !tplSent ? d.tpl : undefined }); tplSent = true; miss.push(...(d.errors || []));
+        if (ds[0] && !(d.days || []).some(x => (x.index || []).length || (x.channel || []).length) && (d.errors || []).length) { gjlog(`✗ ${ds[0]} 没查到：${d.errors.slice(0, 2).join('；')}（过 50 分钟再试）`); return; }
+        if (j.days) { texts.push(ds[0]); GJ.last = ds[0]; } else if (j.text) texts.push(j.text);
+      }
+      gjlog(`✓ 已交给机器人：${texts.join('、') || '没有新数据'}${miss.length ? '；有 ' + miss.length + ' 项没查到：' + miss.slice(0, 2).join('；') : ''}`); if (force) toast('美团管家数据已入库');
+    } catch (e) { await stop(e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } GJ.busy = false; forceRender(); }
   }
   setTimeout(() => autoGj(), 2 * 60e3); setInterval(() => autoGj(), 5 * 60e3); // 服务器按北京时间早上 6 点起放行
 
