@@ -49,7 +49,7 @@
 - `web.js` 驾驶舱和全部 `/lib/*` 接口。
 - `xlsx.js` / `xlsxwrite.js` 极简 xlsx 读写；`docxwrite.js` 极简 Word(docx) 写出（复用 xlsxwrite 的 zip）。
 - `cmtlib.js` 评论采集：插件交来的小红书/抖音评论写进营销部表格「评论采集」表（帖子ID+评论ID 去重，单条最多 30000 条评论），DeepSeek 总结写「评论总结」表，总结做完自动私聊老板一份；`exportWord` 把某个帖子（默认最近总结的那条）的 AI 总结 + 全部评论原文（主评论按点赞排序，回复按「回复给」缩进挂在下面，挂不上的列在最后）导成 Word 私聊老板。目前没有功能开关（待确认要不要加）。
-- `gj.js` 美团管家每日数据：插件早上 6 点后在老板浏览器里查「营业指标统计 / 渠道营业统计 / 菜品销售统计 / 时段开台分析」，交到 `/lib/gj/need`、`/lib/gj/ingest`，每天一个文件 `data/gj/日期.json`；6:50 昨天的管家数据还没进来就私聊老板一次（`bot/index.js`）；双系统门店（名字带空格那套）读的时候合并。查询模板存在 pos.meituan.com 的本机存储（`__rm_tpl_*`），服务器备份 `data/gj-tpl.json`（不进仓库）。插件端代码 `extension/gjrun.js`（注入页面、走美团自己的请求签名）。另有美团经营宝（`extension/jybrun.js`，早上 6 点后、`/lib/jyb/need|ingest`，存 `data/jyb/`）：各店昨天流量 + 「商圈同行店均/标杆店均」、点评和美团差评原文、上周新老客（顾客分析只有按周/月）。
+- `gj.js` 美团管家每日数据：插件早上 6 点后在老板浏览器里查「营业指标统计 / 渠道营业统计 / 菜品销售统计 / 时段开台分析」，交到 `/lib/gj/need`、`/lib/gj/ingest`，每天一个文件 `data/gj/日期.json`；6:50 昨天的管家数据还没进来就私聊老板一次（`bot/index.js`）；双系统门店（名字带空格那套）读的时候合并。12-17 起装了插件的几台电脑各记各的失败时间（`st.devs`，一台没登录不再拖着别的一起等 50 分钟），`why()` 说清数断在哪；只有全都没登录才提示去登录。查询模板存在 pos.meituan.com 的本机存储（`__rm_tpl_*`），服务器备份 `data/gj-tpl.json`（不进仓库）。插件端代码 `extension/gjrun.js`（注入页面、走美团自己的请求签名）。另有美团经营宝（`extension/jybrun.js`，早上 6 点后、`/lib/jyb/need|ingest`，存 `data/jyb/`）：各店昨天流量 + 「商圈同行店均/标杆店均」、点评和美团差评原文、上周新老客（顾客分析只有按周/月）。
 - `jg.js` 小红书聚光 Marketing API 授权：老板在经营日报群发「聚光密钥 应用ID 密钥」→ 存 `data/jg-app.json`（600 权限）；聚光品牌主账号打开授权链接点确认 → `/cockpit/xhs/callback?auth_code=…&state=应用ID` 换 access_token（1 天）/refresh_token（30 天）存 `data/jg-tokens.json`，每小时检查、2 小时内过期就自动续，refresh 过期私聊老板重新授权。`jg.token()` 给后面拉报表/建计划用（优先品牌开发者应用）。授权链接 scope：report_service、ad_query、ad_manage、account_manage。
 - `tgtlive.js` 推广通小时数据（开关 27 tgtLive）：插件（extension/ownlib.js 的 autoTgtLive，2.26.0 起）北京时间 9:00–24:00 每 55 分钟开一次推广列表页（midas.dianping.com …promo-list.html），从页面资源记录里拿 clientKey，POST `/shopdiy/promotion/cpc/ajax/paginateQueryPlanAndLaunch` 读「今日」各计划实时数据（花费/商户浏览量/点击/点击均价/团购订单量/曝光，平台 5 分钟更新）+ 日预算、状态、时段、人群溢价，再读 `queryCpcDataOverview` → `/lib/tgt/live/ingest`，存 `data/tgtlive/日期.json`。**林总 2026-11-26 定：小时数据先只存不发，试几天看有没有用**（主要用途是以后按月做投放时段分析）。只私聊林总三件事：每天第一次快照和昨天比计划设置有变化；17 点后第一次快照里预算已花 ≥70% 的计划（晚市前可能断档）；**余额提醒**（插件 2.26.1 起每次顺带读 `/shopdiy/common/ajax/queryFinanceInfo` 的余额、今日/昨日消耗、抵用券）：可用天数 = 余额 ÷ 近 7 天日均花费，≤7 天、≤3 天、余额不够今天剩余预算 三档，每档一天最多一次。注意余额提醒依赖老板电脑和插件在跑。出价不在这个接口里，暂未读。`/lib/tgt/live`（GET）看今天的快照和小结。
 - `tgtbudget.js` 推广通预算对照（开关 28 tgtBudget）：推广通日报表入库后（afterTgt → tgtBudgetCheck，读私密表「推广通数据」）每天对各店月上限：已超、按近 7 天速度月底会超 95%、停投店昨天还在花 → 私聊林总（没事不发）；周一：上周 vs 前一周花费、7 日团购单、每单成本，按《推广通预算调整监测机制_2026Q4》规则「每单成本涨 ≥30% 且两周各 ≥10 单」预警，单数不够只观察；1 号：上月各店花费 vs 上限。月上限默认写在代码 CAPS0（水东街 6000、华强北 10000、前海HOP 5000、江南西 6000、玖洲道 8000、白石洲 8000，其余 0=停投，合计 4.3 万），可用 `data/tgt-caps.json` 覆盖。监测节奏（林总 2026-11-26 定）：推广通不按小时做决定；日看异常、周调计划、月定预算；所有提醒只发林总。
@@ -135,7 +135,7 @@
 ## 5. 主要接口（都在 `/cockpit/lib/...`，要 `x-rm-key`）
 
 - 给 Codex 的营销数据：`mkt/tables`、`mkt/rows?name=&days=`（行里带 `_files` 图片链接）、`mkt/file?u=`、`mkt/snap?date=`、`mkt/candidates`（写 AI-投放候选）、`mkt/write`（只能写「AI-投放候选」「投放实验记录」，不能写 决定/审批人/追加金额/人工原因 这类审批字段）、`mkt/export?name=`（导 Excel 私聊老板）。私密表、敏感字段（密码、手机、银行、身份证、营收等）被服务器拦截。老板登录驾驶舱后，同一浏览器里 GET `mkt/tables`、`mkt/rows`、`mkt/file`、`mkt/snap`、`log`、`chatmsgs` 不带钥匙也能只读（其他接口仍要钥匙）。
-- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）、`bp/*`（爆品库：list、ingest、need、round、blocked、dev、addq、q、prods、status、kwstats、taxo、star、tag、hide、add、note/<id>、img/<id>/<f>，web.js 里一行 `p.startsWith('/lib/bp/')` 转给 bplib.api）。
+- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家；插件 2.33.7 起带电脑编号 dev 和版本号 v）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）、`bp/*`（爆品库：list、ingest、need、round、blocked、dev、addq、q、prods、status、kwstats、taxo、star、tag、hide、add、note/<id>、img/<id>/<f>，web.js 里一行 `p.startsWith('/lib/bp/')` 转给 bplib.api）。
 - 评论采集：`comments/send-latest`（POST，把「评论总结」表最新一条再私聊老板一次）、`comments/word?post=帖子ID`（POST，导 Word 私聊老板；不带 post 就是最近总结的那条）。插件里暂时没有按钮调这两个，待确认。都有副作用，别并发调。
 - 聚光：`jg/status`（GET，授权状态，不含令牌）。巨量本地推：`oe/status`（GET，授权状态，不含令牌）。
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
@@ -206,6 +206,8 @@
 - 门店目标待老板确认；派稿原稿回填自家内容库（可选）。
 
 ## 10. 更新记录
+
+- 2026-12-17（上午）：美团管家停在 12/13（林总：谷歌里明明登录着）。原因是插件借用已经开着的管家页面，页面放后台被谷歌收起来后查不了、又不报错；插件 2.33.7 改成每次自己新开窗口、没查成一定报原因，服务器按电脑分开记。「数据到哪天」和提醒私聊：只有真的没登录才叫去登录。各台电脑的插件要更新到 2.33.7 才彻底好。细节见 CLAUDE.md 第 6 节。
 
 - 2026-12-17：自动核对 12-16 的代码改动（老板驾驶舱首页三块、投放结论、6 个详情选月份当天已写进文末）：补上案例链路页改版和新文件 casechain.js，第 5、6、9 节补投流账号看投放效果的范围、state 新字段要置空、两条待办。
 
