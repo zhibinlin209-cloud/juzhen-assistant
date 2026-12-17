@@ -20,11 +20,11 @@ const SF = ['tgt', 'imp', 'clk', 'tviews', 'torders', 'mtView', 'mtVisit', 'mtBu
 function adfx({ from, to, pf, pt, rows, oe, jgd, gj, dyl, tuan, xhskw, ops }) {
   const safe = (f, dflt) => { try { const v = f(); return v == null ? dflt : v; } catch (e) { return dflt; } };
   /* 推广通：按天、按店 */
-  const TG = {}; let tgtLast = '';
-  for (const r of rows || []) { if (!r || !r.ds || !r.store || CLOSED.test(r.store)) continue; if (r.ds > tgtLast) tgtLast = r.ds; if ((r.ds < from || r.ds > to) && (r.ds < pf || r.ds > pt)) continue; (TG[r.ds] = TG[r.ds] || []).push(r); }
+  const TG = {}; let tgtLast = ''; const closed = { c: 0, p: 0 }, cn = new Set(), sd = { c: [new Set(), new Set()], p: [new Set(), new Set()] }, share = x => x[0].size ? r2(x[1].size / x[0].size) : 0; /* closed = 已闭店那几家在这两段里花过的推广通：不算进来，但页面上要写明另有多少（林总 12-17 补了两年历史，以前的月份它们还开着） */
+  for (const r of rows || []) { if (!r || !r.ds || !r.store) continue; if (CLOSED.test(r.store)) { if (r.spend > 0) { if (r.ds >= from && r.ds <= to) { closed.c += r.spend; cn.add(r.store); } else if (r.ds >= pf && r.ds <= pt) closed.p += r.spend; } continue; } if (r.ds > tgtLast) tgtLast = r.ds; if ((r.ds < from || r.ds > to) && (r.ds < pf || r.ds > pt)) continue; (TG[r.ds] = TG[r.ds] || []).push(r); if (r.spend > 0) { const q = sd[r.ds >= from && r.ds <= to ? 'c' : 'p']; q[0].add(r.ds); if (r.a30 === false) q[1].add(r.ds); } } /* sd：团购单有多少天只能按「当天下单」算（平台 2025-02-28 以前没有 30 日归因），两段不一样就不比单数 */
   /* 本地推 / 巨量营销 / 聚光：各自的 summary 里有这一段每天的合计 */
-  const oeOf = (a, b) => { const o = {}; const s = safe(() => oe && oe.summary(a, b, a, b), null); if (s && s.ok) { for (const x of s.daily || []) o[x.d] = s.first && x.d < s.first ? { ad: 0 } /* 本地推的数是从 first 那天才开始拉的：更早的是不知道，不是没花（12-16） */ : { oe: r2(x.cost), oeShow: x.show || 0, oeClick: x.click || 0, oeConv: x.conv || 0, ad: 0 }; if (s.ad && s.ad.ok) for (const x of s.ad.daily || []) (o[x.d] = o[x.d] || { ad: 0 }).ad = r2(x.cost); } return { o, ok: !!(s && s.ok), last: (s && s.last) || '', lastCost: (s && s.lastCost) || '' }; };
-  const jgOf = (a, b) => { const o = {}; const s = safe(() => jgd && jgd.summary(a, b, a, b), null); if (s && s.ok) for (const x of s.daily || []) o[x.d] = { jg: r2(x.cost), jgShow: x.show || 0, jgClick: x.click || 0 }; return { o, ok: !!(s && s.ok), last: (s && s.last) || '' }; };
+  const oeOf = (a, b) => { const o = {}; const s = safe(() => oe && oe.summary(a, b, a, b), null); if (s && s.ok) { for (const x of s.daily || []) o[x.d] = s.first && x.d < s.first ? {} /* 本地推、巨量营销的数是从 first 那天才开始拉的：更早的是不知道，不是没花（12-16） */ : { oe: r2(x.cost), oeShow: x.show || 0, oeClick: x.click || 0, oeConv: x.conv || 0, ad: 0 }; if (s.ad && s.ad.ok) for (const x of s.ad.daily || []) if (!(s.first && x.d < s.first)) (o[x.d] = o[x.d] || { ad: 0 }).ad = r2(x.cost); } return { o, ok: !!(s && s.ok), last: (s && s.last) || '', lastCost: (s && s.lastCost) || '' }; };
+  const jgOf = (a, b) => { const o = {}; const s = safe(() => jgd && jgd.summary(a, b, a, b), null); if (s && s.ok) for (const x of s.daily || []) if (!(s.first && x.d < s.first)) o[x.d] = { jg: r2(x.cost), jgShow: x.show || 0, jgClick: x.click || 0 }; return { o, ok: !!(s && s.ok), last: (s && s.last) || '' }; };
   /* 营业额：一天里报上来的店比平时少、管家那天的数又还没进来，就是还没收全（凌晨看昨天，常常只有一两家店交了日报：12-09 凌晨线上 12/08 只有 2 万多，画进图里像暴跌），这一天先不算 */
   const revL = (a, b) => { const n = Math.round((Date.parse(b) - Date.parse(a)) / 864e5) + 1; return safe(() => ops && ops.trend ? ops.trend(Math.min(n, 120), b) : [], []).map(x => ({ d: x.date, v: Object.entries(x).filter(([k, y]) => k !== 'date' && y != null).map(([, y]) => y) })); };
   const RL = { C: revL(from, to), P: revL(pf, pt) }, revFull = Math.max(0, ...RL.C.concat(RL.P).map(x => x.v.length));
@@ -67,7 +67,7 @@ function adfx({ from, to, pf, pt, rows, oe, jgd, gj, dyl, tuan, xhskw, ops }) {
   const C = span(from, to, 'C'), P = span(pf, pt, 'P');
   const names = Object.keys(Object.assign({}, S.C, S.P));
   const stores = names.map(k => { const c = S.C[k] || null, p = S.P[k] || null; for (const x of [c, p]) if (x) { x.tgt = r2(x.tgt); x.mtAmt = r2(x.mtAmt); x.dyAmt = r2(x.dyAmt); } return { store: k, c, p }; }).sort((a, b) => ((b.c && b.c.tgt) || 0) - ((a.c && a.c.tgt) || 0) || ((b.c && b.c.mtVisit) || 0) - ((a.c && a.c.mtVisit) || 0));
-  return { ok: true, from, to, pf, pt, days: C.out.length, daily: C.out, pdaily: P.out, stores, cover, last: { tgt: tgtLast, oe: C.OE.last, oeCost: C.OE.lastCost, jg: C.JG.last, dyl: safe(() => dyl.status().last, ''), dylErr: safe(() => dyl.status().err, '') } };
+  return { ok: true, from, to, pf, pt, days: C.out.length, daily: C.out, pdaily: P.out, stores, closed: { c: r2(closed.c), p: r2(closed.p), n: cn.size }, same: { c: share(sd.c), p: share(sd.p) }, cover, last: { tgt: tgtLast, oe: C.OE.last, oeCost: C.OE.lastCost, jg: C.JG.last, dyl: safe(() => dyl.status().last, ''), dylErr: safe(() => dyl.status().err, '') } };
 }
 
 module.exports = { adfx };

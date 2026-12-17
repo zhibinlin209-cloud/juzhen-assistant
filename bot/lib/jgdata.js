@@ -53,7 +53,7 @@ function createJgData({ jg, dataDir, log }) {
         for (const a of advs) {
           const adv = a.id; D.accts[String(adv)] = { name: a.name || String(adv) };
           /* 账户、计划按天：第一次补 90 天（按 30 天一段拉），之后近 3 天 */
-          const spans = []; if (first) { for (let s = bj(-90); s <= y; s = addD(s, 30)) { const e = addD(s, 29) < y ? addD(s, 29) : y; spans.push([s, e]); } } else spans.push([bj(-3), y]);
+          const spans = []; if (first) { D.from = bj(-90); for (let s = bj(-90); s <= y; s = addD(s, 30)) { const e = addD(s, 29) < y ? addD(s, 29) : y; spans.push([s, e]); } } else spans.push([bj(-3), y]);
           for (const [s, e] of spans) {
             for (const r of await report('account', T.access_token, adv, s, e)) { const d = dayOf(r); if (!d) continue; (D.days[d] = D.days[d] || {})[String(adv)] = pick(r); n++; }
             const byDay = {}; for (const r of await report('campaign', T.access_token, adv, s, e)) { const d = dayOf(r); if (!d) continue; (byDay[d] = byDay[d] || []).push(Object.assign({ id: String(r.campaign_id || ''), name: r.campaign_name || '' }, pick(r))); }
@@ -85,7 +85,8 @@ function createJgData({ jg, dataDir, log }) {
     const grp = (src, keyOf, nameOf) => { const G = {}; for (const [d, o] of Object.entries(src)) { if (d < from || d > to) continue; for (const L of Object.values(o)) for (const x of L) { const k = keyOf(x); G[k] = G[k] || Object.assign({ name: nameOf(x) }, z()); add(G[k], x); } } return Object.values(G).filter(x => x.cost > 0).sort((a, b) => b.cost - a.cost); };
     let last = ''; for (const d of Object.keys(D.days)) if (d > last) last = d;
     const months = [...new Set(Object.entries(D.days).filter(([, o]) => Object.values(o).some(r => r.cost > 0)).map(([d]) => d.slice(0, 7)))]; /* 有花费的月份，投放详情「选月份」用（12-16） */
-    return { ok: true, at: D.at, last, months, C, P, daily, camp: grp(D.camp, x => x.id || x.name, x => x.name || x.id).slice(0, 15), kw: grp(D.kw, x => x.kw, x => x.kw).slice(0, 20), accts: Object.values(D.accts).map(a => a.name), pull: lastPull };
+    const first = D.from || '2026-09-09'; /* 数从哪天开始有：第一次拉的时候往前补了 90 天（线上是 12-08 拉的，那时没记下来），更早的是不知道，不是没花（12-17） */
+    return { ok: true, at: D.at, last, first, months, C, P, daily, camp: grp(D.camp, x => x.id || x.name, x => x.name || x.id).slice(0, 15), kw: grp(D.kw, x => x.kw, x => x.kw).slice(0, 20), accts: Object.values(D.accts).map(a => a.name), pull: lastPull };
   }
 
   setInterval(() => {

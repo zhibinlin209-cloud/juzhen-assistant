@@ -60,6 +60,20 @@ function createTgt({ cfg, api, log, store }) {
     const dset = new Set(list.map(o => bjDay(o.ts)));
     return Object.assign({ rows: list.length, added: add.length, updated: upd.length, days: dset.size, lastDay: Math.max(...dset) }, analyze(list.concat(ex.map(x => ({ ts: x.f['日期'], store: val(x.f['门店']), storeId: val(x.f['门店ID']), 花费: +x.f['花费'] || 0, 团购订单量: +x.f['团购订单量'] || 0, 商户浏览量: +x.f['商户浏览量'] || 0 })))));
   }
+  /* 补历史用（tgthist.js，林总 12-17 要去年和今年全年的）：整份存进本地库；飞书那张表每次入库都要整张读一遍，行数不能一直加，所以只把飞书里本来就有的那些行更新成平台现在的数（不更新的话，每晚 04:10 从飞书同步进库时又会变回旧的），飞书没有的行不往里加。
+   * 平台从 2025-02-28 起才有 7/15/30 日归因，更早的报表里一律写 0（12-17 把两年的报表逐天看过）：那些天存成「没有」，不然驾驶舱会当成一单都没带来 */
+  const CRED = DATA.map(x => x[0]).filter(c => /^(7|15|30)日/.test(c)), CRED0 = '2025-02-28';
+  async function ingestHist(buf, from, to) {
+    if (!store || !store.ok) throw new Error('本地库用不了');
+    const dsOf = ts => new Date(ts + TZ).toISOString().slice(0, 10), all = parseTgt(buf); if (!all) throw new Error('报表格式没认出来');
+    const L = all.filter(o => o.storeId && dsOf(o.ts) >= from && dsOf(o.ts) <= to); if (!L.length) throw new Error('报表里没有这段日期的数');
+    const now = Date.now(), rows = L.map(o => { const f = { 日期: o.ts, 门店: o.store, 门店ID: o.storeId, 录入时间: now }, none = dsOf(o.ts) < CRED0; for (const [c] of DATA) if (o[c] !== null && !(none && CRED.includes(c))) f[c] = o[c]; return f; });
+    const key = (ts, id) => `${bjDay(ts)}|${id}`, ex = new Map((await existing()).filter(x => x.f['日期']).map(x => [key(x.f['日期'], val(x.f['门店ID'])), x]));
+    const upd = []; for (const f of rows) { const x = ex.get(key(f.日期, f.门店ID)); if (x && DATA.some(([c]) => f[c] !== undefined && (x.f[c] === undefined || x.f[c] === null || +x.f[c] !== f[c]))) upd.push({ record_id: x.id, fields: f }); }
+    if (upd.length) { const A = app(), T = await table(); for (let i = 0; i < upd.length; i += 400) await api.call('POST', `/bitable/v1/apps/${A}/tables/${T}/records/batch_update`, { records: upd.slice(i, i + 400) }); }
+    const n0 = store.count('tgt'); if (store.upsertTgts(rows) !== rows.length) throw new Error('没全写进本地库');
+    return { rows: rows.length, added: store.count('tgt') - n0, updated: upd.length, days: new Set(L.map(o => o.ts)).size, spend: Math.round(rows.reduce((t, f) => t + (f.花费 || 0), 0) * 100) / 100 };
+  }
   // 最新一天：各店花费 vs 前 3 周同一天平均，掉一半以上提醒（可能余额不足或计划被停）
   function analyze(all) {
     const byKey = new Map(); all.forEach(o => { if (o.ts) byKey.set(`${bjDay(o.ts)}|${o.storeId}`, o); });
@@ -74,7 +88,7 @@ function createTgt({ cfg, api, log, store }) {
     const tot = k => Math.round(day.reduce((s, o) => s + (o[k] || 0), 0));
     return { last: new Date(last * DAY).toISOString().slice(5, 10).replace('-', '/'), spend: tot('花费'), orders: tot('团购订单量'), views: tot('商户浏览量'), flags };
   }
-  return { ingest, existing, analyze, parseTgt };
+  return { ingest, ingestHist, existing, analyze, parseTgt };
 }
 
 function replyForTgt(r) {

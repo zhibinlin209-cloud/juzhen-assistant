@@ -82,7 +82,15 @@ function createBrief({ cfg, api, log, llm, store }) {
       if (name === (cfg.dailyTable || '经营日报数据')) return store.queryDaily({});
       if (name === '推广通数据') return store.queryTgt({});
     }
-    const all = await tables(app); const t = all.find(x => x.name === name) || all.find(x => nk(x.name) === nk(name)); return t ? rows(app, t.table_id) : null; }
+    const all = await tables(app); const t = all.find(x => x.name === name) || all.find(x => nk(x.name) === nk(name)); const R = t ? await rows(app, t.table_id) : null;
+    /* 推广通两年的历史只在本地库里（林总 12-17，tgthist.js）：库的核对没过、退回读飞书时，飞书没有的那些天从库里补上 */
+    if (name === '推广通数据' && store && store.ok && dbOn(cfg)) { const k = f => `${typeof f['日期'] === 'number' ? bjDay(f['日期']) : ''}|${canon(val(f['门店']))}`, has = new Set((R || []).map(k)); return (R || []).concat(store.queryTgt({}).filter(f => !has.has(k(f)))); }
+    return R; }
+  /* 给驾驶舱页面按时段看的明细（推广通每店每天、每条内容）几千行，挂在 F 上但不进 JSON：写简报时整份 F 会交给 AI，带着它们材料太长，核对数字也形同虚设（12-17 推广通补了两年历史时发现） */
+  const hide = (F, k, v) => Object.defineProperty(F, k, { value: v, enumerable: false, writable: true, configurable: true });
+  const tgtRow = f => ({ d: typeof f['日期'] === 'number' ? bjDay(f['日期']) : null, store: canon(val(f['门店'])), spend: num(f['花费']) || 0, orders: (f['30日团购订单数'] !== undefined && f['30日团购订单数'] !== null) ? (num(f['30日团购订单数']) || 0) : (num(f['团购订单量']) || 0), orders0: num(f['团购订单量']) || 0, a30: f['30日团购订单数'] !== undefined && f['30日团购订单数'] !== null, views: num(f['商户浏览量']) || 0, imp: num(f['曝光']) || 0, clk: num(f['点击']) || 0 });
+  const withDs = L => L.map(r => Object.assign({ ds: new Date(r.d * DAY).toISOString().slice(0, 10) }, r));
+  async function tgtRows() { return withDs(((await table(await appOf(cfg.dailyBaseUrl), '推广通数据')) || []).map(tgtRow).filter(r => r.d !== null)); } /* 只把推广通明细重读一遍（补历史时存好一份就刷新一次，不用整份重算） */
   // ---------- 1. 程序算数字 ----------
   async function facts(now) {
     now = now || Date.now();
@@ -121,8 +129,8 @@ function createBrief({ cfg, api, log, llm, store }) {
       try {
         const T = (await table(priv, '推广通数据')) || [];
         if (T.length) {
-          const rows = T.map(f => ({ d: typeof f['日期'] === 'number' ? bjDay(f['日期']) : null, store: canon(val(f['门店'])), spend: num(f['花费']) || 0, orders: (f['30日团购订单数'] !== undefined && f['30日团购订单数'] !== null) ? (num(f['30日团购订单数']) || 0) : (num(f['团购订单量']) || 0), orders0: num(f['团购订单量']) || 0, a30: f['30日团购订单数'] !== undefined && f['30日团购订单数'] !== null, views: num(f['商户浏览量']) || 0, imp: num(f['曝光']) || 0, clk: num(f['点击']) || 0 })).filter(r => r.d !== null);
-          F._tgtRows = rows.map(r => Object.assign({ ds: new Date(r.d * DAY).toISOString().slice(0, 10) }, r)); // 驾驶舱「投放」按时段看用（林总 12-02），不发给页面
+          const rows = T.map(tgtRow).filter(r => r.d !== null);
+          hide(F, '_tgtRows', withDs(rows)); // 驾驶舱「投放」按时段看用（林总 12-02），不发给页面
           F.tgt = tgtAnalyze(rows, today, dayStr); { const rec = rows.filter(r => r.d > today - 29 && r.spend > 0); F.tgt.a30share = rec.length ? rec.filter(r => r.a30).length / rec.length : 0; }
           const flags = F.tgt.flags;
           flags.forEach(x => F.alerts.push(x));
@@ -145,7 +153,7 @@ function createBrief({ cfg, api, log, llm, store }) {
         if (!F._lk) Object.defineProperty(F, '_lk', { value: {}, enumerable: false }); const lkOf = (x, h) => { if (x.url || x.code) F._lk[[h.plat, h.acc, h.title, h.date].join('|')] = { url: x.url, code: x.code }; return h; };
         const yItems = items.filter(x => x.d === y);
         const persons = {}; yItems.forEach(x => { const k = x.person || '未填人员'; persons[k] = (persons[k] || 0) + 1; });
-        (F._items = F._items || {})[D.plat] = items.filter(x => x.d !== null).map(x => { const { url, code, ...y } = x; return Object.assign({ ds: new Date(x.d * DAY).toISOString().slice(0, 10) }, y); }); // 驾驶舱「内容」按时段看用
+        if (!F._items) hide(F, '_items', {}); F._items[D.plat] = items.filter(x => x.d !== null).map(x => { const { url, code, ...y } = x; return Object.assign({ ds: new Date(x.d * DAY).toISOString().slice(0, 10) }, y); }); // 驾驶舱「内容」按时段看用
         F.content[D.plat] = { yesterday: yItems.length, last7: items.filter(x => x.d > y - 7 && x.d <= y).length, byPerson: persons };
         const med = {}; items.filter(x => x.d > today - 31 && x.views !== null).forEach(x => (med[x.acc] = med[x.acc] || []).push(x.views));
         items.filter(x => x.d > y - 7 && x.d <= y && x.views !== null).forEach(x => { const m = median(med[x.acc] || []); F.top7.push({ plat: D.plat, acc: x.acc, title: x.title, date: dayStr(x.d), views: x.views, times: m ? Math.round(x.views / m * 10) / 10 : null, engRate: x.views ? Math.round(x.eng / x.views * 1000) / 10 : 0, boosted: x.boosted }); });
@@ -325,7 +333,7 @@ ${JSON.stringify(D)}`;
   // 其他 AI 分析（如内容分析）存档 / 取最新一份
   async function saveKind(kind, r, data) { if (!cfg.dailyBaseUrl) return; try { const A = await ensure('简报存档'); await api.call('POST', `/bitable/v1/apps/${A.app}/tables/${A.tid}/records`, { fields: { 日期: (bjDay(Date.now()) - 1) * DAY - TZ, 类型: kind, 正文: r.text, 数据: JSON.stringify(data || {}).slice(0, 90000), 生成方式: r.by, 生成时间: Date.now() } }); } catch (e) { log(`[${kind}] 存档失败：` + e.message); } }
   async function latestKind(kind) { if (!cfg.dailyBaseUrl) return null; const A = await ensure('简报存档'); const d = await api.call('POST', `/bitable/v1/apps/${A.app}/tables/${A.tid}/records/search`, { sort: [{ field_name: '生成时间', desc: true }] }, { page_size: 50 }); const f = ((d.items || []).find(x => val((x.fields || {})['类型']) === kind) || {}).fields; return f ? { text: String(val(f['正文']) || ''), at: f['生成时间'] || 0, by: String(val(f['生成方式']) || '') } : null; }
-  return { saveKind, latestKind, facts, profile, plain, write, make, archive, listTodos, setTodo, setTodos, latest, ads, latestAds, _allowed: allowed };
+  return { saveKind, latestKind, facts, tgtRows, profile, plain, write, make, archive, listTodos, setTodo, setTodos, latest, ads, latestAds, _allowed: allowed };
 }
 
 module.exports = { tgtAnalyze, createBrief, bjDay };
