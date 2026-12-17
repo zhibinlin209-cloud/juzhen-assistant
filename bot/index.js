@@ -856,9 +856,9 @@ async function setup() {
   setInterval(async () => {
     const bj = new Date(Date.now() + 8 * 3600e3), today = bjDay(Date.now()); if (!gj || !boss || bj.getUTCHours() !== 6 || bj.getUTCMinutes() < 50 || opsSt.gjMissWarn === today) return;
     const y = gj.addDays(gj.ymd(Date.now()), -1); if (gj.has(y)) return; opsSt.gjMissWarn = today; saveOps();
-    const s = gj.status(); const tried = s.failAt && bjDay(s.failAt) === today;
-    log('[美团管家] 6:50 昨天的数据还没进来' + (tried ? '（插件试过，出错：' + s.lastErr + '）' : '（插件今天没来）'));
-    try { await call('POST', '/im/v1/messages', { receive_id: boss, msg_type: 'text', content: JSON.stringify({ text: tried ? `⚠️ 插件早上去查美团管家没成功：${String(s.lastErr || '').slice(0, 80)}。驾驶舱和 8 点的运营日报会先用门店日报的数。` : '⚠️ 早上 6 点到现在，插件一次都没来抓美团管家数据。多半是电脑睡眠了，或者 Chrome 关着。请打开电脑上的 Chrome（不用点别的，插件会自己在后台跑），8 点的运营日报会等到 8:30。' }) }, { receive_id_type: 'open_id' }); } catch (e) { }
+    const W = gj.why(50 * 60e3), tried = W.k !== 'none'; /* 只看早上 6 点以后来问过的电脑 */
+    log('[美团管家] 6:50 昨天的数据还没进来：' + W.text);
+    try { await call('POST', '/im/v1/messages', { receive_id: boss, msg_type: 'text', content: JSON.stringify({ text: tried ? `⚠️ 昨天的美团管家数据还没进来：${W.text}。驾驶舱和 8 点的运营日报会先用门店日报的数。` : '⚠️ 早上 6 点到现在，插件一次都没来抓美团管家数据。多半是电脑睡眠了，或者 Chrome 关着。请打开电脑上的 Chrome（不用点别的，插件会自己在后台跑），8 点的运营日报会等到 8:30。' }) }, { receive_id_type: 'open_id' }); } catch (e) { }
   }, 5 * 60e3);
   setInterval(() => { zf.tick().then(r => { if (r && !r.ok && r.tries >= 4 && boss) dm(boss, '⚠️ 今天桌访数据拉了 4 次都没拉到：' + r.err + '（在经营日报群发「桌访状态」看详情）').catch(() => { }); }).catch(e => log('[桌访] 出错：' + e.message)); }, 5 * 60e3);
   async function sendOps(kind, o) { // kind: daily / week / month；o.previewTo 只发给这个人（预览）
@@ -876,7 +876,7 @@ async function setup() {
   }
   async function onGj(r, j) { // 插件交来管家数据之后
     const k = r && r.tuan ? 'loginWarnT' : r && r.dyl ? 'loginWarnD' : r && r.jyb ? 'loginWarnJ' : 'loginWarn';
-    if (r && r.login && boss && opsSt[k] !== bjDay(Date.now())) { opsSt[k] = bjDay(Date.now()); saveOps(); try { await dm(boss, r.tuan ? '⚠️ 插件今天没法拉美团/点评的团购商品数据：美团经营宝掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 ecom.meituan.com 登录一下，插件会自动补上。' : r.dyl ? '⚠️ 插件今天没法拉抖音来客的门店数据：抖音来客掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 life.douyin.com 登录一下，插件会自动补上。' : r.jyb ? '⚠️ 插件今天没法查美团经营宝（差评原文、同商圈对比、新老客）：经营宝掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 ecom.meituan.com 登录一下，插件会自动补上。' : '⚠️ 插件今天没法查美团管家：管家掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 pos.meituan.com 登录一下，插件会自动补上，8 点的运营日报也会补发。'); } catch (e) { } }
+    if (r && r.login && boss && opsSt[k] !== bjDay(Date.now())) { opsSt[k] = bjDay(Date.now()); saveOps(); try { await dm(boss, r.tuan ? '⚠️ 插件今天没法拉美团/点评的团购商品数据：美团经营宝掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 ecom.meituan.com 登录一下，插件会自动补上。' : r.dyl ? '⚠️ 插件今天没法拉抖音来客的门店数据：抖音来客掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 life.douyin.com 登录一下，插件会自动补上。' : r.jyb ? '⚠️ 插件今天没法查美团经营宝（差评原文、同商圈对比、新老客）：经营宝掉线了。请在装了「餐饮矩阵助手」的谷歌浏览器打开 ecom.meituan.com 登录一下，插件会自动补上。' : `⚠️ 插件今天没法查美团管家：${gj.why().text}，8 点的运营日报也会补发。`); } catch (e) { } }
   }
   onGj.lastTexts = () => opsSt.texts || {};
   // 每天 8:00 发日报：管家昨天的数据到了就发；没到就等到 8:30 用门店日报先发。周一加发周报，1 号加发月报

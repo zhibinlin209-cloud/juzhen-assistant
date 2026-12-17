@@ -28,44 +28,78 @@ function createGj({ dataDir, log }) {
   const has = d => { try { const j = JSON.parse(fs.readFileSync(fileOf(d), 'utf8')); return (j.index || []).length > 0 && (j.channel || []).length > 0; } catch (e) { return false; } };
   const rawOf = d => { try { return JSON.parse(fs.readFileSync(fileOf(d), 'utf8')); } catch (e) { return null; } };
 
+  /* ---------- 几台电脑都装了插件（12-17）----------
+   * 谁来问就派给谁。以前失败的时间只记一个：一台没登录，全部电脑一起等 50 分钟，登录着的那台老轮不到；现在各记各的，没查成只让那一台歇着。
+   * who = { key 这台电脑的编号, old 它升级插件之前用的编号, name 01/02/03, v 插件版本 }；每台记 ask 上次来问、gave 上次领活、back 上次交回来、err/failAt 没查成、okAt 查成、quiet 领了活没下文几次 */
+  function devOf(who) {
+    who = who || {}; const now = Date.now(); st.devs = st.devs || {}; if (!st.devs0) st.devs0 = now;
+    for (const [k, x] of Object.entries(st.devs)) if (now - (x.ask || x.back || 0) > 3 * DAY) delete st.devs[k];
+    if (who.old) delete st.devs[who.old];
+    const k = String(who.key || 'old'), w = st.devs[k] = st.devs[k] || {}; if (who.name) w.name = who.name; if (who.v) w.v = who.v; return w;
+  }
+  const noLogin = x => /登录|登陆/.test(x.err || '');
+  /* 还有没有别的电脑能指望：刚来问过、而且没报「没登录」的（刚开始分开记的头 20 分钟还不知道有谁，先当有） */
+  const hope = me => Date.now() - (st.devs0 || 0) < 20 * 60e3 || Object.values(st.devs || {}).some(x => x !== me && Date.now() - (x.ask || 0) < 2 * 3600e3 && !noLogin(x));
+  /* 数断了的时候照实说卡在哪（驾驶舱「数据到哪天」、早上 6:50 的提醒用）：全都没登录才叫人去登录。ms = 只看多久以内来问过的电脑 */
+  function why(ms) {
+    const now = Date.now(), A = Object.values(st.devs || {}).filter(x => now - (x.ask || 0) < (ms || 26 * 3600e3)), nm = L => L.length && L.every(x => x.name) ? L.map(x => x.name).sort().join('、') + ' 号电脑' : '';
+    if (!A.length) return { k: 'none', text: '没有一台电脑的插件来取数：看看装了插件的电脑开着没有、谷歌浏览器开着没有' };
+    const quiet = A.filter(x => (x.quiet || 0) >= 2), err = A.filter(x => x.err && !noLogin(x)), out = A.filter(noLogin);
+    if (quiet.length && quiet.every(x => x.v)) return { k: 'quiet', text: `${nm(quiet) || '插件'}领了活没交回来，可能查到一半浏览器关了，过几分钟会自己再试，不用重新登录` };
+    if (quiet.length) return { k: 'quiet', text: `${nm(quiet) || '插件'}领了活没交回来，多半是美团管家的页面放在后台太久、被谷歌收起来了（不是没登录）：把美团管家的页面都点开一下就会接着查，插件更新到 2.33.7 以后不会再这样` };
+    if (err.length) return { k: 'err', text: `${nm(err) || '插件'}去查了没查成（${String(err[0].err).slice(0, 50)}），隔 50 分钟会自己再试，不用重新登录` };
+    if (out.length === A.length) return { k: 'login', text: `${nm(out) || '装了插件的电脑'}${out.length > 1 ? '都' : ''}没登录美团管家：在${out.length > 1 ? '其中一台' : '那台'}的谷歌浏览器里打开 pos.meituan.com 登录一下，插件会自动补上` };
+    return { k: 'wait', text: '插件正在查，过一会再看' };
+  }
+  /* 查回来是空的：去年同期那种老日子空 3 次就不再要；近 35 天的只当天歇着，第二天接着要（以前也是 3 次就永远不要，一时查不到就一直缺那天） */
+  const near = d => d >= addDays(ymd(Date.now()), -36);
+  const emptyN = d => near(d) ? (st.empty && st.empty.day === ymd(Date.now()) && st.empty.n[d]) || 0 : (st.tried || {})[d] || 0;
+  function emptyAdd(d) { if (!near(d)) { st.tried[d] = (st.tried[d] || 0) + 1; return; } const t = ymd(Date.now()); if (!st.empty || st.empty.day !== t) st.empty = { day: t, n: {} }; st.empty.n[d] = (st.empty.n[d] || 0) + 1; }
+
   // 要查哪几天：昨天 → 上周同日 → 去年同日（364 天前，同星期几）→ 近 35 天漏掉的 → 去年同期的近 35 天；每次最多 6 天
-  function need(force) {
+  function need(force, who) {
     const now = Date.now(), bj = new Date(now + 8 * 3600e3), today = ymd(now), y = addDays(today, -1);
+    const w = devOf(who); if (w.gave > (w.back || 0)) w.quiet = (w.quiet || 0) + 1; /* 插件查着的时候不会再来问：又来问了，说明上次那趟没下文 */ w.gave = 0; w.ask = now; save();
     const early = bj.getUTCHours() < 6; // 林总 2026-11-16 定：早上 6 点开始抓
     if (!force && early) return { ok: true, need: false, why: '早上 6 点以后再查' };
-    if (!force && st.failAt && now - st.failAt < 50 * 60e3) return { ok: true, need: false, why: '上次失败，过一会再试' };
+    if (!force && w.failAt && now - w.failAt < 50 * 60e3) return { ok: true, need: false, why: '这台电脑上次没查成，过一会再试' };
     const want = [y, addDays(y, -7), addDays(y, -364)];
-    for (let k = 2; k <= 35; k++) want.push(addDays(y, -k));
+    for (let k = 1; k <= 35; k++) want.push(addDays(y, -k)); /* 从前天数起：12-17 以前写成从大前天数起，断了几天再补的时候前天那天总要多等一天 */
     for (let k = 1; k <= 35; k++) want.push(addDays(y, -364 - k));
-    const tried = st.tried || {}; const days = [];
-    for (const d of want) { if (days.length >= 6) break; if (days.includes(d) || has(d)) continue; if (!force && tried[d] && tried[d] >= 3 && d !== y) continue; days.push(d); }
+    const days = [];
+    for (const d of want) { if (days.length >= 6) break; if (days.includes(d) || has(d)) continue; if (!force && d !== y && emptyN(d) >= 3) continue; days.push(d); }
     // 退菜统计（2026-11-15 加）：已经有营业数据、但还没有退菜数的日子，单独补（近 35 天 + 它们的上周同日），每次最多 8 天
     const rt = st.rtried || {}; const refundDays = [];
     if (!(st.noRefundTpl && now - st.noRefundTpl < DAY)) for (let k = 1; k <= 42 && refundDays.length < 8; k++) { const d = addDays(today, -k); if (days.includes(d) || !has(d) || (rt[d] || 0) >= 3) continue; const r = rawOf(d); if (r && (!r.refund || !r.gift)) refundDays.push(d); }
     let tpl = null; try { tpl = JSON.parse(fs.readFileSync(TPL_F, 'utf8')); } catch (e) { }
-    return { ok: true, need: days.length > 0 || refundDays.length > 0, days, refundDays, tpl, wantTpl: !tpl || !tpl.refund || !tpl.gift || now - (tpl.at || 0) > 7 * DAY };
+    const some = days.length > 0 || refundDays.length > 0; if (some) { w.gave = now; save(); }
+    return { ok: true, need: some, days, refundDays, tpl, wantTpl: !tpl || !tpl.refund || !tpl.gift || now - (tpl.at || 0) > 7 * DAY };
   }
 
-  function ingest(j) {
-    if (j.err) { st.failAt = Date.now(); st.lastErr = String(j.err).slice(0, 200); save(); log('[美团管家] 插件没查到：' + st.lastErr); return { ok: false, login: /登录/.test(j.err) }; }
+  function ingest(j, who) {
+    const w = devOf(who), tag = w.name ? w.name + ' 号电脑 ' : ''; w.back = Date.now(); w.quiet = 0;
+    const fail = e => { w.failAt = st.failAt = Date.now(); w.err = st.lastErr = String(e).slice(0, 200); return /登录/.test(w.err) && !hope(w); }; /* 别的电脑还能指望的时候，不急着说「掉线了」 */
+    if (j.err) { const login = fail(j.err); save(); log(`[美团管家] ${tag}插件没查到：` + st.lastErr); return { ok: false, login }; }
     if (j.tpl && typeof j.tpl === 'object') { try { fs.writeFileSync(TPL_F, JSON.stringify(Object.assign({}, j.tpl, { at: Date.now() })), { mode: 0o600 }); } catch (e) { } }
-    let n = 0; const got = []; st.tried = st.tried || {};
+    let n = 0, lost = ''; const got = []; st.tried = st.tried || {}; const errOf = d => (j.errors || []).find(e => String(e).startsWith(d + ' ') && !/^\S+ (退菜|菜品|时段)/.test(e)) || '';
     for (const day of j.days || []) {
       const d = String(day.date || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(d)) continue;
       if (day.refundOnly) { st.rtried = st.rtried || {}; const r = rawOf(d); if (r && (Array.isArray(day.refund) || Array.isArray(day.gift))) { if (Array.isArray(day.refund)) r.refund = day.refund; if (Array.isArray(day.gift)) r.gift = day.gift; try { fs.writeFileSync(fileOf(d), JSON.stringify(r)); got.push(d + '退菜'); delete st.rtried[d]; } catch (e) { } } else st.rtried[d] = (st.rtried[d] || 0) + 1; continue; }
       const okDay = (day.index || []).length || (day.channel || []).length;
-      if (!okDay) { st.tried[d] = (st.tried[d] || 0) + 1; continue; }
+      if (!(day.index || []).length || !(day.channel || []).length) { const e = errOf(d); if (e) lost = lost || e; else if (!okDay) emptyAdd(d); } /* 报了错才没有的，是这台电脑没查成（歇 50 分钟再来），不算「这天没数」 */
+      if (!okDay) continue;
       const clean = { date: d, at: Date.now(), index: day.index || [], channel: day.channel || [], dish: day.dish || [], hourly: day.hourly || [] }; if (Array.isArray(day.refund)) clean.refund = day.refund; if (Array.isArray(day.gift)) clean.gift = day.gift;
-      try { fs.writeFileSync(fileOf(d), JSON.stringify(clean)); n++; got.push(d); delete st.tried[d]; } catch (e) { log('[美团管家] 存文件失败：' + e.message); }
+      try { fs.writeFileSync(fileOf(d), JSON.stringify(clean)); n++; got.push(d); delete st.tried[d]; w.okAt = Date.now(); } catch (e) { log('[美团管家] 存文件失败：' + e.message); }
     }
     for (const e of j.errors || []) { const m = String(e).match(/^(\d{4}-\d{2}-\d{2}) 退菜/); if (m) { st.rtried = st.rtried || {}; st.rtried[m[1]] = (st.rtried[m[1]] || 0) + 1; } }
     if ((j.errors || []).some(e => /没有退菜统计模板/.test(e))) st.noRefundTpl = Date.now(); else if (got.some(x => /退菜/.test(x))) st.noRefundTpl = 0;
     // 只留近 60 天的失败计数
     const cut = addDays(ymd(Date.now()), -800); for (const k of Object.keys(st.tried)) if (k < cut) delete st.tried[k];
-    st.failAt = 0; st.lastErr = (j.errors || []).length ? (j.errors || []).slice(0, 3).join('；') : ''; st.lastOk = Date.now(); save();
-    if ((j.errors || []).length) log('[美团管家] 部分没查到：' + st.lastErr);
-    log(`[美团管家] 入库 ${n} 天：${got.join('、')}`.replace('入库 0 天', '补退菜'));
-    const rn = got.filter(x => /退菜/.test(x)).length; return { ok: true, days: n, text: n ? `入库 ${n} 天（${got[0]}${n > 1 ? ' 等' : ''}）` : rn ? `补了 ${rn} 天退菜数据` : '没有新数据' };
+    let login = false; if (lost) login = fail(lost); else { w.failAt = 0; w.err = ''; st.failAt = 0; }
+    st.lastErr = (j.errors || []).length ? (j.errors || []).slice(0, 3).join('；') : ''; if (got.length || !lost) st.lastOk = Date.now(); save();
+    if ((j.errors || []).length) log(`[美团管家] ${tag}部分没查到：` + st.lastErr);
+    if (got.length || !lost) log(`[美团管家] ${tag}入库 ${n} 天：${got.join('、')}`.replace('入库 0 天', '补退菜'));
+    const rn = got.filter(x => /退菜/.test(x)).length; return { ok: true, days: n, login, text: n ? `入库 ${n} 天（${got[0]}${n > 1 ? ' 等' : ''}）` : rn ? `补了 ${rn} 天退菜数据` : '没有新数据' };
   }
 
   // 某一天每家店的合并数据
@@ -170,6 +204,6 @@ function createGj({ dataDir, log }) {
     try { const f = fs.readdirSync(JDIR).filter(x => /^week-/.test(x)).sort().pop(); if (!f) return null; const m = f.match(/week-(\d{8})_(\d{8})/); return { from: m && m[1], to: m && m[2], stores: JSON.parse(fs.readFileSync(path.join(JDIR, f), 'utf8')) }; } catch (e) { return null; }
   }
   function status() { const files = fs.readdirSync(DIR).filter(f => /\.json$/.test(f)).sort(); return { days: files.length, first: (files[0] || '').slice(0, 10), last: (files[files.length - 1] || '').slice(0, 10), lastOk: st.lastOk || 0, lastErr: st.lastErr || '', failAt: st.failAt || 0, jOk: st.jOk || 0, jErr: st.jErr || '' }; }
-  return { need, ingest, day, range, status, has, norm, addDays, ymd, jybNeed, jybIngest, jybDay, jybTextFrom, custWeek };
+  return { need, ingest, why, day, range, status, has, norm, addDays, ymd, jybNeed, jybIngest, jybDay, jybTextFrom, custWeek };
 }
 module.exports = { createGj, norm, addDays, ymd };

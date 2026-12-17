@@ -423,6 +423,6 @@ function createBplib({ dataDir, log, cfg, on, notify }) {
       return out(res, 404, JSON.stringify({ ok: false, error: '没这个接口' }));
     } catch (e) { return J({ ok: false, error: e.message.slice(0, 200) }); }
   }
-  return { api, glAllowed, otherXhs, on: () => cfg.bpOn !== false && (!on || on()), pick, list, ingest, kwStats, query, prods, get, star, retag, setTaxo, taxo: taxoBrief, status, imgPath, thumb, count: () => IDX.size, note: blog };
+  return { api, nameOf: id => (DV.devs[id] || {}).name || '', glAllowed, otherXhs, on: () => cfg.bpOn !== false && (!on || on()), pick, list, ingest, kwStats, query, prods, get, star, retag, setTaxo, taxo: taxoBrief, status, imgPath, thumb, count: () => IDX.size, note: blog };
 }
 module.exports = { createBplib, TAXO0 };

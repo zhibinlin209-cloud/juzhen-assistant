@@ -90,6 +90,8 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
     if (res._gz && !h['content-encoding'] && body && (typeof body === 'string' || Buffer.isBuffer(body)) && Buffer.byteLength(body) > 1400 && /json|html|javascript|text|svg/.test(h['content-type'])) { try { body = zlib.gzipSync(body, { level: 6 }); h['content-encoding'] = 'gzip'; h.vary = 'Accept-Encoding'; } catch (e) { } }
     res.writeHead(code, h); res.end(body); };
   const bpApi = (sub, req, res, u, out) => bplib.api(sub, req, res, u, out, glib); /* 爆品库：插件 /lib/bp/*（口令）和驾驶舱 /api/bp/*（只老板）共用，逻辑在 bplib.api */
+  /* 是哪台电脑的插件：2.33.7 起会带编号和版本号；老插件没带，先按网络出口和浏览器分开，免得一台没登录连累别的（美团管家用） */
+  const plugOf = (req, id, v) => { const x = 'x' + crypto.createHash('sha1').update(ipOf(req) + '|' + (req.headers['user-agent'] || '')).digest('hex').slice(0, 10), ok = /^[A-Za-z0-9]{6,24}$/.test(String(id || '')); return { key: ok ? String(id) : x, old: ok ? x : '', name: ok && bplib && bplib.nameOf ? bplib.nameOf(String(id)) : '', v: String(v || '').slice(0, 12) }; };
   const page = p => { try { return fs.readFileSync(path.join(__dirname, '..', 'cockpit', p)); } catch (e) { return null; } };
 
   // 老板驾驶舱的数据：算一次要读好几张飞书表（约 10 秒）。原来缓存 3 分钟就作废，林总每次打开都要等 10 秒，等的时候页面上还摆着示例数字（2026-11-29 夜里巡检发现）。
@@ -124,17 +126,19 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
     const done = (todos || []).filter(t => t.type === '投放建议' && t.status !== '待定').map(t => String(t.title)); /* 已经点过同意 / 不投的，不再算「等你点头」 */
     const G = safe(() => gj && gj.status()), D = safe(() => dyl && dyl.status()), X = safe(() => xhskw && xhskw.status()), TS = safe(() => tuan && tuan.status()), B = safe(() => bi && bi.status()), OE = safe(() => oe && oe.summary(bd(1), bd(1), bd(2), bd(2))), JG = safe(() => jgd && jgd.summary(bd(1), bd(1), bd(2), bd(2)));
     let jy = ''; for (let k = 1; k <= 14 && !jy; k++) if (safe(() => gj && gj.jybDay && gj.jybDay(bd(k))).stores) jy = bd(k);
-    const re = s => `在装了插件的谷歌浏览器里打开 ${s} 登录一下，插件会自动补上`;
+    const W = safe(() => gj && gj.why && gj.why());
+    /* 真的掉了登录才叫人去登录（林总 12-17：明明登录着，还一直提示去登录）；别的原因照实说 */
+    const re = (s, err) => /登录|登陆|login/i.test(String(err || '')) ? `在装了插件的谷歌浏览器里打开 ${s} 登录一下，插件会自动补上` : err ? `插件去拉了没拉成（${String(err).slice(0, 50)}），过一阵会自己再试，不用重新登录` : '插件还没把数交上来：看看装了插件的电脑开着没有、谷歌浏览器开着没有';
     return BL.loop({ now, fx, items: F._items || null, alerts, rv: RV, tgt: F.tgt && (F.tgt.stale || 0) <= 2 ? F.tgt : null, suggest: (F.suggest || []).filter(h => !done.some(t => t.startsWith(`${h.plat}·${h.acc}「${String(h.title || '').slice(0, 20) || '没写标题'}」`))), missing: F.missing, late: e === 2 ? `昨天的营业额还没收全，先算到 ${bd(2).slice(5).replace('-', '/')}` : '', src: [
-      { k: 'gj', name: '美团管家', what: '营业额、桌数、菜品', last: G.last, due: 7, err: G.lastErr, need: re('美团管家 pos.meituan.com') },
-      { k: 'jyb', name: '美团经营宝', what: '门店曝光访问、差评原文', last: jy, due: 8, err: G.jErr, need: re('美团经营宝 ecom.meituan.com') },
+      { k: 'gj', name: '美团管家', what: '营业额、桌数、菜品', last: G.last, due: 7, err: W.k === 'login' ? '没登录' : '', need: W.text || re('美团管家 pos.meituan.com', G.lastErr) },
+      { k: 'jyb', name: '美团经营宝', what: '门店曝光访问、差评原文', last: jy, due: 8, err: G.jErr, need: re('美团经营宝 ecom.meituan.com', G.jErr) },
       { k: 'tgt', name: '美团推广通', what: '花费、团购单', last: fx.last && fx.last.tgt, due: 10, need: '在插件的飞书页点「推广通报表 · 现在拉一次」' },
-      { k: 'tuan', name: '美团点评团购', what: '卖出、核销', last: TU && TU.last, due: 9, err: TS.err, need: re('美团经营宝 ecom.meituan.com') },
-      { k: 'dyl', name: '抖音来客', what: '门店页访问、抖音团购、搜索词', last: D.last, due: 10, err: D.err, need: re('抖音来客 life.douyin.com') },
+      { k: 'tuan', name: '美团点评团购', what: '卖出、核销', last: TU && TU.last, due: 9, err: TS.err, need: re('美团经营宝 ecom.meituan.com', TS.err) },
+      { k: 'dyl', name: '抖音来客', what: '门店页访问、抖音团购、搜索词', last: D.last, due: 10, err: D.err, need: re('抖音来客 life.douyin.com', D.err) },
       { k: 'zf', name: '桌访', what: '新客从哪来、中差评', last: ZF && ZF.last, due: 8, err: ZF && ZF.err, need: '在经营日报群发「桌访状态」看原因' },
       { k: 'oe', name: '抖音本地推', what: '花费、转化', at: OE.at, maxH: 10 /* 0–7 点不拉，夜里隔 8 小时是正常的 */, need: '在经营日报群发「巨量状态」看原因' },
       { k: 'jg', name: '小红书聚光', what: '花费、关键词', at: JG.at, maxH: 30, need: '在经营日报群发「聚光状态」看原因' },
-      { k: 'xhskw', name: '小红书品牌词', what: '每天多少人搜我们', last: X.last, due: 10, err: X.err, need: re('小红书聚光 ad.xiaohongshu.com') },
+      { k: 'xhskw', name: '小红书品牌词', what: '每天多少人搜我们', last: X.last, due: 10, err: X.err, need: re('小红书聚光 ad.xiaohongshu.com', X.err) },
       { k: 'bi', name: '美团接口', what: '和管家对账用', off: B.acct ? '' : '还没录密钥：在经营日报群发「BI密钥 …」', last: [B.last, B.mtLast].filter(Boolean).sort().pop() || '', due: 6, err: B.mtErr || B.err, need: '在经营日报群发「BI状态」看原因' }
     ] });
   }
@@ -278,8 +282,8 @@ function createWeb({ jgd, oe, zf, bi, dyl, xhskw, tuan, tijianReal, feat, cfg, b
         if (p === '/lib/comments/word' && req.method === 'POST' && cmtlib) { try { return sendc(res, 200, JSON.stringify(await cmtlib.exportWord(String(u.searchParams.get('post') || '')))); } catch (e) { log('[评论采集] 导出 Word 出错：' + e.message); return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 300) })); } }
         if (p === '/lib/comments/send-latest' && req.method === 'POST' && cmtlib) { try { return sendc(res, 200, JSON.stringify(await cmtlib.sendLatest())); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 300) })); } }
         if (p === '/lib/comments/ingest' && req.method === 'POST' && cmtlib) { let b = ''; for await (const c of req) { b += c; if (b.length > 24e6) break; } try { return sendc(res, 200, JSON.stringify(await cmtlib.ingest(JSON.parse(b || '{}')))); } catch (e) { log('[评论采集] 写表出错：' + e.message); return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 300) })); } }
-        if (p === '/lib/gj/need' && gj) return sendc(res, 200, JSON.stringify(gj.need(u.searchParams.get('force') === '1')));
-        if (p === '/lib/gj/ingest' && req.method === 'POST' && gj) { let b = ''; for await (const c of req) { b += c; if (b.length > 8e6) break; } try { const j = JSON.parse(b || '{}'); const r = gj.ingest(j); if (onGj) onGj(r, j).catch(e => log('[美团管家] 后续处理出错：' + e.message)); return sendc(res, 200, JSON.stringify(r)); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
+        if (p === '/lib/gj/need' && gj) return sendc(res, 200, JSON.stringify(gj.need(u.searchParams.get('force') === '1', plugOf(req, u.searchParams.get('dev'), u.searchParams.get('v')))));
+        if (p === '/lib/gj/ingest' && req.method === 'POST' && gj) { let b = ''; for await (const c of req) { b += c; if (b.length > 8e6) break; } try { const j = JSON.parse(b || '{}'); const r = gj.ingest(j, plugOf(req, j.dev, j.v)); if (onGj) onGj(r, j).catch(e => log('[美团管家] 后续处理出错：' + e.message)); return sendc(res, 200, JSON.stringify(r)); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
         if (p === '/lib/jyb/need' && gj) return sendc(res, 200, JSON.stringify(gj.jybNeed(u.searchParams.get('force') === '1')));
         if (p === '/lib/jyb/ingest' && req.method === 'POST' && gj) { let b = ''; for await (const c of req) { b += c; if (b.length > 8e6) break; } try { const j = JSON.parse(b || '{}'); const r = gj.jybIngest(j); if (onGj) onGj(Object.assign({ jyb: true }, r), j).catch(e => log('[经营宝] 后续处理出错：' + e.message)); return sendc(res, 200, JSON.stringify(r)); } catch (e) { return sendc(res, 200, JSON.stringify({ ok: false, error: e.message.slice(0, 200) })); } }
         if (p === '/lib/tuan/need' && tuan) return sendc(res, 200, JSON.stringify(tuan.need(u.searchParams.get('force') === '1'))); // 团购 Agent：美团/点评团购商品（插件拉）
