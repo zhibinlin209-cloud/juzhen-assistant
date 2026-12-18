@@ -2,7 +2,7 @@
 
 > 这份文件每天晚上 12 点由 Claude 自动更新一次（看当天的代码改动补进来）。
 > 接手的人：先从头读完这份文件，再动代码。有冲突以代码为准，并顺手改正这份文件。
-> 最后更新：2026-12-18
+> 最后更新：2026-12-19
 > 另：仓库根目录 `CLAUDE.md`（12-02 起林总在 Claude Code 里长期开发用）记着开工流程（先 `git pull --rebase`，云端定时任务也在推 main）、改代码的规矩和踩过的坑、林总在对话里定的红线、最近在做的和待办，接手也要一起读。
 
 ## 0. 老板和工作方式
@@ -19,7 +19,7 @@
 | 飞书机器人 | 本仓库 `bot/`，跑在云服务器 `/opt/xiju-bot/app` | 群消息登记、收稿派稿、经营日报、推广通、简报、各种定时任务、驾驶舱网页和接口 |
 | 驾驶舱网页 | `bot/cockpit/` + `bot/lib/web.js`，网址 `https://work.yesyueji.com/cockpit/` | 老板看数据、插件和 Codex 调接口（2026-11-15 起页面名改为「粤迹 AI 驾驶舱」「粤迹运营驾驶舱」，登录页也叫「粤迹」） |
 | 桌面插件「餐饮矩阵助手」 | 本仓库 `extension/`，装在老板电脑 `桌面\餐饮矩阵助手`（Chrome/Edge 加载已解压扩展） | 在老板自己登录的浏览器里读小红书/抖音/视频号/推广通数据，回传服务器 |
-| 通用版插件（给别人用） | `tools/build_generic.py`（打包）+ `extension/cmtdirect.js` + `tools/generic_readme.txt`（使用说明） | `python3 tools/build_generic.py 输出目录 [版本号]`（版本号不写默认 1.0.0）。去掉 ingest-key.js、美团管家/经营宝/推广通/自家内容库/门店评价调研/营销部飞书分析和自动更新脚本；飞书页只剩评论采集，直连使用者自己的飞书应用和大模型密钥（只存在使用者本机浏览器），不经过禧聚服务器。改 extension/ 里被保留的文件会一起带进通用版，打包前看一眼。12-02 起打包时还会去掉抖音来客（life-data）网址权限、postparse.js 里我们门店的识别规则（城市换成通用城市表、门店清空）、library.js 默认品类改「粤菜」，自查名单加了门店名、粤迹、kyrinflow |
+| 通用版插件（给别人用） | `tools/build_generic.py`（打包）+ `extension/cmtdirect.js` + `tools/generic_readme.txt`（使用说明） | `python3 tools/build_generic.py 输出目录 [版本号]`（版本号不写默认 1.0.0）。去掉 ingest-key.js、美团管家/经营宝/推广通/自家内容库/门店评价调研/营销部飞书分析和自动更新脚本；飞书页只剩评论采集，直连使用者自己的飞书应用和大模型密钥（只存在使用者本机浏览器），不经过禧聚服务器。改 extension/ 里被保留的文件会一起带进通用版，打包前看一眼。12-02 起打包时还会去掉抖音来客（life-data）网址权限、postparse.js 里我们门店的识别规则（城市换成通用城市表、门店清空）、library.js 默认品类改「粤菜」，自查名单加了门店名、粤迹、kyrinflow；12-18 起也去掉 dprankrun.js（点评榜单） |
 | 研发中台（12-14） | `bot/rd/`（server.js 单独进程 + index.html 单页 + xls.js + seed/），网址 `https://work.yesyueji.com/cockpit/rd/` | 李总、荣哥用的产品研发与菜单决策：产品库、配方版本和成本、原料价格、研发项目、探店库、批量录入菜单。独立登录（cookie xrd），研发角色看不到任何金额；数据在服务器 `data/rd/`。详见 CLAUDE.md 第 6 节「研发中台」各条和文末「2026-12-14 研发中台」 |
 | 攻略平台 | `bot/lib/glib.js`（爆款库 + 夜间采集）+ `bot/lib/glweb.js`（网页、登录、AI 出稿、审稿）+ `bot/cockpit/gl.html`（单页）+ `bot/lib/glseed.js`（初始门店池和白石洲任务书），网址 `https://gl.yesyueji.com/cockpit/gl/`（也可走 work.yesyueji.com/cockpit/gl/） | 爆款入库、AI 写文字攻略、程序排版出图、自动核对、审稿；员工独立账号，看不到驾驶舱和经营数据 |
 | 共用代码 | `shared/` → `python build.py` 同步到 `extension/` 和 `web/` | |
@@ -141,13 +141,14 @@
 ## 5. 主要接口（都在 `/cockpit/lib/...`，要 `x-rm-key`）
 
 - 给 Codex 的营销数据：`mkt/tables`、`mkt/rows?name=&days=`（行里带 `_files` 图片链接）、`mkt/file?u=`、`mkt/snap?date=`、`mkt/candidates`（写 AI-投放候选）、`mkt/write`（只能写「AI-投放候选」「投放实验记录」，不能写 决定/审批人/追加金额/人工原因 这类审批字段）、`mkt/export?name=`（导 Excel 私聊老板）。私密表、敏感字段（密码、手机、银行、身份证、营收等）被服务器拦截。老板登录驾驶舱后，同一浏览器里 GET `mkt/tables`、`mkt/rows`、`mkt/file`、`mkt/snap`、`log`、`chatmsgs` 不带钥匙也能只读（其他接口仍要钥匙）。
-- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家；插件 2.33.7 起带电脑编号 dev 和版本号 v）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）、`bp/*`（爆品库：list、ingest、need、round、blocked、dev、addq、q、prods、status、kwstats、taxo、star、tag、hide、add、note/<id>、img/<id>/<f>，web.js 里一行 `p.startsWith('/lib/bp/')` 转给 bplib.api）。
+- 插件用：`tgt/need`、`tgt/ingest`、`official/need`、`official`、`dy/pending`、`dy/fill`、`xhs/noacct`、`xhs/acct`、`note`、`unreadable`、`ext/zip`、`gj/need`、`gj/ingest`（美团管家；插件 2.33.7 起带电脑编号 dev 和版本号 v）、`jyb/need`、`jyb/ingest`（美团经营宝）、`tgt/live/need`、`tgt/live/ingest`（推广通小时监测）、`comments/ingest`（评论采集，POST）、`dyl/need`、`dyl/ingest`（抖音来客·生意经）、`tuan/need`、`tuan/ingest`（美团/点评团购商品）、`bp/*`（爆品库：list、ingest、need、round、blocked、dev、addq、q、prods、status、kwstats、taxo、star、tag、hide、add、note/<id>、img/<id>/<f>，web.js 里一行 `p.startsWith('/lib/bp/')` 转给 bplib.api）、`dprank/need`、`dprank/ingest`（点评热门榜排名，插件 2.33.8，带 dev、v）、`tl/need`、`tl/ingest`（投流 Agent 读大盘出价，插件 2.33.9）。
 - 评论采集：`comments/send-latest`（POST，把「评论总结」表最新一条再私聊老板一次）、`comments/word?post=帖子ID`（POST，导 Word 私聊老板；不带 post 就是最近总结的那条）。插件里暂时没有按钮调这两个，待确认。都有副作用，别并发调。
 - 聚光：`jg/status`（GET，授权状态，不含令牌）。巨量本地推：`oe/status`（GET，授权状态，不含令牌）。
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
 - 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，12-16 起 biz 可带 store=店名 只算一家店、mode=month 按整月算，6 个都多返回 months＝有数的月份名单，返回本期 + 对比期；对比期默认上一段同样天数，12-07 起可带 cf/ct 指定对比起止＝上周同期/上月同期/自定义，最多 120 天；`/api/zf` 还可带 store=店名只看一家店，返回 storeList）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。攻略平台「补登飞书」POST `/cockpit/gl/api/batch/<批次>/rereg {no, type?}`（只老板，12-07）：按链接找到飞书原来那一行补 笔记类型/城市/门店/合作码/后交的小红书链接，找不到那一行就不写。
 - 小红书品牌词：`xhskw/need`、`xhskw/ingest`（插件）。营销部驾驶舱（12-08）：营销部账号登录后只能 GET `/cockpit/api/state|content|ads|tuan|zf` 和 `/cockpit/api/m/*`（bot/mkt/api.js：ranks、accounts、tuan?store=、dyvisit、xhskw 等，全部只读、不含营业额），别的接口 403；新加的老板接口也要挡 `who === 'mkt'`。`/cockpit/api/content` 多返回 `ranks`（播放榜 日/周/月）。
 - 投流 Agent（12-18 晚）：页面 `/cockpit/tl`（主线）和 `/cockpit/tl/data`（看板、台账全表）、接口 `/cockpit/api/tl/{schema,list,count,c,course,board}`（POST 另有 `check`＝勾主线清单）（GET；board 是 12-18 夜加的抖音 / 小红书看板）和 `new / drill / save / ack / hide / probe`（POST），**只老板**，运营、营销部、投流账号都 403；插件 `/lib/tl/need`、`/lib/tl/ingest`（x-rm-key，读大盘出价）。
+- 搜阅比（12-18）：`/cockpit/api/syb?unit=week|month`（GET，只老板，运营、营销部、投流都 403；演示版 `/cockpit/demo/api/syb` 是编的数）。`/cockpit/api/ads` 多返回 `rank`（点评热门榜，老板和投流账号有，营销部置空）。
 - 投放效果（12-09）：`/cockpit/api/adfx?from=&to=&cf=&ct=`（GET，老板；里面有营业额，运营、营销部都 403；投流账号 David 也能调，但不给营业额，也不带 12-16 加的投放结论 `vd`）。营销部那套只读接口 `/cockpit/api/m/*` 老板账号也能调了（12-09，内容 Agent 详情用 ranks、accounts，投放详情用 dyvisit、xhskw），运营账号照旧 403。12-18 起投流账号（David）取 `/cockpit/api/m/ranks` 时，`d3`（三天爆文帖）那一份每条多 `url`（原帖链接）、`code`（小红书合作码），没填的是空字符串；`day / week / month` 不带，营销部、老板拿到的和原来一样（web.js 的 `mktCall` 传 `links: who === 'ad'`）。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`、演示版 `/demo/`、`/demo/ops`、`/demo/case` 和 `/demo/api/*`（12-15 加 `/demo/api/case`，只返回 demo-case.js 里的数）。
 - **有副作用的接口（导出、发消息、写表）不要并发调用**，曾经一次发了 4 份 Excel。
@@ -218,6 +219,8 @@
 - 门店目标待老板确认；派稿原稿回填自家内容库（可选）。
 
 ## 10. 更新记录
+
+- 2026-12-19：自动核对 12-18 的代码改动（投流 Agent 三版、搜阅比、点评榜单、David 页三处，当天大多已写好）：第 5 节补插件接口 dprank、tl 和老板接口 syb、ads 的 rank；第 1 节补通用版插件不带点评榜单。
 
 - 2026-12-18（深夜，再改）：投流 Agent 的页面改成照课程走的主线（林总：前两版没按课程内容做）：从 0 到 1、从 1 到 10、复盘，四段 20 步，每一步写清老师怎么说、现在动手做什么、做到什么算过关，要填的表和小工具嵌在这一步里。新文件 bot/lib/tlcourse.js；原来的看板和台账挪到 /cockpit/tl/data。规则、提醒、采集没动。
 - 2026-12-18（傍晚）：老板驾驶舱 投放 → 小红书聚光 加「搜阅比」（林总上投流课定的）：品牌词搜索量 ÷ 我们自己笔记的小眼睛，按周、按月看。新文件 bot/lib/syb.js，新接口 /cockpit/api/syb（只老板）。没加新采集。
