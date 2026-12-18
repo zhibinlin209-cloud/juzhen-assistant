@@ -1,0 +1,176 @@
+<!-- 投流 Agent · 开一轮的准备包 v1（12-19，林总：「我告诉你投哪家店，你把基础数据、选词等所有前期准备全部完成，直到新建计划开始；月预算、日预算让我定」）。数由 bot/lib/tlprep.js 照课程 a1–a8 查好，这页只管画和收林总的拍板；只老板（web.js /tl/prep）。地址 /cockpit/tl/prep#档案编号 -->
+<title>准备包 · 投流 Agent</title>
+<style>
+:root { --bg: #f4f5f7; --card: #fff; --ink: #111827; --mute: #667085; --faint: #98a2b3; --line: #e4e7ec; --soft: #f2f4f7; --acc: #2563eb; --red: #d92d20; --yel: #dc6803; --grn: #039855; --p0: #2563eb; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.65 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+a { color: var(--acc); text-decoration: none; } a:hover { text-decoration: underline; } button { font: inherit; cursor: pointer; }
+.top { position: sticky; top: 0; z-index: 20; background: #fff; border-bottom: 1px solid var(--line); padding: 10px 20px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.top b.t { font-size: 17px; } .top .grow { flex: 1; } .top a { font-size: 13.5px; color: var(--mute); }
+.wrap { max-width: 1240px; margin: 0 auto; padding: 16px 20px 90px; }
+.sec { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 16px 18px; margin-bottom: 14px; }
+.sec h2 { margin: 0 0 4px; font-size: 17px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .sec h2 small { font-weight: 400; color: var(--mute); font-size: 13px; }
+.no { display: inline-block; min-width: 24px; height: 24px; border-radius: 7px; background: var(--p0); color: #fff; font-size: 13px; text-align: center; line-height: 24px; font-weight: 700; }
+.dec { border: 2px solid #111827; } .dec h2 .no { background: #111827; }
+.grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 10px 14px; margin-top: 10px; }
+.grid label { font-size: 13px; color: #475467; display: block; } .grid label b { color: var(--red); }
+.f { font: inherit; font-size: 14px; border: 1px solid var(--line); border-radius: 8px; padding: 6px 9px; width: 100%; background: #fff; } .f:focus { outline: 2px solid #bfdbfe; border-color: #93c5fd; }
+.seg { display: flex; gap: 6px; flex-wrap: wrap; margin-top: 3px; } .seg button { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 12px; font-size: 13.5px; } .seg button.on { background: #111827; color: #fff; border-color: #111827; }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 9px; padding: 7px 14px; font-size: 14px; } .btn.dk { background: #111827; color: #fff; border-color: #111827; } .btn:disabled { opacity: .5; }
+.kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 10px; margin-top: 10px; } .kv div { background: var(--soft); border-radius: 10px; padding: 8px 12px; } .kv small { display: block; color: var(--mute); font-size: 12.5px; } .kv b { font-size: 19px; font-variant-numeric: tabular-nums; } .kv i { font-style: normal; color: var(--faint); font-size: 12px; display: block; }
+.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; }
+.box { border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin-top: 10px; } .box h4 { margin: 0 0 6px; font-size: 14px; }
+.gap { background: #fffbeb; border: 1px dashed #fcd34d; border-radius: 10px; padding: 8px 12px; margin-top: 10px; font-size: 13.5px; color: #78350f; } .gap b { display: block; margin-bottom: 2px; } .gap li { margin: 2px 0; } .gap ul { margin: 0; padding-left: 18px; }
+.ref { color: #92400e; background: #fef3c7; border-radius: 6px; padding: 1px 7px; font-size: 12px; }
+.fun { display: flex; gap: 6px; align-items: stretch; flex-wrap: wrap; margin-top: 8px; } .fun div { flex: 1; min-width: 110px; background: #eef4ff; border-radius: 10px; padding: 8px 10px; position: relative; } .fun small { display: block; color: var(--mute); font-size: 12px; } .fun b { font-size: 18px; } .fun em { font-style: normal; font-size: 12px; color: #1d4ed8; display: block; }
+.tw { overflow-x: auto; margin-top: 8px; } table.g { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; } table.g th { text-align: left; font-size: 12.5px; color: var(--mute); padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; } table.g td { padding: 7px 8px; border-bottom: 1px solid var(--soft); vertical-align: middle; } table.g td.r, table.g th.r { text-align: right; }
+.pick { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; } .pick button { border: 0; background: #fff; padding: 3px 9px; font-size: 12.5px; border-left: 1px solid var(--line); } .pick button:first-child { border-left: 0; } .pick button.on.b { background: #039855; color: #fff; } .pick button.on.c { background: #2563eb; color: #fff; } .pick button.on.z { background: #98a2b3; color: #fff; }
+.tag { font-size: 11.5px; padding: 0 7px; border-radius: 10px; background: var(--soft); color: #475467; white-space: nowrap; } .tag.big { background: #fee4e2; color: #b42318; } .tag.mid { background: #fef0c7; color: #93370d; } .tag.small { background: #d1fadf; color: #05603a; }
+.bad { font-size: 13.5px; border-left: 3px solid #fda29b; padding: 4px 10px; margin: 6px 0; background: #fffbfa; border-radius: 0 8px 8px 0; } .bad small { color: var(--faint); }
+.bar { height: 8px; background: var(--soft); border-radius: 9px; overflow: hidden; } .bar i { display: block; height: 100%; background: #2563eb; }
+.ch { display: grid; grid-template-columns: 90px minmax(0, 1fr) 50px; gap: 8px; align-items: center; font-size: 13.5px; margin: 4px 0; }
+.plan { border: 1px solid #bae6fd; background: #f0f9ff; border-radius: 12px; padding: 10px 14px; margin-top: 8px; } .plan b.n { font-size: 15px; } .plan .m { color: #075985; font-size: 13.5px; }
+.warn { color: var(--yel); font-size: 13.5px; } .mute { color: var(--mute); } .sm { font-size: 13px; }
+.more { color: var(--acc); font-size: 13px; cursor: pointer; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 9px 18px; border-radius: 30px; font-size: 14px; z-index: 50; }
+@media (max-width: 820px) { .two { grid-template-columns: 1fr; } .wrap { padding: 12px 10px 70px; } }
+</style>
+<header class="top"><b class="t">📦 准备包</b><span id="hd" class="mute sm"></span><div class="grow"></div><a href="/cockpit/tl/watch" style="background:#d92d20;color:#fff;font-weight:700;padding:4px 12px;border-radius:8px">📈 盯盘</a><a href="#" id="fresh">重新查一遍</a><a id="back" href="/cockpit/tl">回投流主线</a></header>
+<div class="wrap" id="app"><div class="sec mute">正在把这家店的数查一遍（抖音来客、生意经、本地推、美团经营宝、团购、桌访、聚光、飞书），要十几秒…</div></div>
+<script>
+(function () {
+'use strict';
+const API = '/cockpit/api/tl/';
+const h = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+const n0 = v => v === null || v === undefined ? '—' : Math.round(v).toLocaleString('zh-CN');
+const n2 = v => v === null || v === undefined ? '—' : (Math.round(v * 100) / 100).toLocaleString('zh-CN');
+const pc = v => v === null || v === undefined ? '—' : v + '%';
+const ID = (location.hash || '').replace(/^#/, '').replace(/[^a-z0-9]/g, '');
+let R = null, DEC = {}, OPEN = {}, FRESH = 0;
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+async function get(p) { const r = await fetch(API + p, { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 401) { location.href = '/cockpit/login'; throw new Error('没登录'); } if (r.status === 403) throw new Error('这是老板的页面'); return r.json(); }
+async function post(p, b) { const r = await fetch(API + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); return r.json(); }
+const GOALS = ['工作日晚市新客', '周末客流', '午市客流', '夜宵客流', '外地游客', '团购卖出和核销'];
+const gapBox = (L, t) => L && L.length ? `<div class="gap"><b>${h(t || '还缺的、要人补的')}</b><ul>${L.map(x => `<li>${h(x)}</li>`).join('')}</ul></div>` : '';
+const sl = (k, t) => `<a class="sm" href="/cockpit/tl#/c/${h(ID)}/${k}">${t ? h(t) : '这一步'}老师怎么说、怎么判断 →</a>`;
+
+function decHtml() {
+  const p = R.p, d = DEC, tier = p.tier, pl = R.plan;
+  return `<section class="sec dec"><h2><span class="no">✓</span> 要您拍板的 <small>其余全部系统查好了；这几项您定了，下面的词表、建计划清单会跟着算</small></h2>
+  <div class="grid">
+    <div><label>这一轮主目标（补哪一段的客人）<b>*</b></label><select class="f" data-d="goal"><option value="">选一个</option>${GOALS.map(g => `<option ${d.goal === g ? 'selected' : ''}>${g}</option>`).join('')}${d.goal && !GOALS.includes(d.goal) ? `<option selected>${h(d.goal)}</option>` : ''}</select></div>
+    <div><label>首发日期</label><input class="f" type="date" data-d="first" value="${h(d.first || '')}"></div>
+    <div><label>这家店是 <b>*</b></label><div class="seg">${['本地客为主', '游客为主', '混合'].map(x => `<button data-crowd="${x}" class="${d.crowd === x ? 'on' : ''}">${x}</button>`).join('')}</div></div>
+    <div><label>这一轮月预算（元）<b>*</b></label><input class="f" type="number" min="0" data-d="month" value="${d.month == null ? '' : d.month}" placeholder="您定"></div>
+    <div><label>小红书日预算（元）</label><input class="f" type="number" min="0" data-d="dayXhs" value="${d.dayXhs == null ? '' : d.dayXhs}" placeholder="不投就空着"></div>
+    <div><label>抖音日预算（元）</label><input class="f" type="number" min="0" data-d="dayDy" value="${d.dayDy == null ? '' : d.dayDy}" placeholder="不投就空着"></div>
+  </div>
+  <div class="sm" style="margin-top:10px">${tier ? `按小红书日预算，课程建议选 <b>${h(tier.v)}</b> <span class="ref">课堂参考</span>` : '<span class="mute">填了小红书日预算，这里写该选多大量级的词（课程第 6 步）</span>'}
+  　<span class="ref">课堂参考：月预算 3 万左右，小红书日 400–500 元（大词计划 200–300、小词计划 100–200、留 100 机动），老师课后建议，不是默认值</span></div>
+  <div style="margin-top:10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap"><button class="btn dk" id="saveDec">保存拍板</button><span class="mute sm">对标哪家、主推菜、词买不买、素材用不用在下面各步里点</span>${(pl.warn || []).map(w => `<span class="warn">· ${h(w)}</span>`).join('')}</div></section>`;
+}
+function baseHtml() {
+  const b = R.p.base, t = b.tuan;
+  const ts = k => t && t[k] ? `${n0(t[k].payCnt)} 张 / ${n0(t[k].payAmt)} 元` : '没有数';
+  return `<section class="sec"><h2><span class="no">1</span> 定目标：先留一份「没动过」的基线 <small>${h(b.from)} 到 ${h(b.to)}，近 30 天</small></h2>
+   <div class="kv">
+    <div><small>营业额（实收）</small><b>${b.rev ? n0(b.rev.total) : '—'}</b><i>${b.rev ? `${b.rev.n} 天有数 · 开台 ${n0(b.rev.tables)} · 人均 ${n0(b.rev.perCap)}` : '没有数'}</i></div>
+    <div><small>美团团购</small><b style="font-size:15px">${ts('mt')}</b></div><div><small>点评团购</small><b style="font-size:15px">${ts('dp')}</b></div><div><small>抖音团购</small><b style="font-size:15px">${ts('dy')}</b></div>
+    <div><small>抖音门店页访问人数</small><b>${n0(b.dyUv)}</b></div><div><small>小红书带店名 / 商圈的搜索</small><b>${n0(b.xhsSearch)}</b><i>聚光关键词工具</i></div>
+    <div><small>本地推花费</small><b>${b.oe == null ? '—' : n2(b.oe)}</b><i>${b.oe == null ? '没有数，或账户名里认不出这家店' : '账户名里认得出这家店的才算'}</i></div><div><small>聚光花费</small><b>${b.jg == null ? '—' : n2(b.jg)}</b><i>${b.jg == null ? '没有数，或计划名里认不出这家店' : '计划名里认得出这家店的才算'}</i></div>
+   </div>${gapBox(R.p.steps.a1.gap)} ${sl('a1')}</section>`;
+}
+function crowdHtml() {
+  const z = R.p.zf, f = R.p.dyFun, tot = z && z.ch ? z.ch.reduce((a, x) => a + x[1], 0) : 0;
+  return `<section class="sec"><h2><span class="no">2</span> 圈人群：六个工具交叉对照 <small>系统能读到的先摆出来；读不到的写在黄框里</small></h2><div class="two">
+   <div class="box"><h4>新客从哪知道我们（桌访，近 30 天）</h4>${z && z.ch && z.ch.length ? z.ch.map(([k, v]) => `<div class="ch"><span>${h(k)}</span><div class="bar"><i style="width:${Math.round(v / tot * 100)}%"></i></div><span class="sm">${Math.round(v / tot * 100)}%</span></div>`).join('') + `<div class="mute sm">${z.n} 桌桌访，其中新客 ${z.nw} 桌</div>` : '<div class="mute">桌访里没有这家店的记录</div>'}
+    ${z && z.rp && z.rp.length ? `<div class="sm" style="margin-top:6px">熟客回来的原因：${z.rp.map(x => h(x[0]) + ' ' + x[1]).join('、')}</div>` : ''}</div>
+   <div class="box"><h4>抖音：成交的新客多不多</h4><div class="kv" style="margin-top:0"><div><small>核销里新客占</small><b>${pc(f.rates.新客占核销)}</b><i>全部在营门店 ${pc(f.peer && f.peer.newShare)}</i></div></div>
+    <h4 style="margin-top:10px">顾客原话：抖音带店名 / 品牌的搜索词</h4>${R.p.dyWords.length ? R.p.dyWords.slice(0, 10).map(w => `<span class="tag" style="margin:2px">${h(w.q)} · ${n0(w.pv)}</span>`).join('') : '<div class="mute sm">生意经搜索词榜单里没有带这家店的词</div>'}</div></div>
+   ${gapBox(R.p.steps.a2.gap)} ${sl('a2')}</section>`;
+}
+function compHtml() {
+  const m = R.p.mtFun;
+  return `<section class="sec"><h2><span class="no">3</span> 查竞对 <small>美团商圈同行店均是平台给的，具体是哪几家看不到</small></h2>
+   ${m ? `<div class="kv"><div><small>美团曝光是同行店均的</small><b>${m.times.曝光是同行几倍 == null ? '—' : m.times.曝光是同行几倍 + ' 倍'}</b></div><div><small>美团购买是同行店均的</small><b>${m.times.购买是同行几倍 == null ? '—' : m.times.购买是同行几倍 + ' 倍'}</b></div><div><small>访问到购买 · 我们 / 同行</small><b>${pc(m.rates.访问到购买)}</b><i>同行 ${pc(m.rates.同行访问到购买)}</i></div></div>` : '<div class="mute">经营宝里没有这家店近 30 天的数</div>'}
+   <div class="grid" style="grid-template-columns:1fr"><div><label>对标哪 1–2 家（人看过之后填）</label><input class="f" data-d="peer" value="${h(DEC.peer || '')}" placeholder="例：店名 · 主推什么 · 人均 · 顾客夸什么担心什么"></div></div>
+   ${gapBox(R.p.steps.a3.gap)} ${sl('a3')}</section>`;
+}
+function selfHtml() {
+  const f = R.p.dyFun, m = R.p.mtFun;
+  const fun = (steps, rates) => `<div class="fun">${steps.map((s, i) => `<div><small>${h(s[0])}</small><b>${n0(s[1])}</b>${s[2] != null ? `<em>同行店均 ${n0(s[2])}</em>` : ''}</div>`).join('')}</div><div class="sm" style="margin-top:6px">${Object.entries(rates).map(([k, v]) => `${h(k)} <b>${pc(v)}</b>`).join(' · ')}</div>`;
+  const P = R.p.prods, B = R.p.bad, ZB = R.p.zfBad;
+  return `<section class="sec"><h2><span class="no">4</span> 查自己：门店页漏斗、套餐、评价、保本线</h2>
+   <div class="box"><h4>🎵 抖音门店页（近 30 天，${f.days} 天有数）</h4>${fun(f.steps, f.rates)}${f.peer ? `<div class="mute sm">全部在营门店同一段：访问到点商品 ${pc(f.peer.ctr)}，访问到下单 ${pc(f.peer.cvr)}，核销率 ${pc(f.peer.ver)}</div>` : ''}
+    <div class="sm" style="margin-top:4px"><span class="ref">课堂参考：曝光到访问约 2%–8%，访问到成交约 5%–12%，非低价券核销约 50%–55%，要用本店自己的数验证，不是停投线</span></div></div>
+   ${m ? `<div class="box"><h4>🟡 美团门店页（经营宝，${m.days} 天有数）</h4>${fun(m.steps, { 曝光到访问: m.rates.曝光到访问, 访问到购买: m.rates.访问到购买 })}</div>` : ''}
+   <div class="two"><div class="box"><h4>抖音卖得好的套餐（近 7 天）</h4>${P.length ? `<table class="g"><tr><th>套餐</th><th class="r">卖出</th><th class="r">核销</th><th class="r">退</th></tr>${P.map(x => `<tr><td>${h(x.name)}</td><td class="r">${x.payCnt}</td><td class="r">${x.verCnt}</td><td class="r">${x.refCnt}</td></tr>`).join('')}</table>` : '<div class="mute sm">没有数</div>'}
+     <div class="grid" style="grid-template-columns:1fr"><div><label>主推菜和主推套餐（您定）</label><input class="f" data-d="dish" value="${h(DEC.dish || '')}" placeholder="例：1–2 道强菜 + 一个拉新套餐"></div></div>
+     ${R.p.dishes.length ? `<div class="sm mute">桌访里提到最多的菜：${R.p.dishes.map(h).join('、')}</div>` : ''}</div>
+    <div class="box"><h4>评价里反复出现的（近 30 天）</h4>${B.length ? B.slice(0, OPEN.bad ? 40 : 6).map(b => `<div class="bad">${h(b.text)}<br><small>${h(b.src)}${b.star != null ? ' · ' + h(b.star) + ' 星' : ''}</small></div>`).join('') + (B.length > 6 ? `<div class="more" data-open="bad">${OPEN.bad ? '收起' : `还有 ${B.length - 6} 条 ▸`}</div>` : '') : '<div class="mute sm">经营宝差评原文没有这家店的</div>'}
+     ${ZB.length ? `<h4 style="margin-top:10px">桌访中差评</h4>${ZB.slice(0, OPEN.zb ? 20 : 4).map(b => `<div class="bad">${h(b.text)}<br><small>${h(b.d)} · ${h(b.sat)}</small></div>`).join('')}${ZB.length > 4 ? `<div class="more" data-open="zb">${OPEN.zb ? '收起' : `还有 ${ZB.length - 4} 条 ▸`}</div>` : ''}` : ''}</div></div>
+   <div class="box"><h4>保本线里系统能算的</h4><div class="kv" style="margin-top:0"><div><small>抖音券均价</small><b>${n2(f.aov)}</b><i>近 30 天成交金额 ÷ 卖出张数</i></div><div><small>抖音核销率</small><b>${pc(f.rates.核销率)}</b><i>含直播；剔直播要人补</i></div><div><small>单券毛利、佣金率、门店系数</small><b style="font-size:14px">要门店确认</b><i>在主线第 4 步的保本线工具里填</i></div></div></div>
+   ${gapBox(R.p.steps.a4.gap)} ${sl('a4')}</section>`;
+}
+function wordHtml() {
+  const W = R.p.words, wd = DEC.wd || {}, kw = R.p.kw;
+  const cnt = v => W.filter(w => wd[w.q] === v).length;
+  const st = kw ? (kw.at && kw.at >= kw.req ? `插件 ${new Date(kw.at).toLocaleString('zh-CN', { hour12: false })} 查回来 ${kw.n} 个词` : kw.err ? `上次没查成：${kw.err}` : kw.req ? '已经排上，等装了插件的电脑去查（10 分钟内，要聚光登录着、插件 2.34.0）' : '') : '还没查过';
+  const tr = w => `<tr><td><b>${h(w.q)}</b><div class="sm mute">${h(w.src)}</div></td><td><span class="tag">${h(w.kind)}</span></td>
+    <td class="r">${w.monthpv == null ? '<span class="mute">待查</span>' : n0(w.monthpv)} ${w.size ? `<span class="tag ${w.size === '大词' ? 'big' : w.size === '中词' ? 'mid' : 'small'}">${w.size}</span>` : ''}</td>
+    <td class="r">${w.bid == null ? '—' : n2(w.bid)}</td><td class="r sm">${w.dyPv != null ? '抖音 ' + n0(w.dyPv) : w.xhsDay != null ? '小红书日均 ' + n0(w.xhsDay) : '—'}</td>
+    <td><span class="pick">${[['买', 'b'], ['只做内容', 'c'], ['暂缓', 'z']].map(([v, c]) => `<button class="${c} ${wd[w.q] === v ? 'on' : ''}" data-w="${h(w.q)}" data-v="${v}">${v}</button>`).join('')}</span></td></tr>`;
+  return `<section class="sec"><h2><span class="no">5</span> 找词 · <span class="no">6</span> 选词 <small>候选 ${W.length} 个：顾客原话 + 课程五类词 + 卖得好的菜；已定 买 ${cnt('买')} · 只做内容 ${cnt('只做内容')} · 暂缓 ${cnt('暂缓')}</small></h2>
+   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn dk" id="kwGo">🔎 让插件去查词</button><span class="sm mute">${h(st)}</span></div>
+   <div class="sm mute" style="margin-top:4px">插件在聚光关键词规划工具里「以词推词」，把每个词的月搜索量查回来，再把推出来的上下游词也加进候选（一个词隔 1.5–3 秒，只读、不建计划）。参考出价那一栏还没核对，先不显示。</div>
+   ${R.p.tier ? `<div class="sm" style="margin-top:6px">您定的小红书日预算对应：<b>${h(R.p.tier.v)}</b> <span class="ref">课堂参考</span>；大词和小词不放一个计划</div>` : ''}
+   <div class="tw"><table class="g"><thead><tr><th>词</th><th>类别</th><th class="r">月搜索</th><th class="r">参考出价</th><th class="r">现在带来的搜索</th><th>买不买</th></tr></thead><tbody>${W.slice(0, OPEN.w ? 200 : 30).map(tr).join('')}</tbody></table></div>
+   ${W.length > 30 ? `<div class="more" data-open="w">${OPEN.w ? '收起' : `还有 ${W.length - 30} 个 ▸`}</div>` : ''}
+   ${gapBox(R.p.steps.a5.gap.concat(R.p.steps.a6.gap))} ${sl('a5', '找词')} · ${sl('a6', '选词')}</section>`;
+}
+function matHtml() {
+  const M = R.p.mats, md = DEC.md || {};
+  const tr = m => { const k = m.url || m.title; return `<tr><td><span class="tag">${h(m.plat)}</span></td><td>${m.url ? `<a href="${h(m.url)}" target="_blank" rel="noopener">${h(m.title || '没写标题')}</a>` : h(m.title || '没写标题')}<div class="sm mute">${h(m.acc)} · ${h(m.ds)}（${m.age} 天前）${m.boosted ? ' · 投过' : ''}</div></td>
+    <td class="r">${n0(m.views)}</td><td class="r">${m.times == null ? '—' : m.times + ' 倍'}</td><td class="r">${pc(m.er)}</td>
+    <td><span class="pick">${[['用', 'b'], ['不用', 'z']].map(([v, c]) => `<button class="${c} ${md[k] === v ? 'on' : ''}" data-m="${h(k)}" data-v="${v}">${v}</button>`).join('')}</span></td></tr>`; };
+  return `<section class="sec"><h2><span class="no">7</span> 内容和达人：从飞书现有的笔记、视频里挑 <small>这家店近 130 天 ${R.p.matN} 条，按「比这家店平时高几倍」排</small></h2>
+   ${M.length ? `<div class="tw"><table class="g"><thead><tr><th>平台</th><th>标题</th><th class="r">小眼睛 / 播放</th><th class="r">比平时</th><th class="r">互动率</th><th>用不用</th></tr></thead><tbody>${M.slice(0, OPEN.m ? 30 : 12).map(tr).join('')}</tbody></table></div>${M.length > 12 ? `<div class="more" data-open="m">${OPEN.m ? '收起' : `还有 ${M.length - 12} 条 ▸`}</div>` : ''}` : `<div class="mute">${h(R.p.matErr || '飞书里没有认得出是这家店的笔记、视频')}</div>`}
+   <div class="sm mute" style="margin-top:6px">老师说：标题和首段要自然带核心词；一个核心词下面攻略、单店、招牌菜、真实体验都要有；模板化、一眼像 AI 写的笔记会被降权。</div>
+   ${gapBox(R.p.steps.a7.gap)} ${sl('a7')}</section>`;
+}
+function planHtml() {
+  const P = R.plan, d = DEC;
+  const row = x => `<div class="plan"><b class="n">${h(x.name)}</b>${x.budget != null ? ` · 日预算 <b>${n0(x.budget)}</b> 元` : ''}<div class="m">${h(x.how)}</div>${x.words ? `<div class="sm">词：${x.words.map(h).join('、')}</div>` : ''}${x.mats && P.mats.length ? `<div class="sm">素材：${P.mats.filter(m => m.plat === '小红书').map(m => h(m.title)).join('、') || '还没选小红书素材'}</div>` : ''}</div>`;
+  return `<section class="sec"><h2><span class="no">8</span> 分预算 → 建计划清单 <small>照您拍板的数和课程比例算的；建计划在后台人点，系统不建</small></h2>
+   ${!d.dayXhs && !d.dayDy ? '<div class="mute">在最上面填了小红书或抖音日预算，这里出建计划清单</div>' : ''}
+   ${P.xhs.length ? `<div class="box"><h4>📕 小红书聚光</h4>${P.xhs.map(row).join('')}</div>` : ''}
+   ${P.dy.length ? `<div class="box"><h4>🎵 抖音本地推</h4>${P.dy.map(row).join('')}${P.mats.filter(m => m.plat !== '小红书').length ? `<div class="sm" style="margin-top:6px">素材：${P.mats.filter(m => m.plat !== '小红书').map(m => h(m.title)).join('、')}</div>` : ''}</div>` : ''}
+   <div class="sm mute" style="margin-top:8px">${h(P.note)}</div>
+   <div class="sm" style="margin-top:8px">建好以后回主线「开跑前核单」登记计划编号和每个词建计划那一刻的大盘价，盯盘页就开始盯。 <a href="/cockpit/tl#/c/${h(ID)}/b4">去登记 →</a></div></section>`;
+}
+function render() {
+  const p = R.p;
+  $('hd').textContent = `${p.store}${R.drill ? '（演练）' : ''} · 数据到 ${p.Y}`;
+  $('back').href = '/cockpit/tl#/c/' + ID;
+  $('app').innerHTML = decHtml() + baseHtml() + crowdHtml() + compHtml() + selfHtml() + wordHtml() + matHtml() + planHtml();
+}
+async function load() {
+  if (!ID) { $('app').innerHTML = '<div class="sec">没带档案编号。<a href="/cockpit/tl">回主线开一轮</a></div>'; return; }
+  try { const r = await get('prep?id=' + ID + (FRESH ? '&fresh=1' : '')); FRESH = 0; if (!r.ok) { $('app').innerHTML = `<div class="sec">${h(r.error || '没读到')}${r.nostore ? ` <a href="/cockpit/tl#/c/${h(ID)}/a1">去第 1 步选门店</a>` : ''}</div>`; return; } R = r; DEC = r.dec || {}; render(); }
+  catch (e) { $('app').innerHTML = `<div class="sec">没读到：${h(e.message)}</div>`; }
+}
+async function save(dec, msg) { const r = await post('prepset', { id: ID, dec }); if (!r.ok) return toast(r.error || '没存上'); toast(msg || '已保存'); await load(); }
+document.addEventListener('click', async e => {
+  const t = e.target.closest('button,[data-open],#fresh'); if (!t) return;
+  if (t.id === 'fresh') { e.preventDefault(); $('app').innerHTML = '<div class="sec mute">重新查一遍，要十几秒…</div>'; FRESH = 1; return load(); }
+  if (t.dataset.open) { OPEN[t.dataset.open] = !OPEN[t.dataset.open]; return render(); }
+  if (t.dataset.crowd) { DEC.crowd = t.dataset.crowd; document.querySelectorAll('[data-crowd]').forEach(b => b.classList.toggle('on', b === t)); return; }
+  if (t.dataset.w) { const v = (DEC.wd || {})[t.dataset.w] === t.dataset.v ? '' : t.dataset.v; DEC.wd = Object.assign({}, DEC.wd, { [t.dataset.w]: v }); await save({ wd: { [t.dataset.w]: v } }, v ? `「${t.dataset.w}」${v}` : '已取消'); return; }
+  if (t.dataset.m) { const v = (DEC.md || {})[t.dataset.m] === t.dataset.v ? '' : t.dataset.v; await save({ md: { [t.dataset.m]: v } }, v ? '素材：' + v : '已取消'); return; }
+  if (t.id === 'saveDec') { const d = { crowd: DEC.crowd || '' }; document.querySelectorAll('[data-d]').forEach(x => { d[x.dataset.d] = x.value; }); t.disabled = true; await save(d, '拍板已保存'); return; }
+  if (t.id === 'kwGo') { const seeds = R.p.words.filter(w => !/以词推词/.test(w.src)).map(w => w.q).slice(0, 30); t.disabled = true; const r = await post('prepset', { id: ID, seeds }); toast(r.ok ? `排上了：${seeds.length} 个词，等插件去查` : (r.error || '没排上')); await load(); }
+});
+load();
+})();
+</script>

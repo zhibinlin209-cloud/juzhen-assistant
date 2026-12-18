@@ -518,7 +518,9 @@
       if (!/^https:\/\/ecom\.meituan\.com\//.test(tb.url || '') || /login|epassport/i.test(tb.url || '')) return await stop('没登录美团经营宝（页面跳到了登录页）：请在这个浏览器打开 ecom.meituan.com 登录');
       await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['dprankrun.js'] }), 60e3, '经营参谋页面 1 分钟没响应');
       const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to], func: async (f, t) => { try { return await window.__rmDpRankRun(f, t); } catch (e) { return { error: String(e && e.message || e) }; } } }), 5 * 60e3, '经营参谋页面 5 分钟没拉完');
-      const d = (r && r.result) || { error: '页面没响应' }; if (d.error) return await stop(d.error);
+      const d = (r && r.result) || { error: '页面没响应' };
+      if (need.kind === 'prep') { const j = await put(d.error ? { kind: 'prep', id: need.id, err: d.error } : Object.assign({ kind: 'prep', id: need.id }, d)); gjlog(j.ok ? `✓ 投流准备包查词：${j.text}` : '✗ 投流准备包查词：' + (d.error || j.error || '没存进去')); return; }
+      if (d.error) return await stop(d.error);
       const j = await put(d); gjlog(j.ok ? `✓ 点评榜单已交给机器人：${j.text}` : '✗ 点评榜单：' + (j.error || '没存进去'));
     } catch (e) { await stop(e.message); }
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } DR.busy = false; forceRender(); }
@@ -553,15 +555,17 @@
     if (!need.need) { if (force) gjlog('投流大盘价：' + (need.why || '现在不用读')); return; }
     TB.busy = true; forceRender(); let w = null;
     const lim = (p, ms, m) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(m)), ms))]), put = o => srv('/lib/tl/ingest', Object.assign({}, me, o));
-    const stop = async er => { er = /no tab|no window|closed|removed/i.test(er) ? '读到一半窗口被关掉了' : /cannot access|error page/i.test(er) ? '聚光的页面没打开（多半是当时网络不通）' : er; gjlog('✗ 投流大盘价：' + er); try { await put({ err: er }); } catch (e) { } };
+    const stop = async er => { er = /no tab|no window|closed|removed/i.test(er) ? '读到一半窗口被关掉了' : /cannot access|error page/i.test(er) ? '聚光的页面没打开（多半是当时网络不通）' : er; gjlog('✗ 投流' + (need.kind === 'prep' ? '准备包查词：' : '大盘价：') + er); try { await put(need.kind === 'prep' ? { kind: 'prep', id: need.id, err: er } : { err: er }); } catch (e) { } };
     try {
-      gjlog(`打开聚光·关键词规划工具，读 ${need.words.length} 个在投词的大盘出价…`);
+      gjlog(need.kind === 'prep' ? `打开聚光·关键词规划工具，给投流准备包查 ${need.seeds.length} 个词…` : `打开聚光·关键词规划工具，读 ${need.words.length} 个在投词的大盘出价…`);
       w = await lim(chrome.windows.create({ url: 'https://ad.xiaohongshu.com/aurora/ad/tools/newKeywordTool', focused: false, width: 1200, height: 860, type: 'normal' }), 60e3, '聚光的窗口 1 分钟没打开');
       const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
       if (!/^https:\/\/ad\.xiaohongshu\.com\/aurora\//.test(tb.url || '')) return await stop('没登录聚光（页面跳到了登录页）：请在这个浏览器打开 ad.xiaohongshu.com 登录');
       await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['xhskwrun.js'] }), 60e3, '聚光页面 1 分钟没响应');
-      const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.words], func: async ws => { try { return await window.__rmTlBidRun(ws); } catch (e) { return { error: String(e && e.message || e) }; } } }), 3 * 60e3, '聚光页面 3 分钟没读完');
-      const d = (r && r.result) || { error: '页面没响应' }; if (d.error) return await stop(d.error);
+      const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.kind === 'prep' ? need.seeds : need.words, need.kind === 'prep'], func: async (ws, prep) => { try { return await (prep ? window.__rmTlPrepRun(ws) : window.__rmTlBidRun(ws)); } catch (e) { return { error: String(e && e.message || e) }; } } }), 3 * 60e3, '聚光页面 3 分钟没读完');
+      const d = (r && r.result) || { error: '页面没响应' };
+      if (need.kind === 'prep') { const j = await put(d.error ? { kind: 'prep', id: need.id, err: d.error } : Object.assign({ kind: 'prep', id: need.id }, d)); gjlog(j.ok ? `✓ 投流准备包查词：${j.text}` : '✗ 投流准备包查词：' + (d.error || j.error || '没存进去')); return; }
+      if (d.error) return await stop(d.error);
       const j = await put(d); gjlog(j.ok ? `✓ 投流大盘价已交给机器人：${j.text}` : '✗ 投流大盘价：' + (j.error || j.text || '没存进去'));
     } catch (e) { await stop(e.message); }
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TB.busy = false; forceRender(); }

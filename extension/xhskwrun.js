@@ -49,3 +49,25 @@ async function __rmTlBidRun(words) {
     return { words: out, keys };
   } catch (e) { return { error: String(e && e.message || e) }; }
 }
+
+/* 投流 Agent · 开一轮的准备包（林总 12-19：「查不到的就靠插件抓」）：林总在准备包里点「让插件去查词」才跑一次。
+ * 用和上面同一个「以词推词」请求、同样参数，对每个种子词读推荐列表：种子词自己的月搜索（monthpv）+ 推出来的上下游词，
+ * 出价那一栏没核对前照样只把像出价的数字栏原样带回。只读，不建计划、不改出价。 */
+// eslint-disable-next-line no-unused-vars
+async function __rmTlPrepRun(seeds) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const post = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify(b) }); let j; try { j = await r.json(); } catch (e) { throw new Error('聚光返回的不是数据 HTTP ' + r.status); } if (j.code !== 0 && j.success !== true) throw new Error('聚光：' + (j.msg || j.message || j.code)); return j.data || {}; };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+  const BIDK = /bid|price|cpc/i, out = []; let keys = [];
+  try {
+    for (const s of (seeds || []).slice(0, 30)) {
+      const d = await post('/api/leona/rtb/tool/keyword/common/recommend', { requestType: 'search', priceUplift: 0, keywordSearchList: [s], trackId: uuid(), filterPurchasedWord: 0, platform: 11 });
+      const L = d.wordList || []; if (!keys.length && L[0]) keys = Object.keys(L[0]).slice(0, 60);
+      let self = false;
+      for (const x of L.slice(0, 40)) { const cand = {}; for (const k of Object.keys(x)) { const v = x[k]; if (BIDK.test(k) && v !== null && v !== '' && !isNaN(+v)) cand[k] = +v; } const me = x.keyword === s; if (me) self = true; out.push({ kw: x.keyword, monthpv: x.monthpv === undefined ? null : +x.monthpv, cand, rec: !me, from: s }); }
+      if (!self) out.push({ kw: s, monthpv: null, cand: {}, rec: false, from: s, miss: true });
+      await sleep(1500 + Math.random() * 1500);
+    }
+    return { words: out, keys };
+  } catch (e) { return { error: String(e && e.message || e) }; }
+}

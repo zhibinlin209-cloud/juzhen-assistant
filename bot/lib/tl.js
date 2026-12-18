@@ -236,7 +236,15 @@ function createTl({ dataDir, log, on, notify }) {
   /* ---------- 采集（只读）：插件只读登记在「投放中」的小红书计划和它们的词；没有在投计划时一次都不读 ---------- */
   const BID_FIELD = '', BID_UNIT = 'yuan'; /* 见 ingest 里的说明 */
   function liveWords() { const out = []; for (const c of all().filter(c => !c.drill)) { const sec = c.sec || {}; const live = new Set((sec.plans || []).filter(p => p.状态 === '投放中' && p.平台 === '小红书').map(p => p.计划编号)); for (const w of sec.words || []) if (w.计划编号 && live.has(w.计划编号) && w.关键词) out.push({ c: c.id, wid: w.计划词编号, kw: w.关键词 }); } return out; }
+  /* 准备包「让插件去查词」（12-19，林总点了才查一次）：在聚光关键词规划工具里以词推词，查候选词的月搜索量和参考出价。不受开关 30 管（只在点的时候读一次），10 分钟一份 */
+  function prepNeed() {
+    const now = Date.now();
+    for (const c of all().filter(c => !c.drill)) { const k = c.prep && c.prep.kw; if (!k || !k.req || k.at >= k.req) continue; if (k.lock && now - k.lock < 10 * 60e3) continue; if ((k.tries || 0) >= 3) continue;
+      k.lock = now; k.tries = (k.tries || 0) + 1; save(c); return { ok: true, need: true, kind: 'prep', id: c.id, seeds: (k.seeds || []).slice(0, 30) }; }
+    return null;
+  }
   function need(q) {
+    const pn = prepNeed(); if (pn) return pn;
     if (!on()) return { ok: true, need: false, why: '投流 Agent 盯盘开关关着' };
     const L = liveWords(); if (!L.length) return { ok: true, need: false, why: '没有登记在「投放中」的小红书计划，不去读' };
     const now = Date.now(); st.bid = st.bid || {}; const dev = String(q.dev || '').slice(0, 24);
@@ -247,6 +255,11 @@ function createTl({ dataDir, log, on, notify }) {
     return { ok: true, need: true, kind: 'bid', words: [...new Set(L.map(x => x.kw))].slice(0, 20) };
   }
   function ingest(j) {
+    if (j.kind === 'prep') { const c = load(String(j.id || '')); if (!c || !c.prep || !c.prep.kw) return { ok: false, error: '没有这份档案' }; const k = c.prep.kw; k.lock = 0;
+      if (j.err) { k.err = String(j.err).slice(0, 200); save(c); log('[投流Agent] 插件查词没成：' + k.err); return { ok: false }; }
+      const W = {}; for (const x of (j.words || []).slice(0, 600)) { const kw = String(x.kw || '').slice(0, 40); if (!kw) continue; const o = W[kw] || { kw, monthpv: null, bid: null, rec: !!x.rec, from: String(x.from || '').slice(0, 20) }; if (x.monthpv != null && !isNaN(+x.monthpv)) o.monthpv = +x.monthpv; if (!x.rec) o.rec = false;
+        if (BID_FIELD && x.cand && x.cand[BID_FIELD] != null && !isNaN(+x.cand[BID_FIELD])) o.bid = BID_UNIT === 'fen' ? Math.round(+x.cand[BID_FIELD]) / 100 : +x.cand[BID_FIELD]; W[kw] = o; }
+      k.words = Object.values(W); k.at = Date.now(); k.err = ''; k.keys = (j.keys || []).slice(0, 60).map(z => String(z).slice(0, 40)); save(c); log(`[投流Agent] 插件查词：${c.id} ${k.words.length} 个词`); return { ok: true, text: `查到 ${k.words.length} 个词` }; }
     st.bid = st.bid || {}; st.bid.lock = 0; st.bid.v = String(j.v || '').slice(0, 12); st.bid.dev = String(j.dev || '').slice(0, 24);
     if (j.err) { st.bid.failAt = Date.now(); st.bid.err = String(j.err).slice(0, 200); st.bid.login = /登录/.test(st.bid.err); saveSt(); log('[投流Agent] 插件没读到大盘价：' + st.bid.err); return { ok: false }; }
     /* 大盘出价在返回里叫什么，12-18 晚还没在登录着的聚光里核对过：核对之前（BID_FIELD 空着）只把像出价的栏位和样例记下来给页面看，不当大盘价用、不报提醒。
@@ -285,6 +298,12 @@ function createTl({ dataDir, log, on, notify }) {
       save(c); return { ok: true };
     }
     if (sub === 'ack') { const c = load(body.id); if (!c) return { ok: false, error: '没有这份档案' }; const o = (c.events || {})[String(body.key || '')]; if (!o) return { ok: false, error: '没有这件事' }; const what = String(body.what || ''); if (what === 'claim') { o.claimed = String(body.who || '林总').slice(0, 20); o.claimAt = Date.now(); } else if (what === 'close') { if (!String(body.note || '').trim()) return { ok: false, error: '结案要写一句理由（已恢复 / 接受现状 / 已转给谁）' }; o.open = false; o.closed = Date.now(); o.closeWhy = String(body.note).slice(0, 200); o.claimed = ''; } o.note = String(body.note || o.note || '').slice(0, 200); save(c); return { ok: true }; }
+    if (sub === 'prepset') { const c = load(body.id); if (!c || c.hide) return { ok: false, error: '没有这份档案' }; const P = c.prep = c.prep || {}; const d = body.dec || {};
+      for (const k of ['goal', 'first', 'crowd', 'peer', 'dish', 'note']) if (d[k] !== undefined) P[k] = String(d[k]).slice(0, 200);
+      for (const k of ['month', 'dayXhs', 'dayDy']) if (d[k] !== undefined) { const v = d[k] === '' || d[k] === null ? null : +d[k]; P[k] = v === null || !isFinite(v) || v < 0 ? null : Math.round(v); }
+      for (const k of ['wd', 'md']) if (d[k] && typeof d[k] === 'object') { P[k] = P[k] || {}; for (const [q, v] of Object.entries(d[k]).slice(0, 300)) { const q2 = String(q).slice(0, 300); if (v) P[k][q2] = String(v).slice(0, 10); else delete P[k][q2]; } }
+      if (Array.isArray(body.seeds)) { const seeds = [...new Set(body.seeds.map(x => String(x).trim().slice(0, 20)).filter(Boolean))].slice(0, 30); if (!seeds.length) return { ok: false, error: '没有要查的词' }; P.kw = Object.assign({}, P.kw || {}, { req: Date.now(), seeds, lock: 0, tries: 0, err: '' }); }
+      save(c); return { ok: true, dec: P }; }
     if (sub === 'hide') { const c = load(body.id); if (!c) return { ok: false, error: '没有这份档案' }; c.hide = Date.now(); save(c); return { ok: true }; }
     if (sub === 'probe') { if (!extra || !extra.probe) return { ok: false, error: '试接口的零件没接上' }; st.probe = await extra.probe(); saveSt(); return { ok: true, probe: st.probe }; }
     return { ok: false, error: '没有这个接口' };

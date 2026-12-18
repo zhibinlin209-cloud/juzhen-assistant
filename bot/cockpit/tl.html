@@ -150,7 +150,8 @@ function stripHtml() {
 }
 function overviewHtml() {
   const ev = ST.ev || {}, A = alerts(), M = ev.miss || [], ms = (ev.calc || {}).milestones || [];
-  return `<h1 class="t">${h(ST.c.title || '这一轮推广')}${ST.c.drill ? ' <span class="tag ref">演练</span>' : ''}</h1><p class="lead">照课程的顺序往下走。点任何一步，看老师怎么说、现在要做什么、做到什么算过关。</p>${mapHtml()}<div style="height:14px"></div>
+  return `<h1 class="t">${h(ST.c.title || '这一轮推广')}${ST.c.drill ? ' <span class="tag ref">演练</span>' : ''}</h1><p class="lead">照课程的顺序往下走。点任何一步，看老师怎么说、现在要做什么、做到什么算过关。</p>
+  <a href="/cockpit/tl/prep#${ST.id}" style="display:flex;gap:14px;align-items:center;background:#111827;color:#fff;border-radius:14px;padding:14px 18px;margin-bottom:14px;text-decoration:none"><span style="font-size:26px">📦</span><span style="flex:1"><b style="font-size:16px">准备包：推广前 8 步系统已经查好了</b><br><span style="font-size:13px;color:#cbd5e1">门店漏斗、新客从哪来、同行比、套餐、差评、候选词、飞书素材、建计划清单都在里面；您只定目标、月预算、日预算，点词和素材用不用</span></span><span>打开 →</span></a>${mapHtml()}<div style="height:14px"></div>
   ${A.length ? `<div class="card"><h3>📡 提醒 ${A.length} 条 <small>系统只提醒，不动投放</small></h3>${A.slice(0, 6).map(evHtml).join('')}${A.length > 6 ? `<a href="#/c/${ST.id}/c2">还有 ${A.length - 6} 条，去「每天盯盘」看</a>` : ''}</div>` : ''}
   ${ms.length ? `<div class="card"><h3>📅 这一轮的时间点</h3><table class="jd">${ms.map(m => `<tr><td>${h(m.name)}　${h(m.date)}${m.due ? ' <span class="tag warn">到了</span>' : ''}</td><td>${h(m.need)}</td></tr>`).join('')}</table></div>` : ''}
   ${M.length ? `<div class="card"><h3>✍️ 还有 ${M.length} 处必填没填</h3><ul class="say">${M.slice(0, 12).map(m => `<li>${h(m.text)}</li>`).join('')}</ul>${M.length > 12 ? `<div class="mute sm">另有 ${M.length - 12} 处</div>` : ''}</div>` : ''}
@@ -193,7 +194,7 @@ document.addEventListener('click', e => {
   else if (D.claim) act(async () => { await post('ack', { id: ST.id, key: D.claim, what: 'claim', who: '林总' }); await loadCase(ST.id, true); render(true); }, '已认领');
   else if (D.close) { const n = document.querySelector(`[data-note="${CSS.escape(D.close)}"]`); act(async () => { await post('ack', { id: ST.id, key: D.close, what: 'close', note: n ? n.value : '' }); await loadCase(ST.id, true); render(true); }, '已结案'); }
   else if (D.hide) { e.preventDefault(); act(async () => { await post('hide', { id: D.hide }); ST.list = null; location.hash = '#/'; }, '收起来了'); }
-  else if (t.id === 'bnew') act(async () => { const r = await post('new', { store: $('nst').value }); ST.list = null; location.hash = '#/c/' + r.id; });
+  else if (t.id === 'bnew') act(async () => { const r = await post('new', { store: $('nst').value }); ST.list = null; if (r.ok && $('nst').value) { location.href = '/cockpit/tl/prep#' + r.id; return; } location.hash = '#/c/' + r.id; });
   else if (t.id === 'bdrill') act(async () => { const r = await post('drill', {}); ST.list = null; location.hash = '#/c/' + r.id; });
 });
 window.addEventListener('beforeunload', e => { if (Object.values(ST.dirty).some(Boolean)) { e.preventDefault(); e.returnValue = ''; } });
