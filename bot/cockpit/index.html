@@ -1,4 +1,4 @@
-<!-- 粤迹 AI 驾驶舱 v1.7（12-17 推广通补齐去年和今年）· 数据来自机器人 /cockpit/api/state -->
+<!-- 粤迹 AI 驾驶舱 v1.8（12-18 投流驾驶舱：每家店分美团、抖音，加门店榜）· 数据来自机器人 /cockpit/api/state -->
 <title>粤迹 AI 驾驶舱</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -176,6 +176,23 @@ body.isad.light { --ink: #1b2433; --mute: #5b6b82; --faint: #8a97aa; --deep: #f4
 @media (max-width: 1180px) { .isad .agents > .col, .isad .tags > .tag { flex-basis: calc((100% - 28px) / 3) } }
 @media (max-width: 760px) { .isad .agents > .col { flex-basis: calc((100% - 14px) / 2) } }
 @media (max-width: 420px) { .isad .agents > .col { flex-basis: 100% } }
+/* 投流驾驶舱「投放效果」：每家店分成美团、抖音两块，各带一个门店榜（林总 12-18，只 David 页） */
+.isad .fxpl { border-top: 3px solid var(--c) } .isad .fxsh { margin: 16px 0 8px; font-size: 13px; font-weight: 700; display: flex; flex-wrap: wrap; gap: 2px 10px; align-items: baseline } .isad .fxsh:first-of-type { margin-top: 2px } .isad .fxsh span { color: var(--faint); font-weight: 400; font-size: 12px }
+.isad .fxrts { display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); gap: 8px; margin-bottom: 8px }
+.isad .fxrt { font: inherit; text-align: left; cursor: pointer; background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; color: var(--ink); display: flex; flex-direction: column; gap: 2px; min-width: 0 }
+.isad .fxrt small { color: var(--faint); font-size: 11px } .isad .fxrt b { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .isad .fxrt .mono { font-size: 12px; color: var(--mute); white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.isad .fxrt:hover { border-color: var(--c) } .isad .fxrt.on { border-color: var(--c); box-shadow: 0 0 0 1px var(--c) inset; background: color-mix(in srgb, var(--c) 12%, var(--panel)) }
+.isad .fxrr { display: grid; grid-template-columns: 22px 112px minmax(30px, 1fr) 216px 64px; gap: 0 10px; align-items: center; padding: 7px 2px; border-bottom: 1px solid var(--line); font-variant-numeric: tabular-nums }
+.isad .fxrl .fxrr:last-of-type { border-bottom: 0 }
+.isad .fxrr .no { grid-row: 1 / span 2; font-style: normal; width: 22px; height: 22px; line-height: 20px; border-radius: 50%; text-align: center; font-size: 12px; font-weight: 700; background: var(--panel); color: var(--mute); border: 1px solid var(--line); box-sizing: border-box }
+.isad .fxrr .no.n1 { background: #ffc300; border-color: #ffc300; color: #1b2433 } .isad .fxrr .no.n2 { background: #b9c2cf; border-color: #b9c2cf; color: #1b2433 } .isad .fxrr .no.n3 { background: #d9976a; border-color: #d9976a; color: #1b2433 }
+.isad .fxrr > b { grid-row: 1 / span 2; font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis }
+.isad .fxrr .bt { grid-row: 1 / span 2; background: var(--panel); border-radius: 6px; height: 16px; overflow: hidden } .isad .fxrr .bt > div { height: 100%; border-radius: 6px }
+.isad .fxrr .v { grid-column: 4; grid-row: 1; text-align: right; font-size: 13px; font-weight: 600; white-space: nowrap } .isad .fxrr .sb { grid-column: 4; grid-row: 2; text-align: right; color: var(--faint); font-size: 11px }
+.isad .fxrr em { grid-column: 5; grid-row: 1 / span 2; font-style: normal; text-align: right; font-size: 12px; white-space: nowrap }
+.isad .fxrn { color: var(--faint); font-size: 12px; margin-top: 6px; line-height: 1.6 }
+@container (max-width: 640px) { .isad .fxrr { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 8px } .isad .fxrr .no, .isad .fxrr > b { grid-row: 1 } .isad .fxrr .v { grid-column: 3; grid-row: 1 } .isad .fxrr .bt { grid-column: 2 / -1; grid-row: 2; height: 6px } .isad .fxrr .sb { grid-column: 2; grid-row: 3; text-align: left } .isad .fxrr.nc .sb { grid-column: 2 / -1 } .isad .fxrr em { grid-column: 3; grid-row: 3 } .isad .fxrts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px } .isad .fxrt { padding: 6px 9px } .isad .fxrt b { font-size: 14px } }
+@supports not (container-type: inline-size) { @media (max-width: 700px) { .isad .fxrr { grid-template-columns: 22px minmax(0, 1fr) auto; gap: 4px 8px } .isad .fxrr .no, .isad .fxrr > b { grid-row: 1 } .isad .fxrr .v { grid-column: 3; grid-row: 1 } .isad .fxrr .bt { grid-column: 2 / -1; grid-row: 2; height: 6px } .isad .fxrr .sb { grid-column: 2; grid-row: 3; text-align: left } .isad .fxrr.nc .sb { grid-column: 2 / -1 } .isad .fxrr em { grid-column: 3; grid-row: 3 } .isad .fxrts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px } .isad .fxrt { padding: 6px 9px } .isad .fxrt b { font-size: 14px } } }
 .agent .hd .ic { color: var(--h); margin-right: 6px }
 </style>
 
@@ -603,6 +620,19 @@ const adPane = (key, html) => `<div class="adp" data-adp="${key}" style="display
 function adShow() { document.querySelectorAll('#adTabs .rkt').forEach(x => x.classList.toggle('on', x.dataset.adt === ADP)); document.querySelectorAll('.adp').forEach(x => { x.style.display = x.dataset.adp === ADP ? 'contents' : 'none'; }); const b = document.getElementById('dBar'), v = document.getElementById('dView'); if (b && v && document.getElementById('adTabs')) { b.style.display = ADP === 'idea' ? 'none' : ''; v.style.display = ADP === 'idea' ? 'none' : 'grid'; } /* 「值得投的内容」不分时段，把选时段那排收起来 */ }
 document.addEventListener('change', e => { if (e.target.id !== 'tgtSel') return; DQ.ads.store = e.target.value; ADP = 'tgt'; dqLoad('ads'); }); /* 推广通选门店（David 页 12-14，老板页 12-16） */
 document.addEventListener('click', e => { const b = e.target.closest('[data-adt]'); if (!b) return; e.preventDefault(); ADP = b.dataset.adt; adShow(); });
+/* 门店榜（投流驾驶舱，林总 12-18）：上面一排写每一项谁最好，点哪一项下面就按哪一项排。几种排法一次都画好，点的时候只换显示哪一个；FXR 记着每个平台上次点的是哪一项，换时段不会跳回去
+ * MS 里一项：k、top（那一排上的字）、has（这家店有没有数）、val（按它排）、asc（越小越好）、fmt（写出来的数）、sub（下面一行小字）、chg（和对比期比的涨跌）、bar（条的颜色）、out / outNote（有数但不排的店，写明为什么） */
+const FXR = { mt: 'amt', dy: 'amt' };
+function fxRank(pl, MS, ST) { const col = PLT[pl], bcol = PLC[pl]; /* col = 选中那一格的边框色，bcol = 条的颜色（抖音是青红渐变，和这一页别处一样） */
+  const R = MS.map(m => { const L = ST.filter(s => s.c && m.has(s)).map(s => ({ s, v: m.val(s) })).filter(x => x.v != null && isFinite(x.v)); L.sort((a, b) => (m.asc ? a.v - b.v : b.v - a.v)); return { m, L, out: m.out ? ST.filter(s => s.c && m.out(s)) : [] }; }).filter(x => x.L.length);
+  if (!R.length) return '<div class="empty">这段时间没有按店的数</div>';
+  if (!R.some(x => x.m.k === FXR[pl])) FXR[pl] = R[0].m.k;
+  const tabs = R.map(({ m, L }) => `<button class="fxrt${m.k === FXR[pl] ? ' on' : ''}" data-fxr="${pl}:${m.k}" style="--c:${col}" title="点一下，下面按这一项排"><small>${typeof m.top === 'function' ? m.top(L[0].v) : m.top}</small><b>${esc(D_sh(L[0].s.store))}</b><span class="mono">${m.fmt(L[0].v, L[0].s)}</span></button>`).join('');
+  const lists = R.map(({ m, L, out }) => { const mx = Math.max(1e-9, ...L.map(x => Math.abs(x.v)));
+    return `<div class="fxrl" data-fxrl="${pl}:${m.k}"${m.k === FXR[pl] ? '' : ' style="display:none"'}>${L.map((x, i) => { const c = m.chg ? m.chg(x.s) : null; return `<div class="fxrr${m.chg ? '' : ' nc'}"><i class="no${i < 3 ? ' n' + (i + 1) : ''}">${i + 1}</i><b>${esc(D_sh(x.s.store))}</b><div class="bt"><div style="width:${Math.max(2, Math.round(Math.abs(x.v) / mx * 100))}%;background:${m.bar ? m.bar(x.v) : bcol}"></div></div><span class="v mono">${m.fmt(x.v, x.s)}</span><small class="sb">${m.sub ? m.sub(x.s) : ''}</small><em>${m.chg ? (c == null ? '<span style="color:var(--faint)">—</span>' : D_chg(c)) : ''}</em></div>`; }).join('')}${out.length ? `<div class="fxrn">${m.outNote(out)}</div>` : ''}${m.note ? `<div class="fxrn">${m.note}</div>` : ''}</div>`; }).join('');
+  return `<div class="fxrts">${tabs}</div>${lists}`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-fxr]'); if (!b) return; e.preventDefault(); const pl = b.dataset.fxr.split(':')[0]; FXR[pl] = b.dataset.fxr.split(':')[1]; document.querySelectorAll(`[data-fxr^="${pl}:"]`).forEach(x => x.classList.toggle('on', x === b)); document.querySelectorAll(`[data-fxrl^="${pl}:"]`).forEach(x => { x.style.display = x.dataset.fxrl === b.dataset.fxr ? '' : 'none'; }); });
 /* 一张小图：柱 = 每天花的钱（可以叠几种），实线 = 本期，虚线 = 对比期（按第几天对齐）。哪天没有数，线在那天断开。鼠标放上去（手机点一下）上面那行字换成当天的数 */
 function fxChart(cur, prev, key, bars, col, unit) {
   const W = 600, H = 150, T = 8, B = 4, n = cur.length; if (!n) return '';
@@ -677,6 +707,47 @@ function fxHtml(J, cn, D) {
   /* 哪份数据不全，写明白 */
   const nt = (V, n, who) => { const L = [['tgt', '推广通报表'], ['jyb', '美团曝光访问'], ['tuanMt', '美团·点评团购'], ['dy', '抖音门店访问'], ['dys', '抖音搜索词'], ['tuanDy', '抖音团购'], ['xhs', '小红书品牌词']].concat(ISAD ? [] : [['rev', '营业额']]).filter(([k]) => (V[k] || 0) < n).map(([k, nm]) => `${nm} ${V[k] || 0} 天`); return L.length ? `${who}一共 ${n} 天，其中只有：${L.join('、')}有数` : ''; };
   const note = [nt(C, A.length, '本期'), nt(PC, B.length, cn)].filter(Boolean).join('；');
+  /* 投流驾驶舱（David）：上面那张大表分成美团、抖音两块，每块上面一个门店榜（林总 12-18：「区分美团跟抖音，另外增加门店最优的榜单显示」）。老板页还是上面那一张表。
+   * 榜按「每天平均」排（各家店有数的天数可能不一样），写出来的是这段时间的合计；每单成本只排推广通带来满 5 单的店。榜只是把数排个先后，不说是广告带来的 */
+  const stAd = !ISAD ? '' : (() => {
+    const mxN = nk => Math.max(0, ...ST.map(s => (s.c && s.c[nk]) || 0)), few = (s, nk) => (s.c[nk] < mxN(nk) ? ` · 只有 ${s.c[nk]} 天有数，按每天平均排` : ''), pct = x => (x * 100 < 10 ? (x * 100).toFixed(1) : Math.round(x * 100)) + '%';
+    /* 有数的天还不到别的店的一半（也不满一周）的店不排，下面写明是哪几家；涨跌比不了的店同样写明 */
+    const nm = L => L.map(s => esc(D_sh(s.store))).join('、'), dn = nk => ({ has: s => s.c[nk] > 0 && s.c[nk] >= need(mxN(nk)), out: s => s.c[nk] > 0 && s.c[nk] < need(mxN(nk)), outNote: L => `${L.map(s => `${esc(D_sh(s.store))}（只有 ${s.c[nk]} 天有数）`).join('、')} 有数的天太少，先不排。` });
+    const cmpN = (ok, nk) => ({ has: ok, out: s => s.c[nk] > 0 && !ok(s), outNote: L => `${nm(L)} 本期或${cn}有数的天太少（或者没有数），涨跌比不了，先不排。` });
+    const cV = s => sPc(s, 'mtVisit', 'mtN'), cP = s => sPc(s, 'pVisit', 'pN'), cU = s => sPc(s, 'dyUv', 'dyN'), gb = v => (v >= 0 ? 'var(--good)' : 'var(--bad)');
+    const MTM = [
+      Object.assign({ k: 'amt', top: '团购卖得最多', val: s => s.c.mtAmt / s.c.mtTN, fmt: (v, s) => D_f(s.c.mtAmt) + ' 元', sub: s => `卖出 ${D_f(s.c.mtCnt)} 张${few(s, 'mtTN')}`, chg: s => sPc(s, 'mtAmt', 'mtTN') }, dn('mtTN')),
+      Object.assign({ k: 'visit', top: '访问人数最多', val: s => s.c.mtVisit / s.c.mtN, fmt: (v, s) => D_f(s.c.mtVisit) + ' 人', sub: s => `曝光 ${D_f(s.c.mtView)} 人${few(s, 'mtN')}`, chg: cV }, dn('mtN')),
+      Object.assign({ k: 'buy', top: '购买人数最多', val: s => s.c.mtBuy / s.c.mtN, fmt: (v, s) => D_f(s.c.mtBuy) + ' 人', sub: s => (s.c.mtVisit > 0 ? `访问的人里 ${pct(s.c.mtBuy / s.c.mtVisit)} 下了单` : '') + few(s, 'mtN'), chg: s => sPc(s, 'mtBuy', 'mtN') }, dn('mtN')),
+      Object.assign({ k: 'beat', top: '和同行比最好', val: s => cV(s) - cP(s), fmt: v => (v === 0 ? '和同行一样' : `<span style="color:${gb(v)}">比同行${v > 0 ? '多' : '少'} ${Math.abs(v)} 个点</span>`), sub: s => `访问：自己 ${D_chg(cV(s))} · 同行 ${D_chg(cP(s))}`, bar: gb, note: `和同行比 = 这家店访问人数的涨跌，减去它同商圈同行的涨跌（都是和${cn}比）。` }, cmpN(s => cV(s) != null && cP(s) != null, 'mtN')),
+      { k: 'cpo', top: '每单成本最低', asc: true, has: s => s.c.tgt > 0 && s.c.torders >= 5, val: s => s.c.tgt / s.c.torders, fmt: v => `每单 ${v < 100 ? v.toFixed(1) : D_f(v)} 元`, sub: s => `推广通花 ${D_f(s.c.tgt)} 元 · 带来 ${D_f(s.c.torders)} 单`, out: s => s.c.tgt > 0 && !(s.c.torders >= 5), outNote: L => `${L.map(s => `${esc(D_sh(s.store))}（${D_f(s.c.torders || 0)} 单）`).join('、')} 推广通带来的团购单不到 5 单，先不排。`,
+        note: `每单成本 = 推广通花费 ÷ 推广通自己报的团购单（${J.same && J.same.c > 0.5 ? '平台那时还没有 30 日归因，按当天下单算' : '平台按 30 日归因算，最近几天的单还会涨，所以越近的日子每单成本看着越高'}）。条越短越省钱。` }];
+    const DYM = [
+      Object.assign({ k: 'amt', top: '团购卖得最多', val: s => s.c.dyAmt / s.c.dyTN, fmt: (v, s) => D_f(s.c.dyAmt) + ' 元', sub: s => `卖出 ${D_f(s.c.dyCnt)} 张${few(s, 'dyTN')}`, chg: s => sPc(s, 'dyAmt', 'dyTN') }, dn('dyTN')),
+      Object.assign({ k: 'visit', top: '门店页访问最多', val: s => s.c.dyUv / s.c.dyN, fmt: (v, s) => D_f(s.c.dyUv) + ' 人', sub: s => `点团购商品 ${D_f(s.c.dyClick)} 人${few(s, 'dyN')}`, chg: cU }, dn('dyN')),
+      Object.assign({ k: 'click', top: '点团购的人最多', val: s => s.c.dyClick / s.c.dyN, fmt: (v, s) => D_f(s.c.dyClick) + ' 人', sub: s => (s.c.dyUv > 0 ? `访问的人里 ${pct(s.c.dyClick / s.c.dyUv)} 点了团购` : '') + few(s, 'dyN'), chg: s => sPc(s, 'dyClick', 'dyN') }, dn('dyN')),
+      Object.assign({ k: 'up', top: v => (v > 0 ? '访问涨得最多' : '访问跌得最少'), val: cU, fmt: v => D_chg(v), sub: s => `门店页访问 ${D_f(s.c.dyUv)} 人`, bar: gb }, cmpN(s => cU(s) != null, 'dyN'))];
+    const LM = ST.filter(s => (s.c && (s.c.tgt || s.c.mtN || s.c.mtTN)) || (s.p && s.p.tgt)), dA = s => (s.c.dyTN ? s.c.dyAmt / s.c.dyTN : 0), LD = ST.filter(s => s.c && (s.c.dyN || s.c.dyTN)).sort((a, b) => dA(b) - dA(a));
+    const noS = (L, pl) => { const X = ST.filter(s => !L.includes(s)); return X.length && L.length ? `<br>${pl}这边没有数的店：${X.map(s => esc(D_sh(s.store))).join('、')}。` : ''; };
+    const tbM = LM.length ? `<div class="tbl"><table class="fxt"><thead><tr><th>门店</th><th style="text-align:left">推广通花费</th><th>曝光人数</th><th>访问人数</th><th>同行访问</th><th>购买人数</th><th>团购卖出</th></tr></thead><tbody>${LM.map(s => { const sp = (s.c && s.c.tgt) || 0, pp = sPc(s, 'tgt', 'tgt'), pe = sPc(s, 'pVisit', 'pN');
+      return `<tr><td><b>${esc(D_sh(s.store))}</b></td><td style="text-align:left">${sp ? `<i class="sp" style="width:${Math.max(4, Math.round(sp / mxS * 60))}px"></i><span class="mono">${D_f(sp)} 元</span>${pp == null ? '' : ' ' + fxN(pp)}` : '<small>没投</small>'}</td>${cell(s, 'mtView', 'mtN')}${cell(s, 'mtVisit', 'mtN')}<td class="mono">${pe == null ? '<small>—</small>' : D_chg(pe)}</td>${cell(s, 'mtBuy', 'mtN')}${cell(s, 'mtAmt', 'mtTN', ' 元')}</tr>`; }).join('')}</tbody></table></div>` : '<div class="empty">这段时间美团这边没有按店的数据</div>';
+    const tbD = LD.length ? `<div class="tbl"><table class="fxt"><thead><tr><th>门店</th><th>门店页访问人数</th><th>点团购商品人数</th><th>团购卖出张数</th><th>团购卖出金额</th></tr></thead><tbody>${LD.map(s => `<tr><td><b>${esc(D_sh(s.store))}</b></td>${cell(s, 'dyUv', 'dyN')}${cell(s, 'dyClick', 'dyN')}${cell(s, 'dyCnt', 'dyTN', ' 张')}${cell(s, 'dyAmt', 'dyTN', ' 元')}</tr>`).join('')}</tbody></table></div>` : '<div class="empty">这段时间抖音这边没有按店的数据</div>';
+    const ntK = (V, n, who, KS) => { const L = KS.filter(([k]) => (V[k] || 0) < n).map(([k, nm]) => `${nm} ${V[k] || 0} 天`); return L.length ? `${who}一共 ${n} 天，其中只有：${L.join('、')}有数` : ''; };
+    const ntP = KS => { const t = [ntK(C, A.length, '本期', KS), ntK(PC, B.length, cn, KS)].filter(Boolean).join('；'); return t ? '<br>' + t + '。' : ''; };
+    const how = '涨跌都按「每天平均」算（两段有数的天数可能不一样）；一段里有数的天不到一半、也不满一周的，不算涨跌。', rk = '门店榜只是把每家店这段时间的数排个先后，量大、涨得多不等于就是广告带来的。', oeC = M('oe').c;
+    return `<div class="blk fxpl" style="--c:#ffc300"><h3 class="fxh">🟡 美团 · 点评：每家店 <span>经营宝的门店数据 + 团购 + 推广通花费 · 都是和${cn}比</span></h3>
+    ${LM.length ? `<h4 class="fxsh">🏆 门店榜 <span>上面一排是每一项最好的店 · 点哪一项，下面就按哪一项排</span></h4>
+    ${fxRank('mt', MTM, ST)}
+    <h4 class="fxsh">投了的店，比没投的店多涨了吗</h4>` : ''}
+    <div class="fxs" style="margin-bottom:10px">${on.length ? gk(`投了推广通的 ${on.length} 家店`, '#ffc300', on) : ''}${off.length ? gk(`没投的 ${off.length} 家店`, '#8b9bb4', off) : ''}</div>
+    ${tbM}
+    <div class="why" style="margin-top:8px;font-size:12px;color:var(--faint)">怎么看：投了的店比没投的店、比自己商圈的同行涨得多，才说明钱花出了效果；大家一起涨或一起跌，多半是节假日、天气这类大盘的原因。${rk}<br>${how}${ntP([['tgt', '推广通报表'], ['jyb', '美团曝光访问'], ['tuanMt', '美团·点评团购']])}${noS(LM, '美团')}</div></div>
+  <div class="blk fxpl" style="--c:#fe2c55"><h3 class="fxh">🎵 抖音：每家店 <span>抖音来客·生意经的门店页访问 + 团购 · 都是和${cn}比</span></h3>
+    ${LD.length ? `<h4 class="fxsh">🏆 门店榜 <span>上面一排是每一项最好的店 · 点哪一项，下面就按哪一项排</span></h4>
+    ${fxRank('dy', DYM, ST)}
+    <h4 class="fxsh">每家店的明细 <span>按团购卖出排</span></h4>` : ''}
+    ${tbD}
+    <div class="why" style="margin-top:8px;font-size:12px;color:var(--faint)">${rk}本地推的花费在这一页是几个投放账户合在一起的，没有分到每家店${oeC > 0 ? `（这段时间一共花了 ${D_f(oeC)} 元）` : oeC === 0 ? '（这段时间没花钱）' : ''}。<br>${how}${ntP([['dy', '抖音门店访问'], ['tuanDy', '抖音团购']])}${noS(LD, '抖音')}</div></div>`; })();
   const paid = M('tgt').c > 0 ? `<div class="why" style="margin:-4px 0 12px;font-size:12px">其中推广通自己报的：曝光 <b>${D_f(M('imp').c)}</b> 次 ${D_chg(M('imp').pc)}、点击 <b>${D_f(M('clk').c)}</b> 次 ${D_chg(M('clk').pc)}、带来团购单 <b>${D_f(M('torders').c)}</b> 单 ${tOk ? D_chg(M('torders').pc) : ''} <span style="color:var(--faint)">（${J.same && J.same.c > 0.5 ? '平台那时还没有 30 日归因，按当天下单算' : '平台按 30 日归因算，最近几天的单还会涨'}${tOk ? '' : `；和${cn}的算法不一样，单数先不比`}）</span></div>` : '';
   const paid2 = M('oe').c > 0 ? `<div class="why" style="margin:-4px 0 12px;font-size:12px">其中本地推自己报的：展示 <b>${D_f(M('oeShow').c)}</b> 次 ${D_chg(M('oeShow').pc)}、点击 <b>${D_f(M('oeClick').c)}</b> 次 ${D_chg(M('oeClick').pc)}、转化 <b>${D_f(M('oeConv').c)}</b> 个 ${D_chg(M('oeConv').pc)}</div>` : '';
   const dyWarn = LS.dylErr && /登录/.test(LS.dylErr) ? `<div class="why" style="margin:0 0 10px;color:var(--warn)">⚠️ 抖音来客现在掉登录了，抖音这边的数停在 ${LS.dyl ? D_md(LS.dyl) : '之前'}：在电脑的谷歌浏览器里打开 life.douyin.com 重新登录，插件就会接着拉。</div>` : '';
@@ -690,10 +761,10 @@ function fxHtml(J, cn, D) {
     <div class="fxg">${card('搜「也是大排档」看到我们的次数', 'dySearch', BO, '#ffc300', ' 次', '搜索词的数还没进来')}${card('门店页访问人数', 'dyUv', BO, '#4cc9f0', '', '抖音来客的数还没进来')}${card('团购卖出金额（抖音）', 'dyAmt', BO, '#e83e8c', ' 元', '抖音团购的数还没进来')}</div></div>
   <div class="blk"><h3 class="fxh">📕 小红书的热度${ISAD ? '' : '，和最后的营业额'} <span>小红书 = 聚光关键词工具里品牌词每天的搜索量${ISAD ? '' : ' · 营业额 = 全部门店实收'}</span></h3>
     <div class="fxg">${card('小红书搜「也是大排档」的次数', 'xhsSearch', BJ, '#ff4d6d', ' 次', '小红书品牌词的数还没进来')}${ISAD ? '' : card('全部门店营业额', 'rev', BA, '#b28dff', ' 元', '营业额的数还没进来')}</div></div>
-  <div class="blk"><h3 class="fxh">投了的店，比没投的店多涨了吗 <span>美团·点评这条线 · 都是和${cn}比</span></h3>
+  ${ISAD ? stAd : `<div class="blk"><h3 class="fxh">投了的店，比没投的店多涨了吗 <span>美团·点评这条线 · 都是和${cn}比</span></h3>
     <div class="fxs" style="margin-bottom:10px">${on.length ? gk(`投了推广通的 ${on.length} 家店`, '#ffc300', on) : ''}${off.length ? gk(`没投的 ${off.length} 家店`, '#8b9bb4', off) : ''}</div>
     ${tbl}
-    <div class="why" style="margin-top:8px;font-size:12px;color:var(--faint)">怎么看：投了的店比没投的店、比自己商圈的同行涨得多，才说明钱花出了效果；大家一起涨或一起跌，多半是节假日、天气这类大盘的原因。<br>涨跌都按「每天平均」算（两段有数的天数可能不一样）；一段里有数的天不到一半、也不满一周的，不算涨跌。${note ? '<br>' + note + '。' : ''}</div></div>`;
+    <div class="why" style="margin-top:8px;font-size:12px;color:var(--faint)">怎么看：投了的店比没投的店、比自己商圈的同行涨得多，才说明钱花出了效果；大家一起涨或一起跌，多半是节假日、天气这类大盘的原因。<br>涨跌都按「每天平均」算（两段有数的天数可能不一样）；一段里有数的天不到一半、也不满一周的，不算涨跌。${note ? '<br>' + note + '。' : ''}</div></div>`}`;
 }
 /* 推广通这一页：指标卡带涨跌、曝光到团购单的漏斗、每天的小图、每家店、系统建议 */
 function tgtView(D, cn) {
