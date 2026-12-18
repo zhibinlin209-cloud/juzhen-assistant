@@ -39,7 +39,10 @@ async function contentItems(d) {
         let eng = (like || 0) + (fav || 0) + (share || 0) + (cmt || 0);
         /* 抖音的图文在网页版常常打不开（「你要观看的图文不存在」），插件以前会把页面下面自动播放的别人视频的点赞、评论、转发当成这一条的，写进 点赞量/评论量/转发量（林总那边 12-09 查到 6 行：一行 88 万赞、播放才 317，把素人号整月互动带成 24 万）。互动不会比播放还多：多了就只认每组第一列（供AI读取 那列）。小红书的小眼睛更新得慢，不套这条 */
         if (T.plat !== '小红书' && views !== null && eng > views) { const one = c => num(f[c[0]]); like = one(T.like); fav = one(T.fav); share = one(T.share); cmt = one(T.cmt); eng = (like || 0) + (fav || 0) + (share || 0) + (cmt || 0); }
-        items.push({ plat: T.plat, acc: String(T.acc.map(c => f[c]).find(Boolean) || '').trim(), title: titleOf(f['标题(供AI读取)'] || f['标题']), ds: bjDate(f['发布日期']), views, like, fav, share, cmt, eng, er: views ? Math.round(eng / views * 1000) / 10 : null, boosted: String(f['投流状态'] || '') === '已投流' });
+        const it = { plat: T.plat, acc: String(T.acc.map(c => f[c]).find(Boolean) || '').trim(), title: titleOf(f['标题(供AI读取)'] || f['标题']), ds: bjDate(f['发布日期']), views, like, fav, share, cmt, eng, er: views ? Math.round(eng / views * 1000) / 10 : null, boosted: String(f['投流状态'] || '') === '已投流' };
+        /* 链接、合作码（林总 12-18：投流驾驶舱 David 的「三天爆文帖」要能点开原帖、小红书带合作码）：藏着放（Object.assign 抄不走、也不进 JSON），所以营销部这边返回的东西一个字没变；只有 ranks 里外面说要（d.links，现在只有投流账号）才带出去 */
+        Object.defineProperty(it, '_lk', { value: { url: (String(f['小红书链接'] || f['抖音链接'] || '').match(/https?:\/\/[^\s"'<>，。；、）)]+/) || [''])[0], code: String(f['合作码'] || '').trim() }, enumerable: false });
+        items.push(it);
       }
     }
     cache = { at: Date.now(), items, err: errs.join('；') }; loading = null; return cache;
@@ -49,9 +52,9 @@ async function contentItems(d) {
 
 async function ranks(u, d) {
   const y = bjDate(Date.now() - 864e5); let to = String(u.searchParams.get('to') || ''); if (!/^\d{4}-\d{2}-\d{2}$/.test(to) || to > y) to = y;
-  const C = await contentItems(d);
-  const pick = n => { const a = addDay(to, -(n - 1)); const L = C.items.filter(x => x.ds >= a && x.ds <= to && (x.views !== null || x.eng > 0)); return TABLES.flatMap(T => { const P = L.filter(x => x.plat === T.plat), mv = Math.max(0, ...P.map(x => x.views || 0)), me = Math.max(0, ...P.map(x => x.eng)); /* 综合分 = 播放占这个榜最高的比例 × 50 + 互动占最高的比例 × 50；整张表没播放数（素人号）就只看互动 */ return P.map(x => Object.assign({}, x, { score: Math.round(mv ? (x.views || 0) / mv * 50 + (me ? x.eng / me * 50 : 0) : (me ? x.eng / me * 100 : 0)) })).sort((p, q) => q.score - p.score || (q.views || 0) - (p.views || 0)).slice(0, 30); }); };
-  return { ok: true, end: to, day: pick(1), d3: pick(3), week: pick(7), month: pick(30), at: C.at, err: C.err };
+  const C = await contentItems(d), lk = !!(d && d.links); /* lk：「三天爆文帖」那一份（d3）每条带上 url（原帖链接）、code（小红书合作码），没填的是空字符串；日榜、周榜、月榜不带（林总 12-18 只说了三天爆文帖） */
+  const pick = (n, k) => { const a = addDay(to, -(n - 1)); const L = C.items.filter(x => x.ds >= a && x.ds <= to && (x.views !== null || x.eng > 0)); return TABLES.flatMap(T => { const P = L.filter(x => x.plat === T.plat), mv = Math.max(0, ...P.map(x => x.views || 0)), me = Math.max(0, ...P.map(x => x.eng)); /* 综合分 = 播放占这个榜最高的比例 × 50 + 互动占最高的比例 × 50；整张表没播放数（素人号）就只看互动 */ return P.map(x => Object.assign({}, x, { score: Math.round(mv ? (x.views || 0) / mv * 50 + (me ? x.eng / me * 50 : 0) : (me ? x.eng / me * 100 : 0)) }, k ? x._lk : null)).sort((p, q) => q.score - p.score || (q.views || 0) - (p.views || 0)).slice(0, 30); }); };
+  return { ok: true, end: to, day: pick(1), d3: pick(3, lk), week: pick(7), month: pick(30), at: C.at, err: C.err };
 }
 
 /* ---------- 月度账号总结（洛琳 12-08）：每个平台每个号这个月 发了几篇 / 平均曝光 / 平均互动，算「账号权重」和「潜力」 ----------
