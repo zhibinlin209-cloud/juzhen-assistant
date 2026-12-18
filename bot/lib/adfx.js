@@ -70,4 +70,4 @@ function adfx({ from, to, pf, pt, rows, oe, jgd, gj, dyl, tuan, xhskw, ops }) {
   return { ok: true, from, to, pf, pt, days: C.out.length, daily: C.out, pdaily: P.out, stores, closed: { c: r2(closed.c), p: r2(closed.p), n: cn.size }, same: { c: share(sd.c), p: share(sd.p) }, cover, last: { tgt: tgtLast, oe: C.OE.last, oeCost: C.OE.lastCost, jg: C.JG.last, dyl: safe(() => dyl.status().last, ''), dylErr: safe(() => dyl.status().err, '') } };
 }
 
-module.exports = { adfx };
+module.exports = { adfx, canon, RULES, BRAND, CLOSED };

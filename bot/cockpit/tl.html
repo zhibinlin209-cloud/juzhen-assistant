@@ -1,4 +1,4 @@
-<!-- 粤迹 投流 Agent v1.0（林总 12-18 任务书：一家店一轮推广一份档案，八个环节；盯盘规则在 bot/lib/tlrules.js）· 只老板，数据来自 /cockpit/api/tl/* -->
+<!-- 粤迹 投流 Agent v1.1（12-18 晚加抖音 / 小红书两个看板；林总 12-18 任务书：一家店一轮推广一份档案，八个环节；盯盘规则在 bot/lib/tlrules.js）· 只老板，数据来自 /cockpit/api/tl/* -->
 <title>粤迹 投流 Agent</title>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
@@ -50,6 +50,18 @@ td.c { color: var(--cyan); min-width: 120px; max-width: 300px } td.fx { color: v
 .box b.big { font-size: 18px; font-family: var(--f-data) }
 .toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--cyan); padding: 8px 16px; border-radius: 8px; z-index: 9 }
 .bad { color: var(--bad) } .good { color: var(--good) } .amb { color: var(--amber) }
+.views { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 6px }
+.vw { font: inherit; font-size: 15px; font-weight: 700; color: var(--mute); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; cursor: pointer }
+.vw[aria-selected="true"] { color: var(--ink); border-color: #4cc9f0aa; background: #4cc9f01c }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden } .seg button { font: inherit; font-size: 13px; color: var(--mute); background: var(--panel2); border: 0; padding: 4px 14px; cursor: pointer } .seg button[aria-selected="true"] { color: #071018; background: var(--cyan); font-weight: 700 }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px }
+.scard { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; text-align: left; font: inherit; color: var(--ink) } .scard:hover { border-color: #4cc9f099 }
+.scard h3 { margin: 0 0 6px; font-size: 15px } .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; border-top: 1px dashed #1e2c4588 } .kv:first-of-type { border-top: 0 } .kv span:first-child { color: var(--mute) }
+.kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px }
+.kc { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px } .kc .t { font-size: 12px; color: var(--mute) } .kc .v { font-family: var(--f-data); font-size: 20px; font-weight: 600; margin: 2px 0 } .kc .h { font-size: 11px; color: var(--faint); line-height: 1.45 } .kc.key { border-color: #4cc9f066 }
+.up { color: var(--good) } .dn { color: var(--bad) } .chg { font-size: 12px; font-family: var(--f-data) }
+.chart { margin: 4px 0 } .chart svg { display: block } .ctit { font-size: 13px; font-weight: 700; margin: 10px 0 2px } .lg { font-size: 11px; color: var(--mute); display: flex; gap: 12px; flex-wrap: wrap } .lg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px }
+.focus li { margin: 4px 0 } .focus b { color: var(--ink) }
 @media (max-width: 640px) { .form { grid-template-columns: 1fr 1fr } .status { margin-left: 0 } }
 </style>
 <div class="wrap">
@@ -58,12 +70,16 @@ td.c { color: var(--cyan); min-width: 120px; max-width: 300px } td.fx { color: v
     <a href="/cockpit/" class="note">← 回 AI 驾驶舱</a>
     <div class="status"><span id="sw"></span><span class="mono" id="clock">--:--</span></div>
   </header>
+  <nav class="views" id="views"><button class="vw" data-view="dy" aria-selected="true">🎵 抖音</button><button class="vw" data-view="xhs" aria-selected="false">📕 小红书</button><button class="vw" data-view="led" aria-selected="false">📋 投放档案（台账）</button></nav>
+  <div id="board"><div class="card note">正在读取…</div></div>
+  <div id="ledger" hidden>
   <div class="card" style="margin-top:4px">
     <div class="row"><b>档案</b><select id="pick"></select><button class="btn" id="newBtn">＋ 新开一轮</button><button class="btn warn" id="drillBtn">载入演练数据</button><span class="note" id="pickNote"></span></div>
     <div class="row" id="newRow" hidden style="margin-top:8px"><span class="note">哪家店：</span><select id="newStore"></select><input id="newTitle" placeholder="名字（可空，比如「华强北 第 1 轮」）"><button class="btn pri" id="newGo">开档案</button></div>
     <p class="note" style="margin:8px 0 0">每家店每一轮推广开一份档案。系统只报事实、算差异、提醒、追踪；新建、改价、改预算、暂停、恢复、换素材、发券都由人在平台后台自己点，点完回这里登记。提醒只私聊林总。</p>
   </div>
   <div id="main"><div class="card note">正在读取…</div></div>
+  </div>
 </div>
 <script>
 const $ = s => document.querySelector(s);
@@ -190,5 +206,185 @@ function render() {
 }
 let SYBJ = null;
 async function sybBrand() { const el = $('#sybBrand'); if (!el) return; try { if (!SYBJ) { const r = await fetch('/cockpit/api/syb?unit=week', { credentials: 'same-origin' }); SYBJ = await r.json(); } const j = SYBJ; if (!j || !j.ok || j.none) { el.textContent = '品牌搜阅比（投放 Agent → 小红书聚光那一份）：' + (j && j.error ? j.error : '还没有数'); return; } const rows = (j.periods || []).slice(-4); el.innerHTML = '品牌这边（投放 Agent → 小红书聚光的「搜阅比」，品牌词搜索量 ÷ 我们自己笔记的小眼睛，只能自己和自己比）：' + (rows.length ? rows.map(x => esc(x.label) + ' ' + (x.ratio !== null ? esc(x.ratio) + '%' : '先不算（' + esc(x.why) + '）')).join('；') : '还没有数'); } catch (e) { el.textContent = '品牌搜阅比没读到：' + e.message; } }
+/* ===== 抖音 / 小红书 两个看板（数从 /cockpit/api/tl/board，只读） ===== */
+const BV = { view: 'dy', store: '', unit: 'day', seq: 0 };
+const UN = { day: '日', week: '周', month: '月' };
+const fmt = v => { if (v === null || v === undefined || !isFinite(v)) return '—'; const a = Math.abs(v); if (a >= 1e4) return (v / 1e4).toFixed(a >= 1e5 ? 1 : 2).replace(/\.?0+$/, '') + '万'; if (a < 10 && v % 1) return v.toFixed(1); return Math.round(v).toLocaleString('zh-CN'); };
+const money = v => v === null || v === undefined ? '—' : '¥' + (Math.abs(v) >= 1e4 ? fmt(v) : (Math.round(v * 100) / 100).toLocaleString('zh-CN'));
+const pct = r => r && r.v !== null && r.v !== undefined ? r.v + '%' : `<span class="faint" title="${esc((r && r.why) || '')}">算不了</span>`;
+const chgH = (c, inv, short) => { if (!c) return ''; if (c.chg === undefined || c.chg === null) return c.why ? (short ? `<span class="faint" title="${esc(c.why)}">先不比</span>` : `<span class="faint">${esc(c.why)}</span>`) : ''; const up = c.chg > 0; return `<span class="chg ${c.chg === 0 ? '' : (inv ? !up : up) ? 'up' : 'dn'}">${up ? '▲' : c.chg < 0 ? '▼' : '＝'} ${Math.abs(c.chg)}%</span>`; };
+const chgR = (a, b, inv) => { if (!a || !b || a.v == null || b.v == null) return ''; const d = Math.round((a.v - b.v) * 10) / 10; if (!d) return '<span class="chg">＝</span>'; const good = inv ? d < 0 : d > 0; return `<span class="chg ${good ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} 个点</span>`; };
+const avgD = c => c && c.v !== null && c.v !== undefined && c.n ? c.v / c.n : null;
+
+/* 柱 + 线（右轴）的小图：柱子顶上直接写数；没数的柱画成虚框写「无」；没过完的一段柱子淡一点 */
+function chart(rows, o) {
+  const n = rows.length, w = Math.max(640, n * (n > 20 ? 30 : 54)), h = 190, padL = 8, padB = 34, top = 20, ch = h - padB - top, bw = (w - padL * 2) / n;
+  const bars = o.bars || [], line = o.line;
+  const bv = rows.map(r => bars.map(b => b.get(r)));
+  const stack = !!o.stack, mx = Math.max(1, ...bv.map(v => stack ? v.reduce((t, x) => t + (x || 0), 0) : Math.max(0, ...v.map(x => x || 0))));
+  const lv = line ? rows.map(r => line.get(r)) : [], lmx = Math.max(1e-9, ...lv.filter(x => x != null)), lmn = line && line.zero ? 0 : 0;
+  let g = '';
+  rows.forEach((r, i) => {
+    const x0 = padL + i * bw, op = r.full === false ? 0.45 : 1;
+    if (stack) { let y = top + ch; const tot = bv[i].reduce((t, x) => t + (x || 0), 0), none = bv[i].every(x => x == null);
+      if (none) g += `<rect x="${x0 + bw * .2}" y="${top + ch - 14}" width="${bw * .6}" height="14" fill="none" stroke="#56657d" stroke-dasharray="3 2"/><text x="${x0 + bw / 2}" y="${top + ch - 18}" fill="#56657d" font-size="10" text-anchor="middle">无</text>`;
+      else { bars.forEach((b, k) => { const v = bv[i][k] || 0, hh = v / mx * ch; y -= hh; g += `<rect x="${x0 + bw * .18}" y="${y}" width="${bw * .64}" height="${Math.max(0, hh)}" fill="${b.c}" opacity="${op}"><title>${esc(r.label)} ${esc(b.n)} ${fmt(v)}</title></rect>`; }); g += `<text x="${x0 + bw / 2}" y="${y - 4}" fill="#e6edf7" font-size="10" text-anchor="middle">${fmt(tot)}</text>`; } }
+    else { const k = bars.length, sw = bw * .7 / k; bars.forEach((b, j) => { const v = bv[i][j], xx = x0 + bw * .15 + j * sw; if (v == null) { g += `<rect x="${xx}" y="${top + ch - 14}" width="${sw * .9}" height="14" fill="none" stroke="#56657d" stroke-dasharray="3 2"/>${j === 0 ? `<text x="${x0 + bw / 2}" y="${top + ch - 18}" fill="#56657d" font-size="10" text-anchor="middle">无</text>` : ''}`; return; } const hh = v / mx * ch; g += `<rect x="${xx}" y="${top + ch - hh}" width="${sw * .9}" height="${hh}" fill="${b.c}" opacity="${op}" rx="2"><title>${esc(r.label)} ${esc(b.n)} ${b.m ? money(v) : fmt(v)}</title></rect>`; if (k === 1 || n <= 14) g += `<text x="${xx + sw * .45}" y="${top + ch - hh - 4}" fill="#e6edf7" font-size="${n > 20 ? 9 : 10}" text-anchor="middle">${b.m ? (v >= 1e4 ? fmt(v) : Math.round(v)) : fmt(v)}</text>`; }); }
+    const lb = o.xl ? o.xl(r) : r.label; g += `<text x="${x0 + bw / 2}" y="${h - padB + 14}" fill="#8b9bb4" font-size="10" text-anchor="middle">${esc(lb[0])}</text>${lb[1] ? `<text x="${x0 + bw / 2}" y="${h - padB + 26}" fill="#56657d" font-size="9" text-anchor="middle">${esc(lb[1])}</text>` : ''}`;
+  });
+  if (line) { let pth = '', pts = ''; lv.forEach((v, i) => { if (v == null) { pth += ' '; return; } const x = padL + i * bw + bw / 2, y = top + ch - (v - lmn) / (lmx - lmn || 1) * ch * .92; pth += (pth.trim() && lv[i - 1] != null ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); pts += `<circle cx="${x}" cy="${y}" r="2.6" fill="${line.c}"><title>${esc(rows[i].label)} ${esc(line.n)} ${line.f ? line.f(v) : fmt(v)}</title></circle>${n <= 16 ? `<text x="${x}" y="${y - 6}" fill="${line.c}" font-size="9" text-anchor="middle">${line.f ? line.f(v) : fmt(v)}</text>` : ''}`; }); g += `<path d="${pth}" fill="none" stroke="${line.c}" stroke-width="1.6"/>${pts}`; }
+  const lg = bars.map(b => `<span><i style="background:${b.c}"></i>${esc(b.n)}</span>`).join('') + (line ? `<span><i style="background:${line.c};height:3px;vertical-align:3px"></i>${esc(line.n)}（线，右边另算刻度）</span>` : '');
+  return `<div class="chart"><div class="ctit">${esc(o.t)}</div><div class="lg">${lg}${o.note ? `<span class="faint">${esc(o.note)}</span>` : ''}</div><div class="tw"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="max-width:none">${g}</svg></div></div>`;
+}
+const spark = L => { const mx = Math.max(1, ...L.map(x => x.v || 0)); return `<svg viewBox="0 0 140 30" width="140" height="30">${L.map((x, i) => x.v == null ? `<rect x="${i * 10 + 1}" y="26" width="8" height="3" fill="#56657d"/>` : `<rect x="${i * 10 + 1}" y="${29 - x.v / mx * 27}" width="8" height="${Math.max(1, x.v / mx * 27)}" fill="${i >= 7 ? '#4cc9f0' : '#4cc9f055'}"/>`).join('')}</svg>`; };
+const xl = r => { if (r.a === r.b) { const d = new Date(r.a + 'T00:00:00Z'); return [r.a.slice(5).replace('-', '/'), '周' + '日一二三四五六'[d.getUTCDay()]]; } return BV.unit === 'month' ? [r.label.split('（')[0], r.full ? '' : '没过完'] : [r.a.slice(5).replace('-', '/') + '起', r.full ? '' : '没过完']; };
+const kc = (t, v, c, h, key) => `<div class="kc ${key ? 'key' : ''}"><div class="t">${t}</div><div class="v">${v}</div><div>${c || ''}</div>${h ? `<div class="h">${h}</div>` : ''}</div>`;
+
+async function loadBoard() {
+  const my = ++BV.seq; const el = $('#board'); el.innerHTML = '<div class="card note">正在读取…（一年的数按天读，月视图要几秒）</div>';
+  const qs = `board?plat=${BV.view}` + (BV.store ? `&store=${encodeURIComponent(BV.store)}&unit=${BV.unit}` : '');
+  let j; try { j = await get(qs); } catch (e) { el.innerHTML = `<div class="card bad">${esc(e.message)}</div>`; return; }
+  if (my !== BV.seq) return; if (!j.ok) { el.innerHTML = `<div class="card bad">${esc(j.error || '没读到')}</div>`; return; }
+  el.innerHTML = BV.store ? (j.plat === 'dy' ? dyDetail(j) : xhsDetail(j)) : (j.plat === 'dy' ? dyOver(j) : xhsOver(j));
+}
+function setView(v) { BV.view = v; document.querySelectorAll('.vw').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v))); $('#board').hidden = v === 'led'; $('#ledger').hidden = v !== 'led'; if (v !== 'led') loadBoard(); }
+document.addEventListener('click', e => {
+  const v = e.target.closest('[data-view]'); if (v) { if (v.dataset.view !== BV.view) BV.store = ''; setView(v.dataset.view); return; }
+  const s = e.target.closest('[data-bstore]'); if (s) { BV.store = s.dataset.bstore; loadBoard(); window.scrollTo({ top: 0 }); return; }
+  const u = e.target.closest('[data-unit]'); if (u) { BV.unit = u.dataset.unit; loadBoard(); return; }
+  if (e.target.closest('[data-bback]')) { BV.store = ''; loadBoard(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'bStore') { BV.store = e.target.value; loadBoard(); } });
+
+const head = (j, t) => `<div class="card"><div class="row"><button class="btn" data-bback>← 全部门店</button><select id="bStore">${j.stores.map(s => `<option ${s === j.store ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+  <span class="seg">${['day', 'week', 'month'].map(u => `<button data-unit="${u}" aria-selected="${u === j.unit}">按${UN[u]}</button>`).join('')}</span><span class="note">${t}</span></div>
+  <p class="note" style="margin:6px 0 0">数截到昨天 ${esc(j.Y)}。按日 = 近 30 天每天；按周 = 近 12 个自然周（周一到周日）；按月 = 近 12 个月。最后一段没过完时柱子淡一点。涨跌一律按「每天平均」比；有数的天不到八成的先不比。没有数写「—」或「无」，不写 0。</p></div>`;
+
+/* ---------- 抖音 ---------- */
+function dyOver(j) {
+  return `<div class="card"><h2>🎵 抖音 · 每家店 <span class="note">（${j.a.slice(5)}–${j.Y.slice(5)} 近 7 天，和前 7 天按每天平均比；点一家店看日 / 周 / 月）</span></h2>
+  <p class="note">数从哪来：抖音来客·生意经门店日报（门店页访问、点商品、成交、核销、新老客）、本地推报表（账户名或项目名里带店名/商圈的才算这家店）、飞书抖音矩阵号/素人号（区域定位或标题认店）。小柱 = 近 14 天每天门店页访问人数，亮的是近 7 天。</p>
+  ${j.postErr ? `<p class="note amb">飞书作品没读到：${esc(j.postErr)}</p>` : ''}
+  <div class="sgrid">${j.rows.map(r => `<button class="scard" data-bstore="${esc(r.store)}"><h3>${esc(r.store)}</h3>${spark(r.spark)}
+    <div class="kv"><span>门店页访问人数 / 天</span><span class="mono">${fmt(avgD(r.uv))} ${chgH(r.uv, 0, 1)}</span></div>
+    <div class="kv"><span>点商品率</span><span class="mono">${pct(r.ctr)}</span></div>
+    <div class="kv"><span>团购成交 / 天</span><span class="mono">${fmt(avgD(r.payCnt))} 张 ${chgH(r.payCnt, 0, 1)}</span></div>
+    <div class="kv"><span>核销 / 天</span><span class="mono">${fmt(avgD(r.verCnt))} 张 ${chgH(r.verCnt, 0, 1)}</span></div>
+    <div class="kv"><span>核销里新客占</span><span class="mono">${pct(r.newShare)}</span></div>
+    <div class="kv"><span>本地推近 7 天花费</span><span class="mono">${r.oeOk ? (r.oe == null ? '<span class="faint">分不出这家店</span>' : money(r.oe)) : '<span class="faint">没有数</span>'}</span></div>
+    <div class="kv"><span>近 30 天发作品 / 播放</span><span class="mono">${r.posts30} 条 / ${fmt(r.views30)}</span></div></button>`).join('')}</div></div>`;
+}
+function dyDetail(j) {
+  const C = j.cards, S = j.series, pr = j.peer, cl = `${j.cur.label}（${j.cur.a.slice(5)}–${j.cur.b.slice(5)}）比 ${j.prv.label}`;
+  const ctrD = chgR(C.ctr.c, C.ctr.p), cvrD = chgR(C.cvr.c, C.cvr.p), verD = chgR(C.ver.c, C.ver.p), nsD = chgR(C.newShare.c, C.newShare.p), rfD = chgR(C.refRate.c, C.refRate.p, true);
+  const vsPeer = (a, b) => a && a.v != null && b != null ? `全部门店 ${b}%，这家店${a.v >= b ? '高' : '低'} ${Math.abs(Math.round((a.v - b) * 10) / 10)} 个点` : '';
+  const oe = j.oe.cur, oeP = j.oe.prv, ot = oe.ok && oe.tot, cpm = ot && ot.show ? ot.cost / ot.show * 1000 : null, cpc = ot && ot.click ? ot.cost / ot.click : null, ctr2 = ot && ot.show ? ot.click / ot.show * 100 : null, cpa = ot && ot.conv ? ot.cost / ot.conv : null;
+  const oeTxt = !oe.ok ? (oe.before ? '这段时间本地推还没开始拉数' : '本地推没有数') : !oe.tot ? `本地推账户名、项目名里都没有这家店的店名/商圈词，分不出这家店花了多少（全部账户这段合计花 ${money(oe.all.cost)}）` : `按${oe.how}名认到这家店${oe.partial ? '（这段前几天还没开始拉数）' : ''}`;
+  const focus = [
+    `<b>有没有人来查店</b>：门店页访问人数每天 ${fmt(avgD(C.uv))} 人 ${chgH(C.uv)}；带店名/商圈的搜索词曝光每天 ${fmt(avgD(C.sPv))} ${chgH(C.sPv)}。种草（互动、曝光、门店浏览）做得好，先看到的是这两项。`,
+    `<b>门店页接不接得住</b>：点商品率 ${pct(C.ctr.c)} ${ctrD}（${vsPeer(C.ctr.c, pr.ctr) || '全部门店算不了'}）；成交率（成交人数 ÷ 访问人数）${pct(C.cvr.c)} ${cvrD}（${vsPeer(C.cvr.c, pr.cvr) || '全部门店算不了'}）。来的人多、买的人少，先改套餐、门店页，不是先加钱。`,
+    `<b>卖出去的有没有来吃</b>：核销 ÷ 成交 ${pct(C.ver.c)} ${verD}（同一段里的，不是同一批券；${vsPeer(C.ver.c, pr.ver) || '全部门店算不了'}）；核销里新客占 ${pct(C.newShare.c)} ${nsD}（${vsPeer(C.newShare.c, pr.newShare) || '全部门店算不了'}）。新客占比上不去，说明投放带来的多半还是老客。`,
+    `<b>退款和差评</b>：退款率（意向退款 ÷ 意向成交券数）${pct(C.refRate.c)} ${rfD}；新增中差评 ${fmt(C.newBad.v)} 条 ${chgH(C.newBad, 1)}。`,
+    `<b>本地推花得值不值</b>：${oeTxt}${ot ? `：花 ${money(ot.cost)}，展示 ${fmt(ot.show)}、点击 ${fmt(ot.click)}、转化 ${fmt(ot.conv)}；千次展示 ${cpm == null ? '算不了' : money(cpm)}、点击率 ${ctr2 == null ? '算不了' : ctr2.toFixed(2) + '%'}、点击均价 ${cpc == null ? '算不了' : money(cpc)}、每个转化 ${cpa == null ? '算不了' : money(cpa)}${oeP.ok && oeP.tot ? `（${j.prv.label}花 ${money(oeP.tot.cost)}）` : ''}` : ''}。不同目标（互动 / 曝光 / 门店浏览 / 到店 / 全域）的转化不放在一起比。`,
+    `<b>有没有能投的内容</b>：近 30 天这家店登记了 ${j.n30} 条作品${j.med != null ? `，这家店作品播放中位数 ${fmt(j.med)}，比它高一倍以上的是好苗子（见下面「近 30 天作品」）` : ''}。`,
+  ];
+  const kpis = [
+    kc('门店页访问人数 / 天', fmt(avgD(C.uv)), chgH(C.uv), '种草、搜索之后有没有人点进门店页', 1),
+    kc('点商品率', pct(C.ctr.c), ctrD, '点商品人数 ÷ 访问人数；' + (vsPeer(C.ctr.c, pr.ctr) || ''), 1),
+    kc('成交率', pct(C.cvr.c), cvrD, '成交人数 ÷ 访问人数；' + (vsPeer(C.cvr.c, pr.cvr) || '')),
+    kc('团购成交 / 天', fmt(avgD(C.payCnt)) + ' 张', chgH(C.payCnt), `成交金额每天 ${money(avgD(C.payAmt))}；客单 ${C.aov.c == null ? '算不了' : money(C.aov.c)}`, 1),
+    kc('核销 / 天', fmt(avgD(C.verCnt)) + ' 张', chgH(C.verCnt), `核销金额每天 ${money(avgD(C.verAmt))}`),
+    kc('核销 ÷ 成交', pct(C.ver.c), verD, '同一段里的，不是同一批券'),
+    kc('核销新客占比', pct(C.newShare.c), nsD, vsPeer(C.newShare.c, pr.newShare) || '', 1),
+    kc('退款率', pct(C.refRate.c), rfD, '意向退款券数 ÷ 意向成交券数'),
+    kc('带店名的搜索曝光 / 天', fmt(avgD(C.sPv)), chgH(C.sPv), '生意经搜索词榜单里带这家店店名/商圈的词（只有前 100 个词）'),
+    kc('新增中差评', fmt(C.newBad.v), chgH(C.newBad, 1), '这一段合计'),
+    kc('新增收藏 / 天', fmt(avgD(C.fav)), chgH(C.fav), ''),
+    kc('本地推花费', ot ? money(ot.cost) : '<span class="faint">—</span>', '', oeTxt),
+  ].join('');
+  const V = (r, f) => r[f] && r[f].v != null ? r[f].v : null;
+  const charts = [
+    chart(S, { t: '① 有没有人来查店：门店页访问人数（柱）· 带店名的搜索曝光（线）', bars: [{ n: '门店页访问人数', c: '#4cc9f0', get: r => V(r, 'uv') }], line: { n: '带店名/商圈的搜索曝光', c: '#ffb547', get: r => V(r, 'sPv') }, xl }),
+    chart(S, { t: '② 门店页接不接得住：点商品人数、成交人数（柱）· 成交率（线）', bars: [{ n: '点商品人数', c: '#4cc9f077', get: r => V(r, 'clickUv') }, { n: '成交人数', c: '#3ddc97', get: r => V(r, 'payUser') }], line: { n: '成交率', c: '#ffb547', get: r => V(r, 'uv') ? V(r, 'payUser') / V(r, 'uv') * 100 : null, f: v => v.toFixed(1) + '%' }, xl }),
+    chart(S, { t: '③ 团购：成交券数、核销券数（柱）· 成交金额（线）', bars: [{ n: '成交券数', c: '#4cc9f0', get: r => V(r, 'payCnt') }, { n: '核销券数', c: '#3ddc97', get: r => V(r, 'verCnt') }], line: { n: '成交金额', c: '#ffb547', get: r => V(r, 'payAmt'), f: v => v >= 1e4 ? fmt(v) : Math.round(v) }, xl }),
+    chart(S, { t: '④ 核销的是新客还是老客（叠起来）', stack: true, bars: [{ n: '新客', c: '#3ddc97', get: r => V(r, 'verNew') }, { n: '老客', c: '#8b9bb4', get: r => V(r, 'verOld') }], line: { n: '新客占比', c: '#ffb547', get: r => V(r, 'verNew') != null && (V(r, 'verNew') + (V(r, 'verOld') || 0)) ? V(r, 'verNew') / (V(r, 'verNew') + (V(r, 'verOld') || 0)) * 100 : null, f: v => Math.round(v) + '%' }, xl }),
+    chart(S, { t: '⑤ 本地推花在这家店的钱（柱）· 点击均价（线）', note: S.some(r => r.oe && r.oe.tot) ? '' : '账户名、项目名里没认到这家店，柱子都是「无」', bars: [{ n: '本地推花费', c: '#ff6b6b', m: 1, get: r => r.oe && r.oe.tot ? r.oe.tot.cost : null }], line: { n: '点击均价', c: '#ffb547', get: r => r.oe && r.oe.tot && r.oe.tot.click ? r.oe.tot.cost / r.oe.tot.click : null, f: v => v.toFixed(2) }, xl }),
+    chart(S, { t: '⑥ 内容：这一段发了几条作品（柱）· 这些作品现在的播放（线）', note: '飞书只读最近 130 天；播放是现在的累计数，按发布那天算', bars: [{ n: '发作品条数', c: '#a78bfa', get: r => r.posts ? r.posts.n : null }], line: { n: '播放', c: '#ffb547', get: r => r.posts && r.posts.vn ? r.posts.views : null }, xl }),
+    chart(S, { t: '⑦ 口碑：新增好评、中差评', bars: [{ n: '新增好评', c: '#3ddc97', get: r => V(r, 'newGood') }, { n: '新增中差评', c: '#ff6b6b', get: r => V(r, 'newBad') }], xl }),
+  ].join('');
+  const cols = [['门店页访问人数', r => fmt(V(r, 'uv'))], ['点商品人数', r => fmt(V(r, 'clickUv'))], ['点商品率', r => V(r, 'uv') ? (V(r, 'clickUv') / V(r, 'uv') * 100).toFixed(1) + '%' : '—'], ['成交券', r => fmt(V(r, 'payCnt'))], ['成交额', r => money(V(r, 'payAmt'))], ['成交率', r => V(r, 'uv') ? (V(r, 'payUser') / V(r, 'uv') * 100).toFixed(1) + '%' : '—'], ['核销券', r => fmt(V(r, 'verCnt'))], ['核销额', r => money(V(r, 'verAmt'))], ['新客', r => fmt(V(r, 'verNew'))], ['老客', r => fmt(V(r, 'verOld'))], ['意向退款券', r => fmt(V(r, 'refCnt'))], ['搜索曝光(店)', r => fmt(V(r, 'sPv'))], ['搜索点击(店)', r => fmt(V(r, 'sClick'))], ['本地推花费', r => r.oe && r.oe.tot ? money(r.oe.tot.cost) : '—'], ['本地推展示', r => r.oe && r.oe.tot ? fmt(r.oe.tot.show) : '—'], ['本地推点击', r => r.oe && r.oe.tot ? fmt(r.oe.tot.click) : '—'], ['发作品', r => r.posts ? r.posts.n : '—'], ['作品播放', r => r.posts && r.posts.vn ? fmt(r.posts.views) : '—'], ['好评', r => fmt(V(r, 'newGood'))], ['中差评', r => fmt(V(r, 'newBad'))], ['评分', r => r.score || '—'], ['有数的天', r => `${(r.uv && r.uv.n) || 0}/${r.n}`]];
+  const table = `<div class="tw"><table><thead><tr><th>${UN[j.unit]}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${S.slice().reverse().map(r => `<tr><td class="fx">${esc(r.label)}</td>${cols.map(c => `<td class="mono">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const prod = j.prod.length ? `<div class="tw"><table><thead><tr><th>套餐</th><th>成交券</th><th>成交额</th><th>均价</th><th>核销券</th><th>核销额</th><th>退款券</th><th>核销 ÷ 成交</th></tr></thead><tbody>${j.prod.map(x => `<tr><td>${esc(x.name)}</td><td class="mono">${fmt(x.payCnt)}</td><td class="mono">${money(x.payAmt)}</td><td class="mono">${x.payCnt ? money(x.payAmt / x.payCnt) : '—'}</td><td class="mono">${fmt(x.verCnt)}</td><td class="mono">${money(x.verAmt)}</td><td class="mono">${fmt(x.refCnt)}</td><td class="mono">${x.payCnt ? Math.round(x.verCnt / x.payCnt * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段没有团购商品的数。</p>';
+  const words = j.words.length ? `<div class="tw"><table><thead><tr><th>搜索词</th><th></th><th>曝光次数</th><th>曝光人数</th><th>点击</th><th>成交人数</th><th>上榜天数</th></tr></thead><tbody>${j.words.map(w => `<tr><td>${esc(w.q)}</td><td>${w.store ? '<span class="pill ok">带店名</span>' : '<span class="pill">品牌词</span>'}</td><td class="mono">${fmt(w.pv)}</td><td class="mono">${fmt(w.uv)}</td><td class="mono">${fmt(w.click)}</td><td class="mono">${fmt(w.pay)}</td><td class="mono">${w.days}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段搜索词榜单（前 100 个词）里没有带品牌或这家店店名的词。</p>';
+  const posts = j.posts.length ? `<div class="tw"><table><thead><tr><th>发布</th><th>号</th><th>标题</th><th>播放</th><th>互动</th><th>互动率</th><th></th></tr></thead><tbody>${j.posts.map(x => `<tr><td class="mono">${x.ds.slice(5)}</td><td>${esc(x.kind)} ${esc(x.acc)}</td><td>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || '没写标题')}</a>` : esc(x.title || '没写标题')}${x.boosted ? ' <span class="pill shift">已投流</span>' : ''}</td><td class="mono">${fmt(x.views)}${j.med && x.views >= j.med * 2 ? ' <span class="pill ok">高于平时一倍</span>' : ''}</td><td class="mono">${fmt(x.eng)}</td><td class="mono">${x.views ? (x.eng / x.views * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">近 30 天飞书里没有认到这家店的作品${j.postErr ? '（' + esc(j.postErr) + '）' : '（区域定位没填、标题里也没有店名的认不出来）'}。</p>`;
+  return head(j, '🎵 抖音') + `<div class="card bar"><h2>${esc(j.store)} · 抖音 <span class="note">${esc(cl)}，按每天平均</span></h2><ul class="focus">${focus.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p class="note">这里只摆事实，不替你决定投不投。老师的顺序：先看消耗，再看目标；种草（互动 / 曝光 / 门店浏览）看「有没有人来查店」，成交（全域）看「卖出去、来吃了没有」；平台归的到店和收银台的桌数分开看。</p></div>
+    <div class="card"><h2>重点看这几项 <span class="note">（${esc(cl)}）</span></h2><div class="kgrid">${kpis}</div></div>
+    <div class="card"><h2>按${UN[j.unit]}看走势</h2>${charts}</div>
+    <div class="card"><h2>按${UN[j.unit]}明细</h2>${table}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 套餐卖得怎么样</h2>${prod}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 抖音上搜到我们的词 <span class="note">（来客账户的搜索词榜单，前 100 个词，整个账户的；带店名/商圈的才算这家店）</span></h2>${words}</div>
+    <div class="card"><h2>近 30 天这家店的作品 <span class="note">（飞书抖音矩阵号 + 素人号，按播放排）</span></h2>${posts}</div>`;
+}
+
+/* ---------- 小红书 ---------- */
+function xhsOver(j) {
+  return `<div class="card"><h2>📕 小红书 · 每家店 <span class="note">（搜索看近 7 天 vs 前 7 天；笔记看近 30 天；点一家店看日 / 周 / 月）</span></h2>
+  <p class="note">数从哪来：聚光关键词工具里品牌词每天搜索量（带店名/商圈的词才算这家店）、飞书小红书矩阵号（笔记门店）、聚光报表（计划名里带店名/商圈的才算这家店）。小柱 = 近 14 天每天带店名的搜索量，亮的是近 7 天。${j.noStore ? `近 30 天另有 ${j.noStore} 篇笔记没写门店，没算进任何一家店。` : ''}</p>
+  ${j.postErr ? `<p class="note amb">飞书笔记没读到：${esc(j.postErr)}</p>` : ''}
+  <div class="sgrid">${j.rows.map(r => `<button class="scard" data-bstore="${esc(r.store)}"><h3>${esc(r.store)}</h3>${spark(r.spark)}
+    <div class="kv"><span>带店名的搜索 / 天</span><span class="mono">${fmt(avgD(r.sS))} ${chgH(r.sS, 0, 1)}</span></div>
+    <div class="kv"><span>近 30 天发笔记</span><span class="mono">${r.notes30} 篇（${r.vn30} 篇填了小眼睛）</span></div>
+    <div class="kv"><span>这些笔记的小眼睛</span><span class="mono">${r.vn30 ? fmt(r.views30) : '—'}</span></div>
+    <div class="kv"><span>互动率</span><span class="mono">${pct(r.er30)}</span></div>
+    <div class="kv"><span>已投流的笔记</span><span class="mono">${r.boosted30} 篇</span></div>
+    <div class="kv"><span>聚光近 7 天花费</span><span class="mono">${r.jgOk ? (r.jg == null ? '<span class="faint">分不出这家店</span>' : money(r.jg)) : '<span class="faint">没有数</span>'}</span></div></button>`).join('')}</div></div>`;
+}
+function xhsDetail(j) {
+  const S = j.series, C = j.C, P = j.P, K = j.cards, cl = `${j.cur.label}（${j.cur.a.slice(5)}–${j.cur.b.slice(5)}）比 ${j.prv.label}`;
+  const jg = C.jg, jt = jg.ok && jg.tot, cpc = jt && jt.click ? jt.cost / jt.click : null, ctr = jt && jt.show ? jt.click / jt.show * 100 : null, cpm = jt && jt.show ? jt.cost / jt.show * 1000 : null, cpe = jt && jt.inter ? jt.cost / jt.inter : null;
+  const jgTxt = !jg.ok ? (jg.before ? '这段时间聚光还没开始拉数' : '聚光没有数') : !jt ? `聚光计划名里都没有这家店的店名/商圈词，分不出这家店花了多少（整个账户这段花 ${money(jg.all.cost)}）` : `计划名认到这家店：${jg.plans.map(esc).join('、')}`;
+  const last = S[S.length - 1].syb;
+  const focus = [
+    `<b>有没有人搜这家店</b>：带店名/商圈的品牌词搜索每天 ${fmt(avgD(K.sS))} ${chgH(K.sS)}；整个品牌词每天 ${fmt(avgD(K.sB))} ${chgH(K.sB)}。品牌总搜索只看趋势，不能当成新增客人数。`,
+    `<b>内容发够了没有</b>：这一段发了这家店 ${C.n} 篇（${j.prv.label} ${P.n} 篇），${C.vn} 篇填了小眼睛${C.n && C.vn < C.n / 2 ? '：不到一半，小眼睛、搜阅比都先不算，请营销部补填' : ''}；小眼睛合计 ${C.vn ? fmt(C.views) : '—'}，互动率 ${pct(K.er.c)} ${chgR(K.er.c, K.er.p)}。`,
+    `<b>阅读有没有带来搜索（搜阅比）</b>：${last.v != null ? `${last.v}%（${fmt(last.s)} 次带店名的搜索 ÷ ${fmt(last.r)} 小眼睛）` : `先不算：${esc(last.why)}`}。老师的口径是同一批笔记「阅读后搜索 ÷ 阅读」，越高越好；我们没有灵犀，用的是这家店的搜索 ÷ 这一段发的这家店笔记的小眼睛，只能自己和自己比。阅读好、搜索没跟上，要回去复盘「为什么要搜这家」。`,
+    `<b>聚光花得值不值</b>：${jgTxt}${jt ? `：花 ${money(jt.cost)}，展示 ${fmt(jt.show)}、点击 ${fmt(jt.click)}、互动 ${fmt(jt.inter)}；点击率 ${ctr == null ? '算不了' : ctr.toFixed(2) + '%'}、点击均价 ${cpc == null ? '算不了' : money(cpc)}、千次展示 ${cpm == null ? '算不了' : money(cpm)}、每个互动 ${cpe == null ? '算不了' : money(cpe)}${P.jg.ok && P.jg.tot ? `（${j.prv.label}花 ${money(P.jg.tot.cost)}）` : ''}` : ''}。逐词出价、大盘价、实际位次在「投放档案 → 6 盯盘」里看。`,
+    `<b>有没有能投的笔记</b>：${j.med != null ? `这家店笔记小眼睛中位数 ${fmt(j.med)}，比它高一倍以上的是好苗子（见下面「近 30 天笔记」，有合作码才能投）` : '这家店还没有填了小眼睛的笔记'}。`,
+  ];
+  const kpis = [
+    kc('带店名的搜索 / 天', fmt(avgD(K.sS)), chgH(K.sS), '聚光关键词工具，带这家店店名/商圈的品牌词', 1),
+    kc('品牌词搜索 / 天', fmt(avgD(K.sB)), chgH(K.sB), '整个品牌（也是大排档 / yes大排档 …），各店一样'),
+    kc('发笔记', C.n + ' 篇', `<span class="note">${esc(j.prv.label)} ${P.n} 篇</span>`, `${C.vn} 篇填了小眼睛`, 1),
+    kc('小眼睛合计', C.vn ? fmt(C.views) : '—', P.vn ? `<span class="note">${esc(j.prv.label)} ${fmt(P.views)}</span>` : '', '按发布日期算到这一段，是现在的累计数'),
+    kc('互动率', pct(K.er.c), chgR(K.er.c, K.er.p), '赞藏评分 ÷ 小眼睛（只算填了小眼睛的）'),
+    kc('搜阅比', last.v != null ? last.v + '%' : '<span class="faint">先不算</span>', '', last.v != null ? '带店名的搜索 ÷ 这家店笔记小眼睛' : esc(last.why), 1),
+    kc('已投流的笔记', C.boosted + ' 篇', '', '飞书「投流状态」= 已投流'),
+    kc('聚光花费', jt ? money(jt.cost) : '<span class="faint">—</span>', '', jgTxt),
+    kc('聚光点击均价', cpc == null ? '—' : money(cpc), '', '花费 ÷ 点击'),
+    kc('聚光点击率', ctr == null ? '—' : ctr.toFixed(2) + '%', '', '点击 ÷ 展示'),
+  ].join('');
+  const V = (r, f) => r[f] && r[f].v != null ? r[f].v : null;
+  const charts = [
+    chart(S, { t: '① 有没有人搜这家店：带店名的搜索（柱）· 品牌词总搜索（线）', bars: [{ n: '带店名/商圈的搜索', c: '#ff6b81', get: r => V(r, 'sS') }], line: { n: '品牌词总搜索', c: '#ffb547', get: r => V(r, 'sB') }, xl }),
+    chart(S, { t: '② 内容：这一段发了几篇（柱）· 这些笔记的小眼睛（线）', note: '飞书只读最近 130 天；小眼睛是现在的累计数，按发布那天算', bars: [{ n: '发笔记篇数', c: '#a78bfa', get: r => r.old ? null : r.notes.n }], line: { n: '小眼睛', c: '#4cc9f0', get: r => r.notes.vn ? r.notes.views : null }, xl }),
+    chart(S, { t: '③ 搜阅比（%）', note: '「无」= 先不算（鼠标放到明细表里看原因）', bars: [{ n: '搜阅比 %', c: '#3ddc97', get: r => r.syb.v }], xl }),
+    chart(S, { t: '④ 聚光花在这家店的钱（柱）· 点击均价（线）', note: S.some(r => r.jg && r.jg.tot) ? '' : '计划名里没认到这家店，柱子都是「无」', bars: [{ n: '聚光花费', c: '#ff6b6b', m: 1, get: r => r.jg && r.jg.tot ? r.jg.tot.cost : null }], line: { n: '点击均价', c: '#ffb547', get: r => r.jg && r.jg.tot && r.jg.tot.click ? r.jg.tot.cost / r.jg.tot.click : null, f: v => v.toFixed(2) }, xl }),
+  ].join('');
+  const cols = [['带店名搜索', r => fmt(V(r, 'sS'))], ['品牌词搜索', r => fmt(V(r, 'sB'))], ['发笔记', r => r.old ? '—' : r.notes.n], ['填了小眼睛', r => r.old ? '—' : r.notes.vn], ['小眼睛', r => r.notes.vn ? fmt(r.notes.views) : '—'], ['互动', r => r.old ? '—' : fmt(r.notes.eng)], ['互动率', r => r.notes.views ? (r.notes.engV / r.notes.views * 100).toFixed(1) + '%' : '—'], ['搜阅比', r => r.syb.v != null ? r.syb.v + '%' : `<span class="faint" title="${esc(r.syb.why)}">先不算</span>`], ['已投流', r => r.old ? '—' : r.notes.boosted], ['聚光花费', r => r.jg && r.jg.tot ? money(r.jg.tot.cost) : '—'], ['聚光展示', r => r.jg && r.jg.tot ? fmt(r.jg.tot.show) : '—'], ['聚光点击', r => r.jg && r.jg.tot ? fmt(r.jg.tot.click) : '—'], ['搜索有数的天', r => `${(r.sS && r.sS.n) || 0}/${r.n}`]];
+  const table = `<div class="tw"><table><thead><tr><th>${UN[j.unit]}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${S.slice().reverse().map(r => `<tr><td class="fx">${esc(r.label)}</td>${cols.map(c => `<td class="mono">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const words = j.words.length ? `<div class="tw"><table><thead><tr><th>搜索词</th><th>${esc(j.cur.label)}搜索量</th><th>有数的天</th></tr></thead><tbody>${j.words.map(w => `<tr><td>${esc(w.q)}</td><td class="mono">${fmt(w.v)}</td><td class="mono">${w.days}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段没有带这家店店名/商圈的品牌词搜索数（关键词工具里搜不到，或者还没拉到）。</p>';
+  const kw = jg.ok && jg.kw && jg.kw.length ? `<div class="tw"><table><thead><tr><th>聚光关键词（整个账户）</th><th>花费</th><th>展示</th><th>点击</th><th>点击均价</th><th>点击率</th></tr></thead><tbody>${jg.kw.map(x => `<tr><td>${esc(x.name)}</td><td class="mono">${money(x.cost)}</td><td class="mono">${fmt(x.show)}</td><td class="mono">${fmt(x.click)}</td><td class="mono">${x.click ? money(x.cost / x.click) : '—'}</td><td class="mono">${x.show ? (x.click / x.show * 100).toFixed(2) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段聚光没有关键词花费。</p>';
+  const posts = j.posts.length ? `<div class="tw"><table><thead><tr><th>发布</th><th>号</th><th>标题</th><th>小眼睛</th><th>互动</th><th>互动率</th></tr></thead><tbody>${j.posts.map(x => `<tr><td class="mono">${x.ds.slice(5)}</td><td>${esc(x.acc)}</td><td>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || '没写标题')}</a>` : esc(x.title || '没写标题')}${x.boosted ? ' <span class="pill shift">已投流</span>' : ''}</td><td class="mono">${x.views == null ? '<span class="faint">没填</span>' : fmt(x.views)}${j.med && x.views >= j.med * 2 ? ' <span class="pill ok">高于平时一倍</span>' : ''}</td><td class="mono">${fmt(x.eng)}</td><td class="mono">${x.views ? (x.eng / x.views * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">近 30 天飞书里没有这家店的笔记${j.postErr ? '（' + esc(j.postErr) + '）' : '（笔记门店没填的认不出来）'}。</p>`;
+  return head(j, '📕 小红书') + `<div class="card bar"><h2>${esc(j.store)} · 小红书 <span class="note">${esc(cl)}</span></h2><ul class="focus">${focus.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p class="note">这里只摆事实，不替你决定投不投。老师讲的小红书四层：付费位次和份额（定向报表）→ 自然内容可见度 → 笔记带动搜索（搜阅比）→ 品牌和生意。点击费、互动成本、千展没有通用的线，只看水平和趋势。${j.noStore ? `近 130 天另有 ${j.noStore} 篇笔记没写门店，没算进任何一家店。` : ''}</p></div>
+    <div class="card"><h2>重点看这几项 <span class="note">（${esc(cl)}）</span></h2><div class="kgrid">${kpis}</div></div>
+    <div class="card"><h2>按${UN[j.unit]}看走势</h2>${charts}</div>
+    <div class="card"><h2>按${UN[j.unit]}明细</h2>${table}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 搜这家店的词</h2>${words}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 聚光关键词 <span class="note">（报表只有整个账户的，不分店）</span></h2>${kw}</div>
+    <div class="card"><h2>近 30 天这家店的笔记 <span class="note">（飞书小红书矩阵号，按小眼睛排）</span></h2>${posts}</div>`;
+}
+setView('dy');
 loadList().catch(e => { $('#main').innerHTML = `<div class="card bad">${esc(e.message)}</div>`; });
 </script>
