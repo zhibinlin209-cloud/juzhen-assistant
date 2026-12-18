@@ -27,11 +27,12 @@ function placeOf(s) {
 /* 候选词：课程 a5「候选先凑到 20–30 个：城市美食、地标原词、地标＋美食、商圈＋品类、菜品、夜宵聚餐、品牌和竞对」 */
 function seedWords(s, dyWords, xhsWords, dishes) {
   const { city, area } = placeOf(s), L = [], seen = new Set();
-  const add = (q, kind, src, extra) => { q = String(q || '').trim(); if (!q || q.length > 20 || seen.has(q)) return; seen.add(q); L.push(Object.assign({ q, kind, src }, extra || {})); };
+  const mineRe = (RULES.find(x => x[1] === s) || [/$^/])[0], other = q => RULES.some(([re, st]) => st !== s && re.test(q)) && !mineRe.test(q); /* 带别的店名、商圈的词（比如水东街店）不进这家店的词表 */
+  const add = (q, kind, src, extra) => { q = String(q || '').trim(); if (!q || q.length > 20 || seen.has(q) || other(q)) return; seen.add(q); L.push(Object.assign({ q, kind, src }, extra || {})); };
   add(city + '美食', '城市美食', '课程五类词'); add(area, '地标原词', '课程五类词'); add(area + '美食', '地标＋美食', '课程五类词');
   for (const c of ['粤菜', '海鲜', '大排档', '夜宵', '宵夜', '聚餐', '附近吃什么']) add(area + c, /夜宵|宵夜|聚餐/.test(c) ? '夜宵聚餐' : c === '附近吃什么' ? '地标＋美食' : '商圈＋品类', '课程五类词');
   add(city + '大排档', '城市美食', '课程五类词'); add(city + '夜宵', '夜宵聚餐', '课程五类词');
-  for (const d of (dishes || []).slice(0, 4)) { add(d, '菜品', '这家店卖得好的菜'); add(area + d, '菜品', '这家店卖得好的菜'); }
+  for (const d0 of (dishes || []).slice(0, 4)) { const d = String(d0).replace(/^(yes|YES)[!！\s]*/i, '').replace(/^\d+年/, '').trim(); if (!d) continue; add(d, '菜品', '这家店卖得好的菜'); add(area + d, '菜品', '这家店卖得好的菜'); }
   add('yes也是大排档', '品牌', '品牌词'); add('也是大排档' + area, '品牌', '品牌词');
   for (const w of (xhsWords || []).slice(0, 12)) add(w.q, BRAND.test(w.q) ? '品牌' : '商圈＋品类', '小红书品牌词搜索（已在读）', { xhsDay: w.v && w.days ? Math.round(w.v / w.days) : null });
   for (const w of (dyWords || []).slice(0, 15)) add(w.q, BRAND.test(w.q) ? '品牌' : w.store ? '地标＋美食' : '商圈＋品类', '抖音生意经搜索词榜单（顾客原话）', { dyPv: w.pv, dyClick: w.click, dyPay: w.pay });
@@ -76,7 +77,7 @@ async function prep(store, src, dec) {
   const mine = P.L.filter(p => p.store === s);
   const medOf = plat => { const v = mine.filter(p => p.plat.startsWith(plat) && p.views != null).map(p => p.views).sort((a, b) => a - b); return v.length ? v[Math.floor(v.length / 2)] : null; };
   const mx = { 小红书: medOf('小红书'), 抖音: medOf('抖音') };
-  const mats = mine.filter(p => p.views != null || p.eng).map(p => { const m = mx[p.plat.startsWith('小红书') ? '小红书' : '抖音']; return Object.assign({}, p, { times: m && p.views != null ? r1(p.views / m) : null, er: p.views ? r1((p.eng || 0) / p.views * 100) : null, age: Math.round((Date.parse(Y) - Date.parse(p.ds)) / 864e5) + 1 }); })
+  const mats = mine.filter(p => p.views != null || p.eng).map(p => { const m = mx[p.plat.startsWith('小红书') ? '小红书' : '抖音']; return Object.assign({}, p, { title: String(p.title || '').replace(/^#+\s*标题\s*/, '').split(/#+\s*正文/)[0].trim().slice(0, 60), times: m && p.views != null ? r1(p.views / m) : null, er: p.views ? r1((p.eng || 0) / p.views * 100) : null, age: Math.round((Date.parse(Y) - Date.parse(p.ds)) / 864e5) + 1 }); })
     .sort((a, b) => (b.times || 0) - (a.times || 0) || (b.views || 0) - (a.views || 0)).slice(0, 30);
 
   /* ---------- 基线（课程 a1「先留一份没动过的基线」）---------- */
@@ -87,7 +88,8 @@ async function prep(store, src, dec) {
     dyUv: D.uv.v, xhsSearch: xhs && xhs.series ? xhs.series.reduce((t, r) => t + (r.sS && r.sS.v || 0), 0) : null };
 
   const bad = ((opsRow && opsRow.badText) || []).slice(0, 40).map(b => ({ text: String(b.text || b.t || '').slice(0, 200), src: b.p || '', star: b.star != null ? b.star : null, d: b.d || b.date || '' })).filter(b => b.text);
-  const zfBad = ((zfS && zfS.recent) || []).slice(0, 20).map(r => ({ text: [r.di, r.ua, r.ud, r.cm].filter(Boolean).join('；').slice(0, 160), sat: r.sat, d: r.b }));
+  const flat = v => Array.isArray(v) ? v.map(flat).filter(Boolean).join('、') : v && typeof v === 'object' ? String(v.dish || v.name || v.n || v.t || '') : String(v || ''); /* 桌访里菜、原因有的是数组、有的是对象 */
+  const zfBad = ((zfS && zfS.recent) || []).slice(0, 20).map(r => ({ text: [r.di, r.ua, r.ud, r.cm].map(flat).filter(Boolean).join('；').slice(0, 160), sat: r.sat, d: r.b })).filter(b => b.text);
   const ch = zfS ? (zfS.CH || []).slice(0, 8) : [];
 
   /* ---------- 每一步：已查到 / 还缺 / 要拍板 ---------- */
