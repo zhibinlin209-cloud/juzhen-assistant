@@ -13,6 +13,7 @@ const ROUTES = {
   '/api/adfx': () => require('./demo-ads').adfx,
   '/api/m/dyvisit': () => require('./demo-ads').dyvisit,
   '/api/m/xhskw': () => require('./demo-ads').xhskw,
+  '/api/syb': () => require('./demo-ads').syb, /* 搜阅比（12-18） */
   '/api/content': () => require('./demo-content').content,
   '/api/m/ranks': () => require('./demo-content').ranks,
   '/api/m/accounts': () => require('./demo-content').accounts,

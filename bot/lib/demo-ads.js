@@ -257,4 +257,11 @@ function xhskw(q) {
     monthAt: Date.parse(last + 'T01:30:00Z'), err: '' };
 }
 
-module.exports = { ads, adfx, dyvisit, xhskw, trafficOf };
+/* ---------- /api/syb：搜阅比（12-18）。算法用真的那份 bot/lib/syb.js（纯函数），笔记和小眼睛是编的 ---------- */
+function syb(q) {
+  const last = yesterday(), notes = [];
+  for (const d of dates(addDays(last, -125), last)) { const n = r0(2 * noise(0.9, 'sybn', d)); for (let i = 0; i < n; i++) notes.push({ ds: d, views: noise(1, 'sybf', d, i) < 0.25 ? null : r0(26000 * noise(0.9, 'sybv', d, i)) }); }
+  return require('./syb').syb({ notes, day: d => ({ words: xhsDay(d).W }), last, first: addDays(last, -125), unit: q && q.unit });
+}
+
+module.exports = { ads, adfx, dyvisit, xhskw, syb, trafficOf };

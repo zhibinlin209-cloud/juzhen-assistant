@@ -1,4 +1,4 @@
-<!-- 粤迹 AI 驾驶舱 v1.9（12-18 投流驾驶舱：门店榜；爆文帖带链接和合作码；近14天分小红书、抖音两列）· 数据来自机器人 /cockpit/api/state -->
+<!-- 粤迹 AI 驾驶舱 v1.10（12-18 老板页：投放 → 小红书聚光 加「搜阅比」；投流驾驶舱：门店榜、爆文帖带链接和合作码、近14天两列）· 数据来自机器人 /cockpit/api/state -->
 <title>粤迹 AI 驾驶舱</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -89,7 +89,7 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .fxsvg { display: block; width: 100%; height: 130px } .fxsvg .ax { stroke: var(--line); stroke-width: 1 } .fxsvg .gd { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 4 } .fxsvg rect.h { fill: transparent } .fxsvg rect.h:hover { fill: rgba(255, 255, 255, .07) } .fxtip { font-size: 11px; color: var(--faint); height: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis } .fxtip.on { color: var(--ink) } .fxax { display: flex; justify-content: space-between; font-size: 10px; color: var(--faint); margin-top: 2px }
 .fxc .lg { display: flex; gap: 12px; flex-wrap: wrap; font-size: 11px; color: var(--faint); margin-top: 6px } .fxc .lg i { display: inline-block; width: 16px; height: 0; border-top: 3px solid var(--c); vertical-align: middle; margin-right: 4px } .fxc .lg i.d { border-top: 2px dashed var(--c); opacity: .7 } .fxc .lg i.b { width: 9px; height: 9px; border: 0; background: var(--c); opacity: .5; border-radius: 2px }
 .fxt td, .fxt th { white-space: nowrap; padding: 7px 8px } .fxt td small { color: var(--faint) } .tgm .sum td { border-top: 2px solid var(--line); border-bottom: 0 } .tgm td[data-dqmon]:hover { background: var(--panel) } .tgm small i { font-style: normal; white-space: nowrap } .tgm small i + i::before { content: " · " } .fxt .sp { display: inline-block; height: 8px; border-radius: 4px; background: #ffc300; opacity: .7; margin-right: 6px; vertical-align: middle }
-#xkBox .rkt, #dvBox .rkt, #dvSBox .rkt { font: inherit; border-radius: 6px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--mute) } #xkBox .rkt.on, #dvBox .rkt.on, #dvSBox .rkt.on { background: #4cc9f0; border-color: #4cc9f0; color: #0b1220; font-weight: 700 }
+#xkBox .rkt, #sybBox .rkt, #dvBox .rkt, #dvSBox .rkt { font: inherit; border-radius: 6px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--mute) } #xkBox .rkt.on, #sybBox .rkt.on, #dvBox .rkt.on, #dvSBox .rkt.on { background: #4cc9f0; border-color: #4cc9f0; color: #0b1220; font-weight: 700 }
 .btn { font: inherit; font-size: 12px; border-radius: 6px; padding: 3px 12px; cursor: pointer; border: 1px solid var(--line); background: none; color: var(--ink) }
 .btn.yes { background: var(--cyan); border-color: var(--cyan); color: #04121c; font-weight: 700 }
 .btn:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px }
@@ -810,6 +810,23 @@ function tgtMon(D) {
   return `<div class="blk full" id="tgtMon"><h3>今年和去年每个月 <span>${SF ? esc(D_sh(SF)) + ' · ' : ''}点哪个月，就看哪个月的明细</span></h3><div class="tbl"><table class="fxt tgm"><thead><tr><th>月份</th><th>${Y} 年</th><th>${Y - 1} 年</th><th>花费比去年</th></tr></thead><tbody>${rows.join('')}<tr class="sum"><td>合计</td>${cell(A)}${cell(B)}${chg(A, B)}</tr></tbody></table></div>
     <div class="why" style="margin-top:6px;font-size:12px;color:var(--faint)">${D.last ? `${Y} 年算到 ${D_md(D.last)}。` : ''}「花费比去年」按每天平均比。${SF ? '' : '已闭店的店当时花的也算在里面。'}${star ? '带 * 的是当天下的单：平台从 2025 年 2 月 28 日起才有 30 日归因，所以那两个月单数偏少、每单偏贵。' : ''}${D.hist ? `历史还在补：已经补好 ${D.hist.done}/${D.hist.total} 份，没补到的月份先写「没有数」。要有一台装了插件、登录着推广通后台的电脑开着谷歌浏览器，才会接着补。` : ''}</div></div>`;
 }
+/* 搜阅比（林总 12-18，投流课第二天定的）：品牌词搜索量 ÷ 我们自己笔记的小眼睛，按周 / 按月。只老板页有（接口 /api/syb 只给老板）。算法在 bot/lib/syb.js */
+let SYU = 'week', SYJ = null; const syN = v => v < 10 ? String(v) : fmt(v);
+async function sybLoad() { const box = document.getElementById('sybBox'); if (!box) return; try { const r = await fetch('api/syb?unit=' + SYU, { cache: 'no-store' }); SYJ = await r.json(); if (!SYJ.ok) throw new Error(SYJ.error || 'HTTP ' + r.status); } catch (e) { SYJ = { ok: false, error: e.message }; } sybRender(); }
+function sybRender() {
+  const box = document.getElementById('sybBox'); if (!box) return; const J = SYJ;
+  const sw = `<span style="float:right">${[['week', '按周'], ['month', '按月']].map(([k, t]) => `<button class="rkt${SYU === k ? ' on' : ''}" data-syu="${k}" style="font-size:13px;padding:3px 10px;margin-left:6px">${t}</button>`).join('')}</span>`;
+  const head = `<h3>📈 搜阅比：看了我们笔记的人，有多少回头搜我们 ${sw}<span>品牌词搜索量 ÷ 我们自己笔记的小眼睛 · 越高越好${J && J.last ? ' · 搜索量到 ' + D_md(J.last) : ''}</span></h3>`;
+  if (!J) { box.innerHTML = head + '<div class="empty">正在算…</div>'; return; }
+  if (!J.ok || J.none) { box.innerHTML = head + `<div class="empty">${J.none ? '还没有品牌词搜索量的数，算不了' + (J.err ? '。上次：' + esc(J.err) : '') : '没算出来：' + esc(J.error || '')}</div>`; return; }
+  const P = (J.periods || []).slice().reverse(), cur = P[0] || {}, ok = P.filter(x => x.ratio !== null);
+  const chg = x => x.chg == null ? '' : ` <small style="color:${x.chg >= 0 ? 'var(--good)' : 'var(--bad)'}">${x.chg >= 0 ? '▲' : '▼'} ${Math.abs(x.chg)}%</small>`;
+  const say = cur.ratio !== null && cur.ratio !== undefined ? `${esc(cur.label)}：搜阅比 <b>${cur.ratio}%</b>，大约每 <b>${cur.per == null ? '—' : syN(cur.per)}</b> 次阅读带来 1 次搜索${cur.chg == null ? '' : `，比上一段${cur.chg >= 0 ? '高' : '低'}了 ${Math.abs(cur.chg)}%`}。` : `${esc(cur.label || '最近这一段')}先不算：${esc(cur.why || '数不全')}。${ok.length ? `最近一段算得出来的是 ${esc(ok[0].label)}：${ok[0].ratio}%。` : ''}`;
+  const rows = P.map(x => `<tr><td>${esc(x.label)}</td><td class="mono">${x.search == null ? '没有数' : fmt(x.search)}</td><td class="mono">${x.n} 篇<small style="color:var(--faint)">${x.n ? '（' + x.nv + ' 篇填了小眼睛）' : ''}</small></td><td class="mono">${x.reads == null ? '没有数' : fmt(x.reads)}</td><td class="mono">${x.ratio === null ? '<span style="color:var(--faint)">先不算</span>' : `<b>${x.ratio}%</b>${chg(x)}`}</td><td>${x.ratio === null ? `<small style="color:var(--faint)">${esc(x.why)}</small>` : (x.per == null ? '' : `每 ${syN(x.per)} 次阅读带来 1 次搜索`)}</td></tr>`).join('');
+  box.innerHTML = head + `<div class="why" style="margin:2px 0 10px">${say}</div><div class="tbl"><table class="fxt wl1"><thead><tr><th>${J.unit === 'month' ? '月份' : '哪一周'}</th><th>品牌词搜索量</th><th>这段发的笔记</th><th>小眼睛合计</th><th>搜阅比</th><th class="wtx">说明</th></tr></thead><tbody>${rows}</tbody></table></div>
+    <div class="why" style="margin-top:8px;font-size:12px;color:var(--faint)">怎么算的：搜索量是聚光关键词工具里「也是大排档」各种叫法的搜索次数；阅读量是飞书「小红书矩阵号-数据」里这一段发布的笔记的小眼睛。小眼睛是每篇的累计数，所以只能按周、按月看，最近一两周的笔记还在涨，数会偏高一些。这个数只算了我们自己登记的笔记，没算达人和路人发的，所以只能自己和自己比，不能拿去和别人家比。攻略、合集类的笔记搜阅比本来就偏低。填了小眼睛的笔记不到一半、或搜索量没收全的那一段先不算。</div>`;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-syu]'); if (!b) return; e.preventDefault(); SYU = b.dataset.syu; SYJ = null; sybRender(); sybLoad(); });
 let XKU = 'day', XKJ = null, XKA = 0; /* XKA = 因为上面选了月份，自动切到「按月」的 */ const XKN = { day: '日', week: '周', month: '月' };
 async function xkLoad() { const box = document.getElementById('xkBox'); if (!box) return; try { const r = await fetch('api/m/xhskw?unit=' + XKU, { cache: 'no-store' }); XKJ = await r.json(); if (!XKJ.ok) throw new Error(XKJ.error || 'HTTP ' + r.status); } catch (e) { XKJ = { ok: false, error: e.message }; } xkRender(); }
 function xkRender() {
@@ -871,11 +888,11 @@ function adsView(D) {
   /* 上面选了月份（12-16）：小红书品牌词搜索量自动切到「按月」，一年里每个月都看得到，换回近 7 天再切回按天；抖音热搜词、门店页流量的接口只给最近 7 天 / 30 天，写明不跟着月份走 */
   if (D.mon && !XKA) { XKA = 1; if (XKU !== 'month') { XKU = 'month'; XKJ = null; } } else if (!D.mon && XKA) { XKA = 0; if (XKU === 'month') { XKU = 'day'; XKJ = null; } }
   const own = D.mon ? `<div class="full why" style="margin:0">下面两块（热搜词、门店页流量）只看最近 7 天或 30 天，不跟着上面选的月份走。${bizMn(D.from)}的门店页访问、搜品牌词的次数，在「📊 投放效果」那一页看。</div>` : '';
-  setTimeout(() => { adShow(); fxLoad(D); if (DVJ && DVJ.ok) dvRender(); else dvLoad(); if (XKJ && XKJ.ok) xkRender(); else xkLoad(); }, 0);
+  setTimeout(() => { adShow(); fxLoad(D); if (DVJ && DVJ.ok) dvRender(); else dvLoad(); if (XKJ && XKJ.ok) xkRender(); else xkLoad(); if (SYJ && SYJ.ok) sybRender(); else sybLoad(); }, 0);
   return adPane('fx', '<div class="full" id="fxBox" style="display:grid;gap:16px;min-width:0"><div class="blk"><div class="empty">正在把花的钱和门店的曝光、访问、团购对到一起…</div></div></div>')
     + adPane('tgt', tgtView(D, cn))
     + adPane('oe', oeView(D, cn) + adView(D, cn) + own + '<div class="blk full" id="dvSBox"><div class="empty">正在读取也是大排档的抖音热搜词…</div></div><div class="blk full" id="dvBox"><div class="empty">正在读取抖音门店页流量…</div></div>')
-    + adPane('jg', jgView(D, cn) + '<div class="blk full" id="xkBox"><div class="empty">正在读取小红书品牌词搜索量…</div></div>');
+    + adPane('jg', jgView(D, cn) + '<div class="blk full" id="xkBox"><div class="empty">正在读取小红书品牌词搜索量…</div></div>' + (ISAD ? '' : '<div class="blk full" id="sybBox"><div class="empty">正在算搜阅比…</div></div>'));
 }
 // 口碑（林总 12-02 改版）
 const SCN = { dp: '点评', mt: '美团', dy: '抖音', wm: '外卖' };
