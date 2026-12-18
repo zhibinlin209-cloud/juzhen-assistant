@@ -280,7 +280,9 @@ function createOe({ dataDir, log, notify }) {
 
   setInterval(() => refreshAll().catch(e => log('[巨量授权] 续期出错：' + e.message)), 3600e3);
   setTimeout(() => refreshAll().catch(() => { }), 90e3);
-  return { setSecret, onCallback, refreshAll, token, status, pull, summary, lastPull: () => lastPull };
+  /* 盯盘页用（12-19）：某一天每个本地推账户的每小时数（只读文件，存着最近 14 天；拉取是每小时一次） */
+  function hoursOf(d) { const D = rdD(); return { at: D.at || 0, accts: Object.fromEntries(Object.entries(D.accts).map(([id, a]) => [id, (a && a.name) || id])), hours: D.hours[d] || {} }; }
+  return { setSecret, onCallback, refreshAll, token, status, pull, summary, hoursOf, lastPull: () => lastPull };
 }
 
 module.exports = { createOe };

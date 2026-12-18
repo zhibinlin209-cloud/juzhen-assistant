@@ -119,7 +119,9 @@ function createTgtLive({ dataDir, log, on, send }) {
   // 22:30 小结先不主动发（林总 2026-11-26：先攒几天看有没有用），需要时看 /lib/tgt/live
 
   function today() { const o = rd(dayOf(bj())); return { day: o.day, snaps: o.snaps.map(s => ({ t: s.t, hh: s.hh, ov: s.ov, n: s.rows.length })), last: (o.snaps[o.snaps.length - 1] || {}).rows || [] }; }
-  return { need, ingest, digest, today };
+  /* 盯盘页用（12-19）：某一天的全部快照原样给出（只读） */
+  function snapsOf(day) { return rd(day); }
+  return { need, ingest, digest, today, snapsOf, lastAt: () => st.lastAt || 0 };
 }
 
 module.exports = { createTgtLive };

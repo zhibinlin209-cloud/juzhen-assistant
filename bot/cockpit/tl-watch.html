@@ -1,0 +1,151 @@
+<!-- 投流 Agent · 盯盘页 v1（12-19，林总：「盯盘单开一页，要一目了然：哪个异常、哪个正常、ROI 多少」）。数和灯都由服务器 bot/lib/tlwatch.js 照课程规则（tlrules.js R01–R13）算，这页只管画；只老板能开（web.js /tl/watch）。 -->
+<title>盯盘 · 投流 Agent</title>
+<style>
+:root { --bg: #f4f5f7; --card: #fff; --ink: #111827; --mute: #667085; --faint: #98a2b3; --line: #e4e7ec; --soft: #f2f4f7; --red: #d92d20; --redbg: #fef3f2; --yel: #dc6803; --yelbg: #fffaeb; --grn: #039855; --grnbg: #ecfdf3; --grey: #98a2b3; --acc: #2563eb; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.6 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+a { color: var(--acc); text-decoration: none; } a:hover { text-decoration: underline; }
+button { font: inherit; cursor: pointer; }
+.top { position: sticky; top: 0; z-index: 20; background: #111827; color: #fff; padding: 10px 20px; display: flex; gap: 14px; align-items: center; flex-wrap: wrap; }
+.top b.t { font-size: 18px; letter-spacing: 1px; } .top .grow { flex: 1; } .top a { color: #cbd5e1; font-size: 13.5px; }
+.pill { display: inline-flex; gap: 6px; align-items: center; padding: 3px 12px; border-radius: 20px; font-size: 13.5px; font-weight: 600; background: #1f2937; }
+.pill.pk { background: #b54708; } .pill i { width: 8px; height: 8px; border-radius: 50%; background: #fff; display: inline-block; }
+.wrap { max-width: 1360px; margin: 0 auto; padding: 16px 20px 80px; }
+.drill { background: #fffbeb; border: 1px dashed #f79009; color: #93370d; border-radius: 12px; padding: 10px 14px; margin-bottom: 14px; font-size: 14px; }
+.sum { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.tile { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 12px 16px; border-left: 6px solid var(--grey); }
+.tile .n { font-size: 32px; font-weight: 800; line-height: 1.15; font-variant-numeric: tabular-nums; } .tile .l { color: var(--mute); font-size: 13.5px; }
+.tile.red { border-left-color: var(--red); } .tile.red .n { color: var(--red); } .tile.yellow { border-left-color: var(--yel); } .tile.yellow .n { color: var(--yel); } .tile.green { border-left-color: var(--grn); } .tile.green .n { color: var(--grn); } .tile.money { border-left-color: #111827; }
+.tile .bar { margin-top: 6px; }
+.sec { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin-bottom: 14px; }
+.sec h2 { margin: 0 0 4px; font-size: 16px; display: flex; gap: 10px; align-items: baseline; flex-wrap: wrap; } .sec h2 small { font-weight: 400; color: var(--mute); font-size: 12.5px; }
+.why { color: var(--mute); font-size: 13.5px; background: var(--soft); border-radius: 8px; padding: 7px 10px; margin: 8px 0 0; }
+.al { display: grid; grid-template-columns: 14px minmax(0, 1fr) auto; gap: 10px; border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; margin: 8px 0; align-items: start; }
+.al.red { background: var(--redbg); border-color: #fecdca; } .al.yellow { background: var(--yelbg); border-color: #fedf89; }
+.al .who { font-weight: 700; } .al .who span { font-weight: 400; color: var(--mute); margin-left: 6px; font-size: 12.5px; }
+.al .tx { margin: 2px 0; } .al .ad { font-size: 13px; color: #475467; border-left: 3px solid #d0d5dd; padding-left: 8px; margin-top: 4px; } .al .ad b { color: #344054; }
+.dot { width: 12px; height: 12px; border-radius: 50%; display: inline-block; flex: none; margin-top: 5px; background: var(--grey); }
+.dot.red { background: var(--red); box-shadow: 0 0 0 3px #fee4e2; } .dot.yellow { background: var(--yel); box-shadow: 0 0 0 3px #fef0c7; } .dot.green { background: var(--grn); }
+.btn { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 4px 12px; font-size: 13px; color: var(--ink); white-space: nowrap; } .btn:hover { border-color: #98a2b3; } .btn.dk { background: #111827; color: #fff; border-color: #111827; }
+.tw { overflow-x: auto; margin-top: 8px; }
+table.g { border-collapse: collapse; width: 100%; min-width: 860px; font-variant-numeric: tabular-nums; }
+table.g th { text-align: left; font-size: 12.5px; color: var(--mute); font-weight: 600; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; }
+table.g td { padding: 8px 8px; border-bottom: 1px solid var(--soft); vertical-align: middle; }
+table.g td.r, table.g th.r { text-align: right; } table.g tr.red td { background: #fffbfa; } table.g tr.yellow td { background: #fffdf5; }
+table.g td .sub { display: block; color: var(--faint); font-size: 12px; line-height: 1.3; }
+.bar { height: 8px; background: var(--soft); border-radius: 9px; overflow: hidden; position: relative; min-width: 90px; }
+.bar i { display: block; height: 100%; background: #475467; border-radius: 9px; } .bar i.red { background: var(--red); } .bar i.full { background: var(--yel); }
+.bar u { position: absolute; top: -3px; bottom: -3px; width: 2px; background: #111827; }
+.spark { display: flex; gap: 2px; align-items: flex-end; height: 26px; min-width: 120px; } .spark i { flex: 1; background: #98a2b3; border-radius: 2px 2px 0 0; min-height: 1px; } .spark i.z { background: #fda29b; min-height: 2px; }
+.roi b { font-size: 15px; } .roi.low b { color: var(--red); } .roi.ok b { color: var(--grn); }
+.more { margin-top: 6px; color: var(--mute); font-size: 13px; cursor: pointer; } .more:hover { color: var(--ink); }
+.src { color: var(--faint); font-size: 12.5px; margin-top: 4px; }
+.gap { display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 10px; margin-top: 8px; } .gap div { background: var(--soft); border-radius: 10px; padding: 9px 12px; font-size: 13.5px; } .gap b { display: block; }
+.ok-line { color: var(--grn); font-weight: 600; padding: 8px 0 2px; }
+.toast { position: fixed; bottom: 22px; left: 50%; transform: translateX(-50%); background: #111827; color: #fff; padding: 9px 18px; border-radius: 30px; font-size: 14px; z-index: 50; }
+@media (max-width: 760px) { .al { grid-template-columns: 14px minmax(0, 1fr); } .al > div:last-child { grid-column: 2; }  .sum { grid-template-columns: repeat(2, minmax(0, 1fr)); } .wrap { padding: 12px 10px 60px; } .top { padding: 8px 12px; } .tile .n { font-size: 26px; } }
+</style>
+<header class="top"><b class="t">盯盘</b><span id="clock" class="pill"></span><span id="mode"></span><div class="grow"></div><span id="rf" style="font-size:12.5px;color:#cbd5e1"></span><button class="btn" id="re">刷新</button><a href="/cockpit/tl">投流主线</a><a href="/cockpit/tl/data">每家店的数</a><a href="/cockpit/">驾驶舱</a></header>
+<div class="wrap" id="app"><div class="sec mute">正在读取…</div></div>
+<script>
+(function () {
+'use strict';
+const API = '/cockpit/api/tl/';
+const h = s => String(s === null || s === undefined ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const $ = id => document.getElementById(id);
+const LT = { red: '马上处理', yellow: '当班复查', green: '正常', grey: '没在投 / 没数' }, ORD = { red: 0, yellow: 1, green: 2, grey: 3 };
+const money = v => v === null || v === undefined ? '—' : (Math.round(v * 100) / 100).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+let D = null, OPEN = {}, T0 = 0;
+function toast(t) { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 2600); }
+async function get(p) { const r = await fetch(API + p, { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 401) { location.href = '/cockpit/login'; throw new Error('没登录'); } if (r.status === 403) throw new Error('这是老板的页面'); return r.json(); }
+async function post(p, b) { const r = await fetch(API + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); return r.json(); }
+
+function bar(r) {
+  if (!r.budget) return '<span class="sub mute">没有日预算</span>';
+  const p = Math.min(100, r.pct || 0), cls = r.light === 'red' ? 'red' : p >= 100 ? 'full' : '';
+  return `<div class="bar" title="已花 ${r.pct}%"><i class="${cls}" style="width:${p}%"></i></div><span class="sub">${money(r.spend)} / ${money(r.budget)} 元 · ${r.pct}%</span>`;
+}
+function spark(L) {
+  if (!L || !L.length) return '<span class="sub">没有分时数</span>';
+  const mx = Math.max(...L.map(x => x.v), 0.01);
+  return `<div class="spark" title="${h(L.map(x => x.h + ' ' + money(x.v) + '元').join('，'))}">${L.map(x => `<i class="${x.v ? '' : 'z'}" style="height:${x.v ? Math.max(8, x.v / mx * 100) : 6}%"></i>`).join('')}</div><span class="sub">${h(L[0].h)}–${h(L[L.length - 1].h)}</span>`;
+}
+function roiCell(r) {
+  if (r.roi !== null && r.roi !== undefined) {
+    const line = r.be != null ? r.be : null, low = line != null && r.roi < line;
+    return `<div class="roi ${low ? 'low' : line != null ? 'ok' : ''}"><b>${h(r.roi)}</b>${r.roiPrev != null ? `<span class="sub">昨天同点 ${h(r.roiPrev)}</span>` : ''}${r.roiTarget != null ? `<span class="sub">目标 ${h(r.roiTarget)}</span>` : ''}${line != null ? `<span class="sub">保本线 ${h(line)}${low ? '，低于保本' : ''}</span>` : ''}</div>`;
+  }
+  if (r.cpo != null) return `<div class="roi"><b>${money(r.cpo)}</b><span class="sub">元/单${r.orders != null ? `（${r.orders} 单）` : r.conv != null ? `（${r.conv} 个转化）` : ''}</span><span class="sub" title="${h(r.roiWhy || '')}">ROI 还算不了 ⓘ</span></div>`;
+  return `<span class="sub" title="${h(r.roiWhy || '')}">${r.be != null ? `保本线 ${h(r.be)}，` : ''}还没有 ROI 读数${r.roiWhy ? ' ⓘ' : ''}</span>`;
+}
+function planTable(ch) {
+  const rows = ch.rows.slice().sort((a, b) => ORD[a.light] - ORD[b.light] || (b.spend || 0) - (a.spend || 0));
+  const show = OPEN[ch.key] ? rows : rows.filter(r => r.light !== 'grey'), hid = rows.length - show.length;
+  if (!rows.length) return '';
+  const tr = r => `<tr class="${r.light}"><td><span class="dot ${r.light}" title="${LT[r.light]}"></span></td>
+    <td><b>${h(r.store || '—')}</b>${r.drill ? ' <span class="sub" style="display:inline;color:#b54708">演练</span>' : ''}<span class="sub">${h(r.plan)}${r.type ? ' · ' + h(r.type) : ''}</span></td>
+    <td>${h(LT[r.light])}<span class="sub">${h(r.state || '')}</span></td>
+    <td class="r"><b>${money(r.spend)}</b><span class="sub">元</span></td><td style="min-width:150px">${bar(r)}</td>
+    <td>${roiCell(r)}</td>
+    <td>${r.expo ? `<b>${r.expo.chg > 0 ? '+' : ''}${r.expo.chg}%</b><span class="sub">曝光比昨天同点（${r.expo.y}→${r.expo.t}）</span>` : r.click ? `${r.click} 点击<span class="sub">${money(r.cpc)} 元/次 · 浏览 ${r.pv}</span>` : '<span class="sub">—</span>'}</td>
+    <td>${spark(r.hourly)}</td><td>${h(r.last || ch.last || '')}</td></tr>`;
+  return `<div class="tw"><table class="g"><thead><tr><th></th><th>门店 · 计划</th><th>状态</th><th class="r">今天花了</th><th>花费进度</th><th>ROI / 每单成本</th><th>曝光 / 点击</th><th>今天每个时段花的钱</th><th>数据到</th></tr></thead><tbody>${show.map(tr).join('')}</tbody></table></div>${hid ? `<div class="more" data-more="${ch.key}">${OPEN[ch.key] ? '收起' : `还有 ${hid} 个今天没在投 ▸`}</div>` : ''}`;
+}
+function wordTable(W) {
+  if (!W.length) return '';
+  const L = W.slice().sort((a, b) => ORD[a.light] - ORD[b.light]);
+  const tr = w => `<tr class="${w.light}"><td><span class="dot ${w.light}"></span></td><td><b>${h(w.word)}</b><span class="sub">${h(w.store)} · ${h(w.plan)}${w.drill ? ' · 演练' : ''}</span></td><td>${h(w.target || '—')}</td>
+    <td class="r">${money(w.own)}</td><td class="r">${money(w.base)}<span class="sub">${w.open != null && w.base !== w.open ? '调价时；开盘 ' + money(w.open) : '建计划时'}</span></td>
+    <td class="r">${money(w.market)}<span class="sub">${h(w.marketAt)}</span></td>
+    <td class="r">${w.diff == null ? '—' : `<b style="color:${Math.abs(w.diff) >= 0.02 ? 'var(--yel)' : 'inherit'}">${w.diff > 0 ? '+' : ''}${money(w.diff)}</b>`}</td>
+    <td class="r">${w.share == null ? '—' : w.share + '%'}</td><td class="r">${w.rank == null ? '—' : '第 ' + w.rank}</td><td class="r">${money(w.spentY)}</td>
+    <td class="r">${w.trial == null ? '—' : money(w.trial)}<span class="sub">我们的出价 ×1.15</span></td></tr>`;
+  return `<section class="sec"><h2>🔎 小红书每个词 <small>大盘出价和基准差 0.02 元就提醒；占有率、位次看定向报表；提价按我们自己的出价上浮 15% 左右试算，只算不改</small></h2>
+  <div class="tw"><table class="g"><thead><tr><th></th><th>词</th><th>目标</th><th class="r">我们出价</th><th class="r">基准大盘价</th><th class="r">现在大盘价</th><th class="r">差</th><th class="r">占有率</th><th class="r">位次</th><th class="r">昨天消耗</th><th class="r">提价试算</th></tr></thead><tbody>${L.map(tr).join('')}</tbody></table></div></section>`;
+}
+function render() {
+  const d = D; if (!d) return;
+  $('clock').innerHTML = `<i></i>现在 ${h(d.now)}${d.weekend ? ' · 周末' : ''}`;
+  $('mode').innerHTML = d.mode.peak ? `<span class="pill pk">${h(d.mode.peak)}高峰 · 每 30 分钟看一次 · 下次 ${h(d.mode.next)}</span>` : `<span class="pill">平峰 · 每小时看一次 · 下次 ${h(d.mode.next)}</span>`;
+  const s = d.sum, pct = s.budget ? Math.round(s.spend / s.budget * 100) : null;
+  const alerts = d.alerts;
+  const A = alerts.length ? alerts.map((a, i) => `<div class="al ${a.light}"><span class="dot ${a.light}"></span><div>
+      <div class="who">${h([a.plat, a.store, a.plan, a.obj].filter(Boolean).join(' · '))}<span>${h(LT[a.light])}${a.drill ? ' · 演练' : ''}${a.claimed ? ' · 已认领' : ''}</span></div>
+      <div class="tx">${h(a.text)}</div>${a.advice ? (a.light === 'red' || OPEN['a' + i] ? `<div class="ad"><b>老师怎么说：</b>${h(a.advice)}</div>` : `<div class="more" data-more="a${i}">老师怎么说 ▸</div>`) : ''}</div>
+      <div>${a.src === 'case' ? `${a.claimed ? '' : `<button class="btn dk" data-claim="${h(a.key)}" data-case="${h(a.case)}">认领</button> `}<a class="btn" href="/cockpit/tl#/c/${h(a.case)}/c3">去登记改动</a>` : ''}</div></div>`).join('')
+    : '<div class="ok-line">● 现在没有要处理的事</div>';
+  const CH = d.chans.map(ch => `<section class="sec"><h2>${ch.key === 'xhs' ? '📕' : ch.key === 'dy' ? '🎵' : '🟡'} ${h(ch.name)} <small>${h(ch.src)}${ch.last ? ' · 最近一次 ' + h(ch.last) : ''}</small></h2>
+    ${ch.balance ? `<div class="src">推广通余额 ${money(ch.balance.bal)} 元${ch.balance.voucher ? `，抵用券 ${money(ch.balance.voucher)} 元` : ''}</div>` : ''}
+    ${ch.yday ? `<div class="src">聚光接口：昨天（${h(ch.yday.d)}）全账户花了 ${money(ch.yday.cost)} 元，展示 ${ch.yday.show}，点击 ${ch.yday.click}</div>` : ''}
+    ${planTable(ch)}${ch.why ? `<div class="why">${h(ch.why)}</div>` : ''}</section>`).join('');
+  $('app').innerHTML = `${d.drill ? '<div class="drill">现在还没有登记在投的计划，下面小红书和抖音那几行是<b>演练数据</b>（华强北虚拟例子），让您先看样子；美团推广通、抖音本地推是自动读到的真数。开跑后在投流主线「开跑前核单」那一步登记计划，这里自动换成真数。</div>' : ''}
+  <div class="sum">
+    <div class="tile red"><div class="n">${s.red}</div><div class="l">件事要马上处理</div></div>
+    <div class="tile yellow"><div class="n">${s.yellow}</div><div class="l">件事当班复查</div></div>
+    <div class="tile green"><div class="n">${s.green}</div><div class="l">正常在投（计划和词）</div></div>
+    <div class="tile money"><div class="n">${money(s.spend)}<span style="font-size:15px;font-weight:500"> 元</span></div><div class="l">今天已花${s.budget ? ` · 日预算 ${money(s.budget)} 元（${pct}%）` : ''}</div>${s.budget ? `<div class="bar"><i style="width:${Math.min(100, pct)}%"></i></div>` : ''}</div>
+  </div>
+  <section class="sec"><h2>⚠️ 先处理这几件 <small>红色马上处理，黄色当班复查；系统只提醒，改价、改预算、暂停都在平台后台自己点，点完回来登记</small></h2>${A}</section>
+  ${CH}${wordTable(d.words)}
+  <section class="sec"><h2>📋 数从哪来、多久一次 <small>没接上的写在这里，不编数</small></h2><div class="gap">
+    <div><b>美团推广通 · 约每小时</b>插件读推广列表「今日」实时数（9:00–24:00）。实时数只给团购单数不给金额，ROI 第二天日报表才有。</div>
+    <div><b>抖音本地推 · 每小时</b>开放平台接口拉账户的小时数。接口不给成交金额，ROI 和全域 ROI 要在后台看或在档案里登记。</div>
+    <div><b>小红书聚光 · 当天的要插件读</b>接口第二天 10:30 才有前一天的数。当天消耗、每个词的大盘出价、定向报表的占有率和位次，要插件读（大盘出价那一栏还没核对）或在档案里登记。</div>
+    <div><b>看的频率</b>平时每小时、午高峰 ${h((d.mode.peaks[0] || {}).from)}–${h((d.mode.peaks[0] || {}).to)}、晚高峰 ${h((d.mode.peaks[1] || {}).from)}–${h((d.mode.peaks[1] || {}).to)} 每 30 分钟；早上 8:00 晨报。这一页每 5 分钟自己刷新一次。</div>
+  </div></section>`;
+  T0 = Date.now();
+}
+async function load(quiet) {
+  try { const r = await get('watch'); if (!r.ok) throw new Error(r.error || '没读到'); D = r; render(); }
+  catch (e) { if (!quiet || !D) $('app').innerHTML = `<div class="sec">没读到：${h(e.message)} <button class="btn" id="re2">再试一次</button></div>`; }
+}
+document.addEventListener('click', async e => {
+  const t = e.target.closest('[data-more],[data-claim],#re,#re2'); if (!t) return;
+  if (t.id === 're' || t.id === 're2') return load();
+  if (t.dataset.more) { OPEN[t.dataset.more] = !OPEN[t.dataset.more]; return render(); }
+  if (t.dataset.claim) { t.disabled = true; const r = await post('ack', { id: t.dataset.case, key: t.dataset.claim, what: 'claim', who: '林总' }); toast(r.ok ? '已认领' : (r.error || '没成功')); load(true); }
+});
+setInterval(() => { const s = Math.max(0, 300 - Math.round((Date.now() - T0) / 1000)); $('rf').textContent = T0 ? `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')} 后自动刷新` : ''; if (T0 && s <= 0) load(true); }, 1000);
+load();
+})();
+</script>
