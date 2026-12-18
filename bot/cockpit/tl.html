@@ -47,7 +47,7 @@ input.f, select.f, textarea.f { font: inherit; font-size: 13.5px; border: 1px so
 @media (max-width: 980px) { .lay { grid-template-columns: 1fr; } .rail { position: static; max-height: none; display: flex; gap: 14px; overflow-x: auto; padding: 8px; } .rail .ph { min-width: 250px; margin: 0; } .two { grid-template-columns: 1fr; } .map { grid-template-columns: 1fr 1fr; } h1.t { font-size: 21px; } }
 @media (max-width: 600px) { .map { grid-template-columns: 1fr; } .wrap { padding: 12px 12px 70px; } .top { padding: 8px 12px; } table.jd td:first-child { width: 46%; } }
 </style>
-<header class="top"><div class="brand"><a href="#/" style="color:inherit">投流 Agent</a><small>照课程走：0→1 · 1→10 · 复盘</small></div><div class="grow"></div><span id="hd"></span><a href="/cockpit/tl/watch" style="background:#d92d20;color:#fff;font-weight:700;padding:5px 14px;border-radius:9px;font-size:14.5px">📈 盯盘</a><a href="/cockpit/tl/data">看每家店的数 ↗</a><a href="/cockpit/">回 AI 驾驶舱</a></header>
+<header class="top"><div class="brand"><a href="#/" style="color:inherit">投流 Agent</a><small>照课程走：0→1 · 1→10 · 复盘</small></div><div class="grow"></div><span id="hd"></span><a href="/cockpit/tl/watch" style="background:#d92d20;color:#fff;font-weight:700;padding:5px 14px;border-radius:9px;font-size:14.5px">📈 盯盘</a><a href="/cockpit/">回 AI 驾驶舱</a></header>
 <div class="wrap" id="app"><div class="card mute">正在读取…</div></div>
 <script>
 (function () {
@@ -155,7 +155,7 @@ function overviewHtml() {
   ${A.length ? `<div class="card"><h3>📡 提醒 ${A.length} 条 <small>系统只提醒，不动投放</small></h3>${A.slice(0, 6).map(evHtml).join('')}${A.length > 6 ? `<a href="#/c/${ST.id}/c2">还有 ${A.length - 6} 条，去「每天盯盘」看</a>` : ''}</div>` : ''}
   ${ms.length ? `<div class="card"><h3>📅 这一轮的时间点</h3><table class="jd">${ms.map(m => `<tr><td>${h(m.name)}　${h(m.date)}${m.due ? ' <span class="tag warn">到了</span>' : ''}</td><td>${h(m.need)}</td></tr>`).join('')}</table></div>` : ''}
   ${M.length ? `<div class="card"><h3>✍️ 还有 ${M.length} 处必填没填</h3><ul class="say">${M.slice(0, 12).map(m => `<li>${h(m.text)}</li>`).join('')}</ul>${M.length > 12 ? `<div class="mute sm">另有 ${M.length - 12} 处</div>` : ''}</div>` : ''}
-  <div class="mute sm">这份档案不要了：<a href="#" data-hide="${ST.id}">收起来不再显示</a>（不会删除数据）。全部字段的表在 <a href="/cockpit/tl/data">台账全表</a>。</div>`;
+  <div class="mute sm">这份档案不要了：<a href="#" data-hide="${ST.id}">收起来不再显示</a>（不会删除数据）。</div>`;
 }
 function homeHtml() {
   const L = (ST.list.list || []), stores = ST.list.stores || [];
