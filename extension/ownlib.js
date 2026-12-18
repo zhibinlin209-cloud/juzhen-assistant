@@ -501,6 +501,29 @@
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TU.busy = false; forceRender(); }
   }
   setTimeout(() => autoTuan(), 2 * 60e3); setInterval(() => autoTuan(), 10 * 60e3); // 服务器按北京时间 8 点起放行
+  // ---------- 点评热门榜排名（林总 12-18）：经营参谋 → 报表 → 取数报表，只勾「点评热门榜榜单排名」，每天拿前一天的；第一次往前补到 2025 年 1 月（一份 90 天、隔 8 分钟以上一份） ----------
+  const DR = { busy: false };
+  async function autoDpRank(force) {
+    if (DR.busy || TU.busy || DY.busy || JY.busy || GJ.busy || TG.busy) return; let dev = null; try { dev = await devInfo(); } catch (e) { }
+    const me = { dev: dev ? dev.id : '', v: chrome.runtime.getManifest().version };
+    let need; try { need = await srv(`/lib/dprank/need?dev=${me.dev}&v=${me.v}${force ? '&force=1' : ''}`); } catch (e) { if (force) gjlog('✗ 点评榜单：' + e.message); return; }
+    if (!need.need) { if (force) gjlog('点评榜单：' + (need.why || '已经拿过了')); return; }
+    DR.busy = true; forceRender(); let w = null;
+    const lim = (p, ms, m) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(m)), ms))]), put = o => srv('/lib/dprank/ingest', Object.assign({}, me, { want: [need.from, need.to], kind: need.kind }, o));
+    const stop = async er => { er = /no tab|no window|closed|removed/i.test(er) ? '拉到一半窗口被关掉了' : /cannot access|error page/i.test(er) ? '经营参谋的页面没打开（多半是当时网络不通）' : er; gjlog('✗ 点评榜单：' + er); try { await put({ err: er }); } catch (e) { } }; /* 没拉成一定告诉服务器为什么 */
+    try {
+      gjlog(`打开美团经营宝·经营参谋，拉 ${need.from === need.to ? need.from : need.from + '～' + need.to} 的点评热门榜排名…`);
+      w = await lim(chrome.windows.create({ url: 'https://ecom.meituan.com/bizguide/export', focused: false, width: 1200, height: 860, type: 'normal' }), 60e3, '经营参谋的窗口 1 分钟没打开'); /* 每次自己新开窗口 */
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!/^https:\/\/ecom\.meituan\.com\//.test(tb.url || '') || /login|epassport/i.test(tb.url || '')) return await stop('没登录美团经营宝（页面跳到了登录页）：请在这个浏览器打开 ecom.meituan.com 登录');
+      await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['dprankrun.js'] }), 60e3, '经营参谋页面 1 分钟没响应');
+      const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.from, need.to], func: async (f, t) => { try { return await window.__rmDpRankRun(f, t); } catch (e) { return { error: String(e && e.message || e) }; } } }), 5 * 60e3, '经营参谋页面 5 分钟没拉完');
+      const d = (r && r.result) || { error: '页面没响应' }; if (d.error) return await stop(d.error);
+      const j = await put(d); gjlog(j.ok ? `✓ 点评榜单已交给机器人：${j.text}` : '✗ 点评榜单：' + (j.error || '没存进去'));
+    } catch (e) { await stop(e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } DR.busy = false; forceRender(); }
+  }
+  setTimeout(() => autoDpRank(), 3 * 60e3); setInterval(() => autoDpRank(), 10 * 60e3); // 服务器按北京时间 9 点起放行
   // ---------- 小红书品牌词搜索量：聚光「关键词规划工具」里读也是大排档各叫法每天的搜索量（洛琳 12-08，林总同意每天读一次） ----------
   const XK = { busy: false };
   async function autoXhsKw(force) {

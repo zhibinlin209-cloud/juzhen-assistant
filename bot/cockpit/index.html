@@ -1,4 +1,4 @@
-<!-- 粤迹 AI 驾驶舱 v1.10（12-18 老板页：投放 → 小红书聚光 加「搜阅比」；投流驾驶舱：门店榜、爆文帖带链接和合作码、近14天两列）· 数据来自机器人 /cockpit/api/state -->
+<!-- 粤迹 AI 驾驶舱 v1.11（12-18 投放加「⭐ 点评榜单」页签；老板页：投放 → 小红书聚光 加「搜阅比」；投流驾驶舱：门店榜、爆文帖带链接和合作码、近14天两列）· 数据来自机器人 /cockpit/api/state -->
 <title>粤迹 AI 驾驶舱</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -622,7 +622,7 @@ function jgView(D, cn) {
  * 「投放效果」= 花的钱和门店的曝光、访问、团购、营业额按天摆在一起，和对比期比（接口 /cockpit/api/adfx，只老板，bot/lib/adfx.js）。
  * 三个渠道页还是读 /cockpit/api/ads。抖音门店页流量、热搜词、小红书品牌词搜索量这几块（xk… / dv… 开头的）是从营销部驾驶舱 bot/mkt/index.html 原样搬过来的，
  * 读的也是同一份接口（/cockpit/api/m/dyvisit、xhskw），那边改了这里要跟着改。 */
-let ADP = 'fx'; const ADT = [['fx', '📊 投放效果', '#3ddc97'], ['tgt', '🟡 美团推广通', '#ffc300'], ['oe', '🎵 抖音本地推', '#4cc9f0'], ['jg', '📕 小红书聚光', '#ff4d6d'], ['idea', '💡 值得投的内容', '#a78bfa']];
+let ADP = 'fx'; const ADT = [['fx', '📊 投放效果', '#3ddc97'], ['tgt', '🟡 美团推广通', '#ffc300'], ['rank', '⭐ 点评榜单', '#ff9f43'], ['oe', '🎵 抖音本地推', '#4cc9f0'], ['jg', '📕 小红书聚光', '#ff4d6d'], ['idea', '💡 值得投的内容', '#a78bfa']];
 function adTabs() { return `<div class="full rkp" id="adTabs">${ADT.map(([k, t, c]) => `<button class="rkt${ADP === k ? ' on' : ''}" data-adt="${k}" style="--c:${c}">${t}</button>`).join('')}</div>`; }
 const adPane = (key, html) => `<div class="adp" data-adp="${key}" style="display:${ADP === key ? 'contents' : 'none'}">${html}</div>`;
 function adShow() { document.querySelectorAll('#adTabs .rkt').forEach(x => x.classList.toggle('on', x.dataset.adt === ADP)); document.querySelectorAll('.adp').forEach(x => { x.style.display = x.dataset.adp === ADP ? 'contents' : 'none'; }); const b = document.getElementById('dBar'), v = document.getElementById('dView'); if (b && v && document.getElementById('adTabs')) { b.style.display = ADP === 'idea' ? 'none' : ''; v.style.display = ADP === 'idea' ? 'none' : 'grid'; } /* 「值得投的内容」不分时段，把选时段那排收起来 */ }
@@ -827,6 +827,49 @@ function sybRender() {
     <div class="why" style="margin-top:8px;font-size:12px;color:var(--faint)">怎么算的：搜索量是聚光关键词工具里「也是大排档」各种叫法的搜索次数；阅读量是飞书「小红书矩阵号-数据」里这一段发布的笔记的小眼睛。小眼睛是每篇的累计数，所以只能按周、按月看，最近一两周的笔记还在涨，数会偏高一些。这个数只算了我们自己登记的笔记，没算达人和路人发的，所以只能自己和自己比，不能拿去和别人家比。攻略、合集类的笔记搜阅比本来就偏低。填了小眼睛的笔记不到一半、或搜索量没收全的那一段先不算。</div>`;
 }
 document.addEventListener('click', e => { const b = e.target.closest('[data-syu]'); if (!b) return; e.preventDefault(); SYU = b.dataset.syu; SYJ = null; sybRender(); sybLoad(); });
+/* 点评热门榜排名 × 推广通（林总 12-18：「我想知道推广通这一变量对每日榜单变化的影响」）。数从 /api/ads 的 rank 来（bot/lib/dprank.js），老板页和投流页都有，没有营业额。
+ * 名次越小越靠前；0 = 那天有这家店的数但不在这张榜上；null = 那天没有数。小图：柱 = 每天推广通花的钱，线 = 名次（第 1 名在最上面） */
+function drChart(days, rk, sp) {
+  const W = 600, H = 150, T = 10, B = 6, n = days.length; if (!n) return '';
+  const xs = i => W * (i + 0.5) / n, f1 = v => v.toFixed(1), NS = ' vector-effect="non-scaling-stroke"', on = rk.filter(v => v > 0);
+  const mx = Math.max(2, ...on), y = v => T + (H - T - B) * ((v - 1) / (mx - 1)), smx = Math.max(0, ...sp.filter(v => v != null)), bw = Math.max(2, W / n * 0.62);
+  const rects = smx ? sp.map((v, i) => { const h = (v || 0) / smx * (H - T - B) * 0.6; return h > 0.2 ? `<rect x="${f1(xs(i) - bw / 2)}" y="${f1(H - B - h)}" width="${f1(bw)}" height="${f1(h)}" fill="#ffc300" opacity=".35"></rect>` : ''; }).join('') : '';
+  let d = '', pen = false; rk.forEach((v, i) => { if (!(v > 0)) { pen = false; return; } d += (pen ? 'L' : 'M') + f1(xs(i)) + ' ' + f1(y(v)); pen = true; });
+  const dots = n <= 62 ? `<path d="${rk.map((v, i) => v > 0 ? `M${f1(xs(i))} ${f1(y(v))}l0.01 0` : '').join('')}" fill="none" stroke="#ff9f43" stroke-width="${n > 31 ? 4 : 6}" stroke-linecap="round"${NS}></path>` : '';
+  const off = rk.map((v, i) => v === 0 ? `<rect x="${f1(xs(i) - bw / 2)}" y="${H - B - 2}" width="${f1(bw)}" height="2" fill="var(--bad)"></rect>` : '').join('');
+  const tip = i => `${D_md(days[i])}：${rk[i] == null ? '没有数' : rk[i] === 0 ? '不在这张榜上' : '第 ' + rk[i] + ' 名'}，推广通 ${sp[i] == null ? '没有数' : D_f(sp[i]) + ' 元'}`;
+  const hit = days.map((x, i) => `<rect class="h" x="${f1(W * i / n)}" y="0" width="${f1(W / n)}" height="${H}" data-fxt="${esc(tip(i))}"></rect>`).join('');
+  const dflt = on.length ? `最好第 ${Math.min(...on)} 名 · 最差第 ${Math.max(...on)} 名${smx ? ' · 花钱最多的一天 ' + D_f(smx) + ' 元' : ''}` : '这段时间不在这张榜上', mid = n > 4 ? Math.floor((n - 1) / 2) : 0;
+  return `<div class="fxch"><div class="fxtip" data-d="${esc(dflt)}">${esc(dflt)}</div><svg viewBox="0 0 ${W} ${H}" class="fxsvg" preserveAspectRatio="none" role="img"><line x1="0" y1="${H - B}" x2="${W}" y2="${H - B}" class="ax"${NS}></line>${rects}${off}<path d="${d}" fill="none" stroke="#ff9f43" stroke-width="2.4" stroke-linejoin="round" stroke-linecap="round"${NS}></path>${dots}${hit}</svg><div class="fxax"><span>${D_md(days[0])}</span>${mid ? `<span>${D_md(days[mid])}</span>` : ''}${n > 1 ? `<span>${D_md(days[n - 1])}</span>` : ''}</div></div>`;
+}
+document.addEventListener('change', e => { if (e.target.id !== 'drSel') return; DQ.ads.store = e.target.value; ADP = 'rank'; dqLoad('ads'); });
+function drView(D, cn) {
+  const K = D.rank, per = D_perM(D), SF = D.store || '';
+  if (!K || K.none || !K.stores) return D_say(`还没有点评热门榜的数。${esc((K && K.why) || '')}`);
+  const sel = `<div class="full" style="display:flex;align-items:center;gap:8px;flex-wrap:wrap"><b style="font-size:13px">门店</b><select id="drSel" style="padding:6px 10px;border-radius:8px;border:1px solid var(--line);background:var(--panel);color:var(--ink);font-size:13px"><option value="">全部门店</option>${(K.storeList || []).map(s => `<option value="${esc(s)}"${s === SF ? ' selected' : ''}>${esc(D_sh(s))}</option>`).join('')}</select><small style="color:var(--faint)">经营参谋 · 门店榜单「点评热门榜」· 数到 ${D_md(K.last)}${K.why ? ' · ' + esc(K.why) : ''}</small></div>`;
+  if (!K.stores.length) return sel + D_say(`${per} 没有点评热门榜的数（从 ${D_md(K.first)} 起才有）。`);
+  const ok = x => x.cs.on > 0, last = x => { for (let i = x.c.length - 1; i >= 0; i--) if (x.c[i] != null) return x.c[i]; return null; };
+  const nm = x => esc(x.n) + (x.tw.length ? ` <small style="color:var(--faint)">（${x.tw.length === 1 ? esc(x.tw[0].replace(/热门榜$/, '榜')) : '另 ' + x.tw.length + ' 张榜'}名次一样）</small>` : '');
+  const chg = x => x.cs.avg == null || x.ps.avg == null ? null : Math.round((x.ps.avg - x.cs.avg) * 10) / 10; /* 正数 = 往前了几名 */
+  const out = x => !x.cs.on && x.ps.on > 0; /* 这段一天都不在这张榜上，上一段在 = 掉出榜了 */
+  const chT = (v, x) => x && out(x) ? '<b style="color:var(--bad)">掉出这张榜</b>' : x && x.cs.on && !x.ps.on && x.ps.off ? '<b style="color:var(--good)">新上榜</b>' : v == null ? '<small style="color:var(--faint)">—</small>' : Math.abs(v) < 1 ? '<small>差不多</small>' : `<b style="color:${v > 0 ? 'var(--good)' : 'var(--bad)'}">${v > 0 ? '↑ 往前 ' : '↓ 往后 '}${Math.abs(v)} 名</b>`;
+  /* 每家店看「会动」的那张榜：一直第 1 的榜不拿来比 */
+  const pick = s => (s.main || []).map(m => s.lists.find(x => (x.n === m || x.tw.includes(m)) && (ok(x) || x.ps.on))).find(Boolean) || s.lists.filter(ok).find(x => x.cs.worst - x.cs.best >= 1 || (x.ps.avg != null && Math.abs(x.ps.avg - x.cs.avg) >= 1)) || s.lists.filter(ok)[0];
+  const P = SF ? K.stores.flatMap(s => s.lists.filter(x => ok(x) || x.ps.on).map(x => ({ s, x }))) : K.stores.map(s => ({ s, x: pick(s) })).filter(o => o.x), up = P.filter(o => chg(o.x) >= 1), dn = P.filter(o => chg(o.x) <= -1), gone = P.filter(o => out(o.x));
+  const lab = o => SF ? esc(o.x.n.replace(/热门榜$/, '榜')) : `${esc(D_sh(o.s.store))}（${esc(o.x.n.replace(/热门榜$/, '榜'))}`;
+  const spc = s => s.sp.cs.avg != null && s.sp.ps.avg ? Math.round((s.sp.cs.avg - s.sp.ps.avg) / s.sp.ps.avg * 100) : null;
+  const lr = o => SF ? `${lab(o)} ${o.x.ps.avg}→${o.x.cs.avg}` : `${lab(o)} ${o.x.ps.avg}→${o.x.cs.avg}）`;
+  const say = `${per}，${SF ? esc(D_sh(SF)) : K.stores.length + ' 家店'}在点评热门榜上${gone.length ? `<b style="color:var(--bad)">掉出榜的：${gone.map(o => SF ? `${lab(o)}（${cn}平均第 ${o.x.ps.avg}）` : `${lab(o)}，${cn}平均第 ${o.x.ps.avg}）`).join('、')}</b>；` : ''}${up.length ? `往前的：${up.map(lr).join('、')}；` : ''}${dn.length ? `往后的：${dn.map(lr).join('、')}；` : ''}${!up.length && !dn.length && !gone.length ? '和' + cn + '比名次都差不多；' : '其余和' + cn + '差不多；'}名次是在榜那几天的平均（越小越靠前）${SF ? '' : '，每家店看它平时最常上、名次会动的那张榜'}。`;
+  const rows = K.stores.map(s => { const L = SF ? s.lists.filter(x => ok(x) || x.ps.on) : [pick(s)].filter(Boolean); const one = SF ? [] : s.lists.filter(x => ok(x) && x.cs.worst === 1 && x !== L[0]).map(x => x.n.replace(/热门榜$/, '榜')); const z = s.sp.cs.zero;
+    return L.map((x, i) => `<tr><td>${i ? '' : `<b>${esc(D_sh(s.store))}</b>${s.area ? `<br><small>${esc(s.area)}</small>` : ''}`}</td><td>${nm(x)}${!i && one.length ? `<br><small style="color:var(--faint)">一直第 1：${esc(one.slice(0, 4).join('、'))}${one.length > 4 ? ' 等' : ''}</small>` : ''}</td><td class="mono">${last(x) == null ? '—' : last(x) === 0 ? '<small>不在榜上</small>' : '第 ' + last(x)}</td><td class="mono">${x.cs.avg == null ? '—' : x.cs.avg}${x.cs.off ? ` <small>${x.cs.off} 天不在榜</small>` : ''}<br><small>${cn} ${x.ps.avg == null ? '—' : x.ps.avg}</small></td><td>${chT(chg(x), x)}</td><td>${i ? '' : `<span class="mono">${s.sp.cs.avg == null ? '没有数' : D_f(s.sp.cs.avg) + ' 元'}</span>${spc(s) != null ? ' ' + fxN(spc(s)) : ''}<br><small>${z ? `${z} 天没投` : s.sp.cs.n ? '天天都投了' : ''}</small>`}</td></tr>`).join(''); }).join('');
+  const charts = K.stores.flatMap(s => (SF ? s.lists.filter(ok).slice(0, 6) : [pick(s)].filter(Boolean)).map(x => `<div class="fxc"><h4>${esc(D_sh(s.store))} · ${esc(x.n)}</h4>${drChart(K.days, x.c, s.sp.c)}<div class="lg"><span><i style="--c:#ff9f43"></i>名次（越高越靠前）</span><span><i class="b" style="--c:#ffc300"></i>推广通每天花的钱</span><span><i style="--c:var(--bad)"></i>不在榜上</span></div></div>`)).join('');
+  const H = K.hist || {}, ag = H.ag || {}, sm = H.sum || {}, bs = H.bsum || {}, ST = (H.stops || []).slice(0, 14);
+  const hTxt = `${ag.pct != null ? `<b>按天看：</b>名次变了的 ${D_f(ag.ok + ag.bad + ag.flat)} 天次里，前 3 天推广通花得比平时明显多或少的有 ${D_f(ag.ok + ag.bad)} 次，方向对得上（花得多往前、花得少往后）的占 <b>${ag.pct}%</b>${ag.pct < 62 ? '，和抛硬币（50%）差不多，<b>每天的名次涨跌主要不是推广通花多花少带来的</b>' : ''}。` : ''}<br>${sm.n ? `<b>连着 7 天以上没投推广通的：</b>${SF ? esc(D_sh(SF)) : '各店'}一共 ${sm.n} 段。${sm.ctl ? `能和同一段时间照常投的店对照的 ${sm.ctl} 张榜里，${sm.worse} 张比照常投的店多往后掉了 1 名以上${sm.avg != null ? `（平均多掉 ${sm.avg} 名）` : ''}${sm.better ? `，${sm.better} 张反而往前` : ''}。` : '这几段大多是几家店一起停的，没有照常投的店可以对照，分不清是推广通还是季节。'}${bs.n ? ` 停投时掉了 1 名以上的 ${bs.n} 张榜，恢复投放后第 3–6 周有 ${bs.up} 张回来了 1 名以上。` : ''}` : ''}<br><small style="color:var(--faint)">数从 ${H.from ? `${H.from.slice(0, 4)} 年 ${+H.from.slice(5, 7)} 月 ${+H.from.slice(8)} 日` : '—'}起。名次还跟季节、节假日、差评、同行有关；这里只是把两件事放在一起看，是线索，不是证明。已经是第 1 名的榜不管投多投少都不动，不算在里面。</small>`;
+  const stT = ST.length ? `<div class="tbl"><table class="fxt"><thead><tr><th>门店 · 榜单</th><th>停投那段</th><th>停之前 2 周</th><th>停投后第 2–3 周</th><th>照常投的店同期<br><small>按比例该在</small></th><th>恢复后第 3–6 周</th></tr></thead><tbody>${ST.map(x => `<tr><td><b>${esc(D_sh(x.store))}</b><br><small>${esc(x.list)}</small></td><td class="mono">${D_md(x.a)}–${D_md(x.b)} <small>${x.a.slice(0, 4)}</small><br><small>${x.n} 天${x.hol ? ' · 碰上节假日' : ''}</small></td><td class="mono">第 ${x.before}</td><td class="mono">第 ${x.during}</td><td class="mono">${x.exp == null ? '<small>没有可对照的店</small>' : '第 ' + x.exp + `<br>${x.extra >= 1 ? `<small style="color:var(--bad)">多掉 ${x.extra} 名</small>` : x.extra <= -1 ? `<small style="color:var(--good)">好 ${-x.extra} 名</small>` : '<small>差不多</small>'}`}</td><td class="mono">${x.after == null ? '<small>—</small>' : '第 ' + x.after}</td></tr>`).join('')}</tbody></table></div>` : '';
+  return sel + D_say(say) + `<div class="blk full"><h3>每家店 <span>${per} · 名次是在榜那几天的平均，越小越靠前 · 和${cn}比</span></h3><div class="tbl"><table class="fxt"><thead><tr><th>门店</th><th>榜单</th><th>最后一天</th><th>平均名次</th><th>名次变化</th><th>推广通每天</th></tr></thead><tbody>${rows}</tbody></table></div></div>
+  <div class="blk full"><h3>每天的名次和推广通 <span>鼠标放上去（手机点一下）看当天</span></h3><div class="fxg">${charts}</div></div>
+  <div class="blk full"><h3>推广通对名次有没有影响 <span>用存下来的全部历史算</span></h3><div class="why" style="line-height:1.9">${hTxt}</div>${stT}</div>`;
+}
 let XKU = 'day', XKJ = null, XKA = 0; /* XKA = 因为上面选了月份，自动切到「按月」的 */ const XKN = { day: '日', week: '周', month: '月' };
 async function xkLoad() { const box = document.getElementById('xkBox'); if (!box) return; try { const r = await fetch('api/m/xhskw?unit=' + XKU, { cache: 'no-store' }); XKJ = await r.json(); if (!XKJ.ok) throw new Error(XKJ.error || 'HTTP ' + r.status); } catch (e) { XKJ = { ok: false, error: e.message }; } xkRender(); }
 function xkRender() {
@@ -891,6 +934,7 @@ function adsView(D) {
   setTimeout(() => { adShow(); fxLoad(D); if (DVJ && DVJ.ok) dvRender(); else dvLoad(); if (XKJ && XKJ.ok) xkRender(); else xkLoad(); if (SYJ && SYJ.ok) sybRender(); else sybLoad(); }, 0);
   return adPane('fx', '<div class="full" id="fxBox" style="display:grid;gap:16px;min-width:0"><div class="blk"><div class="empty">正在把花的钱和门店的曝光、访问、团购对到一起…</div></div></div>')
     + adPane('tgt', tgtView(D, cn))
+    + adPane('rank', drView(D, cn))
     + adPane('oe', oeView(D, cn) + adView(D, cn) + own + '<div class="blk full" id="dvSBox"><div class="empty">正在读取也是大排档的抖音热搜词…</div></div><div class="blk full" id="dvBox"><div class="empty">正在读取抖音门店页流量…</div></div>')
     + adPane('jg', jgView(D, cn) + '<div class="blk full" id="xkBox"><div class="empty">正在读取小红书品牌词搜索量…</div></div>' + (ISAD ? '' : '<div class="blk full" id="sybBox"><div class="empty">正在算搜阅比…</div></div>'));
 }
