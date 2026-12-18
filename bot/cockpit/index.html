@@ -1,4 +1,4 @@
-<!-- 粤迹 AI 驾驶舱 v1.11（12-18 投放加「⭐ 点评榜单」页签；老板页：投放 → 小红书聚光 加「搜阅比」；投流驾驶舱：门店榜、爆文帖带链接和合作码、近14天两列）· 数据来自机器人 /cockpit/api/state -->
+<!-- 粤迹 AI 驾驶舱 v1.12（12-18 晚 老板页加「投流 Agent」入口和投放卡片上的提醒；12-18 投放加「⭐ 点评榜单」页签；老板页：投放 → 小红书聚光 加「搜阅比」；投流驾驶舱：门店榜、爆文帖带链接和合作码、近14天两列）· 数据来自机器人 /cockpit/api/state -->
 <title>粤迹 AI 驾驶舱</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
@@ -56,6 +56,8 @@ body::before { content: ""; position: fixed; inset: 0 0 auto; height: env(safe-a
 .agents { position: relative; z-index: 1; display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 14px; width: 100% }
 .agent { position: relative; background: var(--panel); border: 1px solid var(--line); border-top: 2px solid var(--h); border-radius: 10px; padding: 12px 14px; display: grid; gap: 6px; cursor: pointer; text-align: left; font: inherit; color: inherit }
 .col { display: grid; gap: 8px; align-content: start }
+.tlline { display: block; margin: 6px 0 0; padding: 6px 10px; border: 1px dashed var(--h); border-radius: 8px; color: var(--ink); text-decoration: none; font-size: 13px }
+.tlline b { color: var(--h) }
 .kids { display: grid; gap: 6px; margin-left: 14px; padding-left: 12px; border-left: 1px solid var(--h); position: relative }
 .kid { display: grid; grid-template-columns: 8px minmax(0, 1fr) auto; gap: 8px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; font-size: 12px }
 .kid i { width: 6px; height: 6px; border-radius: 50%; background: var(--good) } .kid i.warn { background: var(--amber) } .kid i.bad { background: var(--bad) }
@@ -213,6 +215,7 @@ body.isad.light { --ink: #1b2433; --mute: #5b6b82; --faint: #8a97aa; --deep: #f4
       <button class="tab" data-open="zf" id="tab-zf">桌访</button>
       <button class="tab" data-open="todo" id="tab-todo">待拍板<span class="n" id="nTodo">0</span></button>
       <a class="tab" href="/cockpit/ops" style="text-decoration:none">粤迹运营驾驶舱 ↗</a>
+      <a class="tab" id="tab-tl" href="/cockpit/tl" hidden style="text-decoration:none">投流 Agent ↗</a>
     </nav>
     <div class="status"><span id="sample" class="sample" hidden>示例数据</span><span id="stat" class="sample" hidden role="button" tabindex="0"></span><span><i class="dot"></i><span id="online">4/4 Agent 在岗</span></span><span class="mono" id="clock">--:--:--</span></div>
   </header>
@@ -288,6 +291,12 @@ const DEMOS = /[?&]demo=s(&|$)/.test(location.search); /* 老的演示样子：�
 const DEMO = DEMOS || /[?&]demo=1/.test(location.search); /* 林总 12-10 拍视频：?demo=1 改成「读真数据、数字全部打折」——页面和最新功能一模一样（聚光、本地推、内容、团购…），
   金额、单数、人数这些 ≥100 的数统一乘一个 0.55–0.75 的随机系数（每次打开页面换一个；文字里的数也一样），日期、时间、年份、百分比不动；点按钮不写任何真数据 */
 const DEMO_K = 0.55 + Math.random() * 0.2;
+/* 12-18 晚 投流 Agent（林总）：只老板页有入口和投放卡片上那一行；David 页（ISAD）、演示版（?demo、/cockpit/demo/）都不显示，也不去读 /api/tl */
+const TLON = () => !ISAD && !DEMO && !window.DEMOX;
+let TLN = null;
+function tlLine() { if (!TLON() || TLN === null) return ''; return `<a class="tlline" href="/cockpit/tl">${TLN ? '投流有 <b>' + TLN + '</b> 件事等你处理 →' : '投流 Agent：现在没有要处理的事 →'}</a>`; }
+async function tlCount() { if (!TLON()) return; try { const r = await fetch('/cockpit/api/tl/count', { credentials: 'same-origin' }); if (!r.ok) return; const j = await r.json(); if (!j.ok) return; const t = document.getElementById('tab-tl'); if (t) t.hidden = false; const n = j.n || 0; if (n !== TLN) { TLN = n; const c = document.getElementById('ag-ads'); if (c && c.parentNode) { const o = c.parentNode.querySelector('.tlline'); const h = tlLine(); if (o) o.outerHTML = h; else c.insertAdjacentHTML('afterend', h); } } } catch (e) { } }
+if (TLON()) { setTimeout(tlCount, 1500); setInterval(tlCount, 600e3); }
 function demoMask(o) { const k = DEMO_K, sc = n => Math.abs(n) >= 100 && Math.abs(n) < 1e9 ? Math.round(n * k) : n;
   const st = t => String(t).replace(/(^|[^\d.\-\/:])(\d{1,3}(?:,\d{3})+|\d{3,})(?![\d.]*%)(?![\d\-\/:])/g, (m, p, a) => { const n = Number(a.replace(/,/g, '')); if (n >= 1900 && n <= 2100 && !/,/.test(a)) return m; if (a.length >= 10) return m; const v = Math.round(n * k); return p + (/,/.test(a) ? v.toLocaleString('en-US') : String(v)); });
   const w = (x, key) => typeof x === 'number' ? (/(^|_)(at|ts|time|date|day|days|hour|h|seats?|year|id|no|seq|n)$|At$|Id$|pct|rate|ratio|chg|share/i.test(key || '') ? x : sc(x)) : typeof x === 'string' ? (/date|day|from|to|time|at$|id$|url|href|link|src|img|file/i.test(key || '') ? x : st(x)) : Array.isArray(x) ? x.map(v => w(v, key)) : x && typeof x === 'object' ? Object.fromEntries(Object.entries(x).map(([kk, v]) => [kk, w(v, kk)])) : x;
@@ -1060,7 +1069,7 @@ function render() {
   const stTxt = { ok: ['ok', '运行中'], wait: ['wait', '等你'], off: ['off', '未接入'] };
   const icon = { biz: '¥', content: '✎', ads: '↗', rep: '★', tuan: '券', zf: '桌' };
   $('#tags').innerHTML = S.agents.map(a => `<div class="tag hue-${a.hue || 'cyan'}">↓ ${esc(a.down || '')}<br><b>↑ ${esc(a.up || '')}</b></div>`).join('');
-  $('#agents').innerHTML = S.agents.map(a => `<div class="col hue-${a.hue || 'cyan'}"><button class="agent" data-open="${a.key}" id="ag-${a.key}"><div class="hd"><span><span class="ic">${icon[a.key] || '•'}</span>${esc(a.name)}</span><span class="st ${stTxt[a.status][0]}">${stTxt[a.status][1]}</span></div><div class="big">${esc(a.big)}<small>${esc(a.unit)}</small></div><div class="meta">上次 ${esc(a.last)} → 下次 ${esc(a.next)}</div><div class="sub">${a.sub.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></button>${(a.kids || []).length ? `<div class="kids">${a.kids.map(k => `<div class="kid"><i class="${k.tone || 'ok'}"></i><span style="min-width:0"><b>${esc(k.name)}</b><small>${esc(k.note)}</small></span><span class="v">${esc(k.val)}</span></div>`).join('')}</div>` : ''}</div>`).join('');
+  $('#agents').innerHTML = S.agents.map(a => `<div class="col hue-${a.hue || 'cyan'}"><button class="agent" data-open="${a.key}" id="ag-${a.key}"><div class="hd"><span><span class="ic">${icon[a.key] || '•'}</span>${esc(a.name)}</span><span class="st ${stTxt[a.status][0]}">${stTxt[a.status][1]}</span></div><div class="big">${esc(a.big)}<small>${esc(a.unit)}</small></div><div class="meta">上次 ${esc(a.last)} → 下次 ${esc(a.next)}</div><div class="sub">${a.sub.map(([k, v]) => `<div><span>${esc(k)}</span><b>${esc(v)}</b></div>`).join('')}</div></button>${a.key === 'ads' ? tlLine() : ''}${(a.kids || []).length ? `<div class="kids">${a.kids.map(k => `<div class="kid"><i class="${k.tone || 'ok'}"></i><span style="min-width:0"><b>${esc(k.name)}</b><small>${esc(k.note)}</small></span><span class="v">${esc(k.val)}</span></div>`).join('')}</div>` : ''}</div>`).join('');
   requestAnimationFrame(wires);
   if (!$('#modal').hidden) openAgent(cur);
 }

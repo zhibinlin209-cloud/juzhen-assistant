@@ -27,3 +27,25 @@ async function __rmXhsKwRun(from, to, seeds) {
     return { from, to, words: list.map(q => ({ q, monthpv: words[q] })), days };
   } catch (e) { return { error: String(e && e.message || e) }; }
 }
+
+/* 投流 Agent（林总 12-18）：读「投放中」计划里每个词的大盘出价。用的是上面同一个「以词推词」请求、同样的参数，只读。
+ * 12-18 晚还没在登录着的聚光里看过返回里出价那一栏叫什么，所以这里把名字像出价的数字栏（bid / price / cpc）原样带回去，
+ * 服务器在核对过字段名之前只记下来给林总看，不当成大盘价用。 */
+// eslint-disable-next-line no-unused-vars
+async function __rmTlBidRun(words) {
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const post = async (u, b) => { const r = await fetch(u, { method: 'POST', headers: { 'content-type': 'application/json' }, credentials: 'include', body: JSON.stringify(b) }); let j; try { j = await r.json(); } catch (e) { throw new Error('聚光返回的不是数据 HTTP ' + r.status); } if (j.code !== 0) throw new Error(/登录/.test(String(j.msg)) ? '没登录聚光：请在这个浏览器打开 ad.xiaohongshu.com 登录' : '聚光：' + String(j.msg || j.code).slice(0, 80)); return j.data || {}; };
+  const uuid = () => (crypto.randomUUID ? crypto.randomUUID() : String(Date.now()) + Math.random());
+  const BIDK = /bid|price|cpc/i, out = []; let keys = [];
+  try {
+    for (const w of (words || []).slice(0, 20)) {
+      const d = await post('/api/leona/rtb/tool/keyword/common/recommend', { requestType: 'search', priceUplift: 0, keywordSearchList: [w], trackId: uuid(), filterPurchasedWord: 0, platform: 11 });
+      const L = d.wordList || [], x = L.find(z => z.keyword === w);
+      if (!keys.length && L[0]) keys = Object.keys(L[0]).slice(0, 60);
+      const cand = {}; if (x) for (const k of Object.keys(x)) { const v = x[k]; if (BIDK.test(k) && v !== null && v !== '' && !isNaN(+v)) cand[k] = +v; }
+      out.push({ kw: w, found: !!x, cand });
+      await sleep(1500 + Math.random() * 1500);
+    }
+    return { words: out, keys };
+  } catch (e) { return { error: String(e && e.message || e) }; }
+}

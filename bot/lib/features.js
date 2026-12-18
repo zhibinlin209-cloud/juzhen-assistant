@@ -33,11 +33,13 @@ const LIST = [
   ['tgtLive', '推广通小时数据', '插件每小时读推广通各计划今日实时数据，先只存不发（试几天看有没有用）；私聊林总：计划设置有变化、17 点后晚市前预算快花完', '定时'],
   ['tgtBudget', '推广通预算对照', '日报表入库后对各店月上限（快超/已超/停投店还在花才私聊林总）；周一周对比+每单成本预警；1 号上月复盘', '定时'],
   ['bpLib', '爆品库采集', '攻略平台夜间采集每轮让 1 个词给爆品库（全国餐饮爆品，按地区/城市/品类/产品分好），总量不变；插件「爆品库」页和 /cockpit/bp 看', '定时'],
+  ['tlAgent', '投流 Agent 盯盘', '插件只读聚光大盘出价（30–60 分钟一次，只读登记在「投放中」的计划的词）；按 R01–R13 盯盘、调价后 60/90/120 分钟反馈、8:00 晨报投流一段，只私聊林总；关掉就一次都不读、不提醒（林总 12-18，验证前默认关）', '定时'],
 ];
 function createFeatures({ dataDir, log }) {
   const F = path.join(dataDir, 'features.json'); let off = {}; try { off = JSON.parse(fs.readFileSync(F, 'utf8')); } catch (e) { }
   // 一次性默认关闭（只执行一次，之后老板在群里「开启 17」还能再打开）：林总 2026-11-26 说 AI 写稿写出来都无效，停掉每日和周一 AI 写稿
   if (!off._once20261126) { off.drafts = off.drafts || Date.now(); off.creatorWeekly = off.creatorWeekly || Date.now(); off._once20261126 = 1; try { fs.writeFileSync(F, JSON.stringify(off)); } catch (e) { } log('[功能开关] 按林总要求关闭：每日 AI 写稿、周一 AI 写稿'); }
+  if (!off._onceTl1218) { off.tlAgent = off.tlAgent || Date.now(); off._onceTl1218 = 1; try { fs.writeFileSync(F, JSON.stringify(off)); } catch (e) { } } /* 投流 Agent 盯盘（林总 12-18）：用真数据验过之前默认关，群里「开启 投流」打开 */
   const on = k => !off[k];
   const find = q => { q = String(q || '').trim(); if (/^\d+$/.test(q)) return LIST[+q - 1]; return LIST.find(x => x[0] === q) || LIST.find(x => x[1] === q) || LIST.find(x => x[1].includes(q)); };
   function set(q, val) { const it = find(q); if (!it) return null; if (val) delete off[it[0]]; else off[it[0]] = Date.now(); try { fs.writeFileSync(F, JSON.stringify(off)); } catch (e) { } log(`[功能开关] ${it[1]} → ${val ? '开' : '关'}`); return it; }

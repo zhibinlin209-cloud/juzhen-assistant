@@ -544,6 +544,29 @@
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } XK.busy = false; forceRender(); }
   }
   setTimeout(() => autoXhsKw(), 8 * 60e3); setInterval(() => autoXhsKw(), 10 * 60e3); // 服务器按北京时间 9 点起放行，昨天的有了就不再读
+  /* ---------- 投流 Agent（林总 12-18）：读「投放中」小红书计划里各个词的大盘出价，只读；没有在投计划时服务器不派活 ---------- */
+  const TB = { busy: false };
+  async function autoTlBid(force) {
+    if (TB.busy || XK.busy || DR.busy || DY.busy || TU.busy || JY.busy || GJ.busy || TG.busy) return; let dev = null; try { dev = await devInfo(); } catch (e) { }
+    const me = { dev: dev ? dev.id : '', v: chrome.runtime.getManifest().version };
+    let need; try { need = await srv(`/lib/tl/need?dev=${me.dev}&v=${me.v}${force ? '&force=1' : ''}`); } catch (e) { if (force) gjlog('✗ 投流大盘价：' + e.message); return; }
+    if (!need.need) { if (force) gjlog('投流大盘价：' + (need.why || '现在不用读')); return; }
+    TB.busy = true; forceRender(); let w = null;
+    const lim = (p, ms, m) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(m)), ms))]), put = o => srv('/lib/tl/ingest', Object.assign({}, me, o));
+    const stop = async er => { er = /no tab|no window|closed|removed/i.test(er) ? '读到一半窗口被关掉了' : /cannot access|error page/i.test(er) ? '聚光的页面没打开（多半是当时网络不通）' : er; gjlog('✗ 投流大盘价：' + er); try { await put({ err: er }); } catch (e) { } };
+    try {
+      gjlog(`打开聚光·关键词规划工具，读 ${need.words.length} 个在投词的大盘出价…`);
+      w = await lim(chrome.windows.create({ url: 'https://ad.xiaohongshu.com/aurora/ad/tools/newKeywordTool', focused: false, width: 1200, height: 860, type: 'normal' }), 60e3, '聚光的窗口 1 分钟没打开');
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(6000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!/^https:\/\/ad\.xiaohongshu\.com\/aurora\//.test(tb.url || '')) return await stop('没登录聚光（页面跳到了登录页）：请在这个浏览器打开 ad.xiaohongshu.com 登录');
+      await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['xhskwrun.js'] }), 60e3, '聚光页面 1 分钟没响应');
+      const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [need.words], func: async ws => { try { return await window.__rmTlBidRun(ws); } catch (e) { return { error: String(e && e.message || e) }; } } }), 3 * 60e3, '聚光页面 3 分钟没读完');
+      const d = (r && r.result) || { error: '页面没响应' }; if (d.error) return await stop(d.error);
+      const j = await put(d); gjlog(j.ok ? `✓ 投流大盘价已交给机器人：${j.text}` : '✗ 投流大盘价：' + (j.error || j.text || '没存进去'));
+    } catch (e) { await stop(e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TB.busy = false; forceRender(); }
+  }
+  setTimeout(() => autoTlBid(), 5 * 60e3); setInterval(() => autoTlBid(), 10 * 60e3); /* 服务器定节奏：没开开关、没有在投计划时不派活 */
   setTimeout(() => autoDyl(), 6 * 60e3); setInterval(() => autoDyl(), 10 * 60e3); // 服务器按北京时间 9 点起放行，一天最多建 3 个任务
 
   // ---------- 同类爆款调研：在小红书搜同类关键词，读回近期高赞笔记 ----------
