@@ -93,6 +93,7 @@
 - `ghtok.js` GitHub 只读令牌（12-11，仓库改私密的准备）：林总在经营日报群发「GitHub令牌 …」录入，只存服务器 `data/gh-token`（600，不回显、不记日志）；`test()` 试能不能读到仓库、仓库是不是私密、令牌是不是给了写权限（给大了会提醒换只读的）；`zip()` 给插件自动更新代下代码包（`/lib/ext/zip`）。没录令牌照旧走公开地址。群里「GitHub状态」看。
 - 研发中台进程：`bot/index.js` 用 child_process.fork 起 `bot/rd/server.js`（端口 cfg.rdPort，默认 18920；挂了退避重启，不影响机器人）；web.js 把 `/cockpit/rd/*` 转过去，`/cockpit/rd-int/*` 凭每次启动随机的内部口令（请求头 x-rd-secret）给它只读爆品库（q、img）和两个 POST（kw、add）。
 - `dprank.js` 点评热门榜排名（12-18）：插件 2.33.8（extension/dprankrun.js）在经营参谋「取数报表」里每天生成一份只勾「点评热门榜榜单排名」的报表、页面里下载交 `/lib/dprank/need|ingest`，存 `data/dprank/`；第一次往前补到 2025-01-01。`view()` 给驾驶舱投放「⭐ 点评榜单」页签（`/api/ads` 的 `rank`，老板和投流账号，营销部置空），把名次和推广通花费放一起，并用历史算停投前后名次变化。只读、不发消息。详见 CLAUDE.md 第 6 节。
+- `tl.js` + `tlrules.js` 投流 Agent（12-18 晚）：一家店一轮推广一份档案（`data/tl/`），八个环节照台账填；R01–R13 规则是纯函数（tlrules.js），`node scripts/check-tl.js` 29 条全过才能提交；`tick()` 每分钟看一次，提醒、8:00 晨报、调价后 60/90/120 分钟反馈都只私聊林总（开关 30 tlAgent，验证前默认关）；页面 `bot/cockpit/tl.html`；采集只读（聚光接口试一遍 `jgProbe`、插件 2.33.9 读大盘出价 `/lib/tl/need|ingest`，出价字段还没核对，核对前不用）。不调任何改投放、花钱、发券的接口。详见 CLAUDE.md 第 6 节。
 - `opsreport.js` 运营日报/周报/月报（营业额按实收 = 管家「营业收入」ordIncomeAmt，堂食/外卖也按各渠道实收，应收留在 gross 字段；管家优先、门店日报兜底；环比=上周同日，同比=去年同星期几），每天 8:00 私聊运营副总并抄送老板（开关 26 opsDaily）。
 
 ## 2. 怎么改、怎么上线
@@ -127,7 +128,7 @@
 
 群消息（后加）：25 素材群收图(rawUpload)，素材群里发「补漏」也受这个开关控制
 
-群消息/定时（后加）：26 运营日报 08:00(opsDaily) 27 推广通小时数据 只存不发(tgtLive) 28 推广通预算对照 日/周一/1号(tgtBudget) 29 爆品库采集(bpLib)
+群消息/定时（后加）：26 运营日报 08:00(opsDaily) 27 推广通小时数据 只存不发(tgtLive) 28 推广通预算对照 日/周一/1号(tgtBudget) 29 爆品库采集(bpLib) 30 投流 Agent 盯盘(tlAgent，12-18 加，验证前默认关)
 
 定时：11 每日简报 09:00(brief) 12 推广通提醒 9/10 点 @刘泽荣(tgtRemind) 13 推广通插件自动拉取 8 点后(tgtAuto) 14 投放周报 周一(adsWeekly) 15 官方号同步 8 点后(officialAuto) 16 插件自动补账号/数据(pluginFill) 17 每日 AI 写稿 08:20(drafts) 18 周一 AI 写稿 10:40(creatorWeekly) 19 周一深度分析(deep) 20 发布进度提醒 20:00/21:30(progress) 21 月度结算草稿 1 号 10:30(settle) 22 链接追踪重读 11:00(campaign) 23 AI 工作台素材(studio) 24 每日数据快照 03:30(snapshot)
 
@@ -144,6 +145,7 @@
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
 - 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，12-16 起 biz 可带 store=店名 只算一家店、mode=month 按整月算，6 个都多返回 months＝有数的月份名单，返回本期 + 对比期；对比期默认上一段同样天数，12-07 起可带 cf/ct 指定对比起止＝上周同期/上月同期/自定义，最多 120 天；`/api/zf` 还可带 store=店名只看一家店，返回 storeList）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。攻略平台「补登飞书」POST `/cockpit/gl/api/batch/<批次>/rereg {no, type?}`（只老板，12-07）：按链接找到飞书原来那一行补 笔记类型/城市/门店/合作码/后交的小红书链接，找不到那一行就不写。
 - 小红书品牌词：`xhskw/need`、`xhskw/ingest`（插件）。营销部驾驶舱（12-08）：营销部账号登录后只能 GET `/cockpit/api/state|content|ads|tuan|zf` 和 `/cockpit/api/m/*`（bot/mkt/api.js：ranks、accounts、tuan?store=、dyvisit、xhskw 等，全部只读、不含营业额），别的接口 403；新加的老板接口也要挡 `who === 'mkt'`。`/cockpit/api/content` 多返回 `ranks`（播放榜 日/周/月）。
+- 投流 Agent（12-18 晚）：页面 `/cockpit/tl`、接口 `/cockpit/api/tl/{schema,list,count,c}`（GET）和 `new / drill / save / ack / hide / probe`（POST），**只老板**，运营、营销部、投流账号都 403；插件 `/lib/tl/need`、`/lib/tl/ingest`（x-rm-key，读大盘出价）。
 - 投放效果（12-09）：`/cockpit/api/adfx?from=&to=&cf=&ct=`（GET，老板；里面有营业额，运营、营销部都 403；投流账号 David 也能调，但不给营业额，也不带 12-16 加的投放结论 `vd`）。营销部那套只读接口 `/cockpit/api/m/*` 老板账号也能调了（12-09，内容 Agent 详情用 ranks、accounts，投放详情用 dyvisit、xhskw），运营账号照旧 403。12-18 起投流账号（David）取 `/cockpit/api/m/ranks` 时，`d3`（三天爆文帖）那一份每条多 `url`（原帖链接）、`code`（小红书合作码），没填的是空字符串；`day / week / month` 不带，营销部、老板拿到的和原来一样（web.js 的 `mktCall` 传 `links: who === 'ad'`）。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`、演示版 `/demo/`、`/demo/ops`、`/demo/case` 和 `/demo/api/*`（12-15 加 `/demo/api/case`，只返回 demo-case.js 里的数）。
 - **有副作用的接口（导出、发消息、写表）不要并发调用**，曾经一次发了 4 份 Excel。
@@ -208,6 +210,7 @@
 - 12-16 老板驾驶舱新加的几块（首页五步 / 今天先做 / 数据到哪天、投放值不值、6 个详情选月份）还没用真数据核对过：等林总登录驾驶舱后看一遍，重点看月份名单（2025 年 12 月、2026 年 10 月是没收全的）和「数据到哪天」有没有报错的。
 - 插件 2.33.7（美团管家断数的修正）：要等各台装了插件的电脑都更新、并点过「重新加载」才生效，每台更新没有：待确认。更新后看一眼管家缺的那几天（12/14 起）补上没有。
 - 12-17 推广通补齐两年的新页面（月份选到 2025 年 1 月、「今年和去年每个月」那张表）林总的真驾驶舱还没看过，等他打开看一眼。
+- 12-18 晚 投流 Agent：没有在投计划，全是假数据跑的。等有在投计划：林总登录聚光后核对大盘出价是哪一栏（tl.js 的 BID_FIELD）、看一眼聚光接口试的结果、开开关 30、真私聊和晨报各看一次；林总把插件更新到 2.33.9。
 - 12-18 投流驾驶舱（David）新加的三处（门店榜、爆文帖点开原帖和合作码、近14天两列）还没用真数据看过：等林总或 David 打开看一眼，重点看爆文帖的链接点开对不对、合作码和飞书里的对不对得上。要不要也加到老板自己的驾驶舱：等林总说。
 - 运营驾驶舱、周报月报的人均、桌均，碰到只有几天有美团管家数的时段会偏高（老板页 12-16 已改对），要不要一起改等林总点头。
 - 门店目标待老板确认；派稿原稿回填自家内容库（可选）。
@@ -215,6 +218,7 @@
 ## 10. 更新记录
 
 - 2026-12-18（傍晚）：老板驾驶舱 投放 → 小红书聚光 加「搜阅比」（林总上投流课定的）：品牌词搜索量 ÷ 我们自己笔记的小眼睛，按周、按月看。新文件 bot/lib/syb.js，新接口 /cockpit/api/syb（只老板）。没加新采集。
+- 2026-12-18（夜里）：投流 Agent 第一版（林总的任务书）：新页面 /cockpit/tl 只老板，八个环节照台账填、带华强北演练数据，R01–R13 规则和 29 条验收全过，提醒只私聊林总，系统不动任何投放；老板驾驶舱加入口和投放卡片上的提醒；插件 2.33.9 读大盘出价（字段还没核对）。开关 30 默认关。
 - 2026-12-18（晚上）：点评热门榜排名每天自动拉（插件 2.33.8）、驾驶舱投放加「⭐ 点评榜单」页签，看推广通和名次的关系（林总要的）。细节见第 1 节 dprank.js 和 CLAUDE.md 第 6 节。
 
 - 2026-12-18（下午）：投流驾驶舱（David）改了三处（林总要的）：投放效果里每家店分成美团、抖音两块、各加一个门店榜；内容「三天爆文帖」每条能点开原帖、小红书带合作码；内容「今天数据好的」改名「近14天数据表现较好」、小红书和抖音分两列。只改 David 的页面，老板页、营销部页没变。细节见文末「2026-12-18 投流驾驶舱」和 CLAUDE.md 第 6 节。
