@@ -1,0 +1,390 @@
+<!-- 粤迹 投流 Agent v1.1（12-18 晚加抖音 / 小红书两个看板；林总 12-18 任务书：一家店一轮推广一份档案，八个环节；盯盘规则在 bot/lib/tlrules.js）· 只老板，数据来自 /cockpit/api/tl/* -->
+<title>粤迹 投流 Agent</title>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
+<style>
+:root {
+  --ink: #e6edf7; --mute: #8b9bb4; --faint: #56657d;
+  --deep: #070d18; --panel: #0d1626; --panel2: #111d31; --line: #1e2c45;
+  --cyan: #4cc9f0; --amber: #ffb547; --good: #3ddc97; --bad: #ff6b6b; --warn: #ffb547;
+  --f-body: "Noto Sans SC", "PingFang SC", "Microsoft YaHei", system-ui, sans-serif;
+  --f-data: "IBM Plex Mono", ui-monospace, "SFMono-Regular", Menlo, monospace;
+  color-scheme: dark;
+}
+* { box-sizing: border-box }
+[hidden] { display: none !important }
+body { background: radial-gradient(1200px 600px at 50% -10%, #12234080, transparent 70%), var(--deep); color: var(--ink); font-family: var(--f-body); font-size: 14px; line-height: 1.55; padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); padding-block: 0 60px; margin: 0 }
+.wrap { max-width: 1180px; margin: 0 auto }
+.mono { font-family: var(--f-data); font-variant-numeric: tabular-nums }
+.top { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: 14px; flex-wrap: wrap; padding: 12px 0; background: linear-gradient(var(--deep) 75%, transparent) }
+.brand { font-weight: 900; letter-spacing: .08em; font-size: 13px } .brand b { color: var(--cyan) }
+.status { margin-left: auto; display: flex; gap: 12px; color: var(--mute); font-size: 12px; align-items: center; flex-wrap: wrap }
+a { color: var(--cyan) }
+.btn { font: inherit; font-size: 13px; color: var(--ink); background: var(--panel2); border: 1px solid var(--line); border-radius: 6px; padding: 4px 11px; cursor: pointer }
+.btn:hover { border-color: #4cc9f077 } .btn.pri { background: #4cc9f022; border-color: #4cc9f077; color: var(--cyan); font-weight: 700 } .btn.sm { font-size: 12px; padding: 2px 8px }
+.btn.warn { color: var(--amber); border-color: #ffb54766 }
+select, input, textarea { font: inherit; font-size: 13px; color: var(--ink); background: var(--deep); border: 1px solid var(--line); border-radius: 5px; padding: 3px 6px; min-width: 0 }
+input::placeholder, textarea::placeholder { color: var(--faint) }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 14px 16px; margin: 12px 0 }
+.card h2 { margin: 0 0 8px; font-size: 15px } .card h3 { margin: 12px 0 6px; font-size: 14px }
+.note { color: var(--mute); font-size: 12px } .faint { color: var(--faint) }
+.pill { display: inline-block; font-size: 11px; border-radius: 9px; padding: 0 7px; border: 1px solid var(--line); color: var(--mute) }
+.pill.now { color: #fff; background: #ff6b6b33; border-color: #ff6b6b88 } .pill.shift { color: var(--amber); border-color: #ffb54788 } .pill.morning { color: var(--cyan); border-color: #4cc9f066 } .pill.ok { color: var(--good); border-color: #3ddc9766 }
+.drill { background: repeating-linear-gradient(135deg, #ffb54714 0 14px, transparent 14px 28px); border: 2px dashed var(--amber); color: var(--amber); border-radius: 10px; padding: 10px 14px; font-weight: 700; margin: 10px 0 }
+.bar { border-left: 3px solid var(--amber) }
+.item { display: flex; gap: 10px; align-items: flex-start; padding: 8px 0; border-top: 1px dashed var(--line) } .item:first-of-type { border-top: 0 }
+.item .tx { flex: 1; min-width: 0 } .item .tx b { font-size: 13px }
+.stages { display: flex; gap: 6px; flex-wrap: wrap; margin: 12px 0 }
+.stg { font: inherit; font-size: 13px; color: var(--mute); background: var(--panel); border: 1px solid var(--line); border-radius: 8px; padding: 6px 12px; cursor: pointer; display: flex; gap: 6px; align-items: center }
+.stg .k { font-family: var(--f-data); color: var(--faint) } .stg[aria-selected="true"] { color: var(--ink); border-color: #4cc9f099; background: #4cc9f014 } .stg .n { font-size: 11px; background: var(--amber); color: #201300; border-radius: 9px; padding: 0 6px; font-weight: 700 }
+.form { display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 8px 14px }
+.form label { display: flex; flex-direction: column; gap: 3px; font-size: 12px; color: var(--mute) } .form label.long { grid-column: 1 / -1 }
+.tw { overflow-x: auto; margin: 6px 0 }
+table { border-collapse: collapse; font-size: 12px; min-width: 100% }
+th, td { border-bottom: 1px solid var(--line); padding: 4px 5px; text-align: left; vertical-align: top }
+th { color: var(--mute); font-weight: 500; white-space: nowrap; position: sticky; top: 0; background: var(--panel) }
+td input, td select { width: 100%; min-width: 86px } td textarea { width: 100%; min-width: 180px; height: 30px }
+td.c { color: var(--cyan); min-width: 120px; max-width: 300px } td.fx { color: var(--ink); font-weight: 500; white-space: nowrap }
+.row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px }
+.box { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px }
+.box b.big { font-size: 18px; font-family: var(--f-data) }
+.toast { position: fixed; left: 50%; bottom: 24px; transform: translateX(-50%); background: var(--panel2); border: 1px solid var(--cyan); padding: 8px 16px; border-radius: 8px; z-index: 9 }
+.bad { color: var(--bad) } .good { color: var(--good) } .amb { color: var(--amber) }
+.views { display: flex; gap: 8px; flex-wrap: wrap; margin: 4px 0 6px }
+.vw { font: inherit; font-size: 15px; font-weight: 700; color: var(--mute); background: var(--panel); border: 1px solid var(--line); border-radius: 10px; padding: 8px 18px; cursor: pointer }
+.vw[aria-selected="true"] { color: var(--ink); border-color: #4cc9f0aa; background: #4cc9f01c }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden } .seg button { font: inherit; font-size: 13px; color: var(--mute); background: var(--panel2); border: 0; padding: 4px 14px; cursor: pointer } .seg button[aria-selected="true"] { color: #071018; background: var(--cyan); font-weight: 700 }
+.sgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(270px, 1fr)); gap: 10px }
+.scard { background: var(--panel2); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; cursor: pointer; text-align: left; font: inherit; color: var(--ink) } .scard:hover { border-color: #4cc9f099 }
+.scard h3 { margin: 0 0 6px; font-size: 15px } .kv { display: flex; justify-content: space-between; gap: 8px; font-size: 12px; padding: 2px 0; border-top: 1px dashed #1e2c4588 } .kv:first-of-type { border-top: 0 } .kv span:first-child { color: var(--mute) }
+.kgrid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 8px }
+.kc { background: var(--panel2); border: 1px solid var(--line); border-radius: 8px; padding: 9px 11px } .kc .t { font-size: 12px; color: var(--mute) } .kc .v { font-family: var(--f-data); font-size: 20px; font-weight: 600; margin: 2px 0 } .kc .h { font-size: 11px; color: var(--faint); line-height: 1.45 } .kc.key { border-color: #4cc9f066 }
+.up { color: var(--good) } .dn { color: var(--bad) } .chg { font-size: 12px; font-family: var(--f-data) }
+.chart { margin: 4px 0 } .chart svg { display: block } .ctit { font-size: 13px; font-weight: 700; margin: 10px 0 2px } .lg { font-size: 11px; color: var(--mute); display: flex; gap: 12px; flex-wrap: wrap } .lg i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px }
+.focus li { margin: 4px 0 } .focus b { color: var(--ink) }
+@media (max-width: 640px) { .form { grid-template-columns: 1fr 1fr } .status { margin-left: 0 } }
+</style>
+<div class="wrap">
+  <header class="top">
+    <div class="brand">粤迹 <b>投流</b> Agent</div>
+    <a href="/cockpit/tl" class="note">← 回投流主线（照课程走）</a> <a href="/cockpit/" class="note">← 回 AI 驾驶舱</a>
+    <div class="status"><span id="sw"></span><span class="mono" id="clock">--:--</span></div>
+  </header>
+  <nav class="views" id="views"><button class="vw" data-view="dy" aria-selected="true">🎵 抖音</button><button class="vw" data-view="xhs" aria-selected="false">📕 小红书</button><button class="vw" data-view="led" aria-selected="false">📋 投放档案（台账）</button></nav>
+  <div id="board"><div class="card note">正在读取…</div></div>
+  <div id="ledger" hidden>
+  <div class="card" style="margin-top:4px">
+    <div class="row"><b>档案</b><select id="pick"></select><button class="btn" id="newBtn">＋ 新开一轮</button><button class="btn warn" id="drillBtn">载入演练数据</button><span class="note" id="pickNote"></span></div>
+    <div class="row" id="newRow" hidden style="margin-top:8px"><span class="note">哪家店：</span><select id="newStore"></select><input id="newTitle" placeholder="名字（可空，比如「华强北 第 1 轮」）"><button class="btn pri" id="newGo">开档案</button></div>
+    <p class="note" style="margin:8px 0 0">每家店每一轮推广开一份档案。系统只报事实、算差异、提醒、追踪；新建、改价、改预算、暂停、恢复、换素材、发券都由人在平台后台自己点，点完回这里登记。提醒只私聊林总。</p>
+  </div>
+  <div id="main"><div class="card note">正在读取…</div></div>
+  </div>
+</div>
+<script>
+const $ = s => document.querySelector(s);
+const esc = s => String(s === undefined || s === null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const API = '/cockpit/api/tl/';
+const toast = t => { const d = document.createElement('div'); d.className = 'toast'; d.textContent = t; document.body.appendChild(d); setTimeout(() => d.remove(), 3200); };
+async function get(p) { const r = await fetch(API + p, { credentials: 'same-origin' }); if (r.status === 401) { location.href = '/cockpit/login'; throw new Error('没登录'); } if (r.status === 403) throw new Error('这是老板的页面'); return r.json(); }
+async function post(p, b) { const r = await fetch(API + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); if (r.status === 401) { location.href = '/cockpit/login'; throw new Error('没登录'); } return r.json(); }
+const yuan = f => (f === undefined || f === null || f === '') ? '' : (f / 100).toFixed(2);
+const LV = { now: '马上处理', shift: '当班复查', morning: '晨报里带', check: '当班复查', watch: '观察', info: '记录' };
+let L = null, CUR = '', D = null, STG = 1, EDIT = {};
+setInterval(() => { const d = new Date(Date.now() + 8 * 3600e3); $('#clock').textContent = '北京 ' + d.toISOString().slice(11, 16); }, 1000);
+
+async function loadList(keep) {
+  L = await get('list');
+  $('#sw').innerHTML = L.on ? '<span class="pill ok">盯盘开关 开</span>' : '<span class="pill shift" title="开关关着：插件一次都不读、不发提醒；页面登记和规则照常">盯盘开关 关（群里发「开启 投流」打开）</span>';
+  $('#newStore').innerHTML = L.stores.map(s => `<option>${esc(s)}</option>`).join('');
+  const ls = L.list;
+  if (!keep || !ls.find(c => c.id === CUR)) CUR = (ls.find(c => !c.drill) || ls[0] || {}).id || '';
+  $('#pick').innerHTML = ls.length ? ls.map(c => `<option value="${c.id}" ${c.id === CUR ? 'selected' : ''}>${c.drill ? '【演练】' : ''}${esc(c.title || c.store)}${c.open ? `（${c.open} 件事）` : ''}</option>`).join('') : '<option value="">还没有档案</option>';
+  $('#pickNote').textContent = ls.length ? '' : '先「新开一轮」，或者「载入演练数据」看看整套怎么走';
+  if (CUR) await loadOne(); else { $('#main').innerHTML = collectCard(); }
+}
+async function loadOne() {
+  const r = await get('c?id=' + encodeURIComponent(CUR)); if (!r.ok) { $('#main').innerHTML = `<div class="card bad">${esc(r.error)}</div>`; return; }
+  D = r; EDIT = {}; render();
+}
+$('#pick').onchange = e => { CUR = e.target.value; loadOne(); };
+$('#newBtn').onclick = () => { $('#newRow').hidden = !$('#newRow').hidden; };
+$('#newGo').onclick = async () => { const r = await post('new', { store: $('#newStore').value, title: $('#newTitle').value }); if (!r.ok) return toast(r.error); CUR = r.id; $('#newRow').hidden = true; STG = 1; await loadList(true); };
+$('#drillBtn').onclick = async () => { const r = await post('drill'); if (!r.ok) return toast(r.error); CUR = r.id; STG = 6; await loadList(true); toast('演练数据载好了：全部是假设，不会发任何消息'); };
+
+function rowsOf(key) { if (EDIT[key]) return EDIT[key]; const P = partOf(key); const v = D.c.sec[key]; EDIT[key] = P.form ? Object.assign({}, v || {}) : (v || []).map(r => Object.assign({}, r)); return EDIT[key]; }
+function partOf(key) { for (const s of D.schema) for (const p of s.parts) if (p.key === key) return p; return null; }
+function show(c, v) { if (v === undefined || v === null || v === '') return ''; return c.t === 'y' ? yuan(v) : String(v); }
+function inp(c, v, attrs) {
+  const ph = c.ph ? `还没填（默认 ${c.ph}）` : '还没填', a = attrs + ` placeholder="${ph}"`;
+  if (c.ro) return `<span class="faint">${esc(v || '')}</span>`;
+  if (c.t === 's') return `<select ${attrs}><option value="">还没填</option>${c.opts.map(o => `<option ${String(v) === o ? 'selected' : ''}>${esc(o)}</option>`).join('')}</select>`;
+  if (c.t === 'L') return `<textarea ${a}>${esc(v || '')}</textarea>`;
+  const ty = c.t === 'd' ? 'date' : 'text', im = c.t === 'y' || c.t === 'n' || c.t === 'p' ? ' inputmode="decimal"' : '';
+  return `<input type="${ty}"${im} ${a} value="${esc(show(c, v))}">`;
+}
+function partHtml(p, calc) {
+  if (p.form) { const v = rowsOf(p.key); return `<div class="form">${p.cols.filter(c => c.t !== 'c').map(c => `<label class="${c.t === 'L' ? 'long' : ''}">${esc(c.l)}${c.req ? ' <span class="amb">*</span>' : ''}${inp(c, v[c.k], `data-p="${p.key}" data-k="${esc(c.k)}"`)}</label>`).join('')}</div>`; }
+  const rows = rowsOf(p.key);
+  return `<div class="tw"><table><thead><tr>${p.fixed ? '' : '<th></th>'}${p.cols.map(c => `<th>${esc(c.l)}${c.req ? ' <span class="amb">*</span>' : ''}</th>`).join('')}</tr></thead><tbody>${rows.map((r, i) => `<tr>${p.fixed ? '' : `<td><button class="btn sm" data-del="${p.key}" data-i="${i}" title="删掉这一行（只是本页的登记，不碰任何平台）">✕</button></td>`}${p.cols.map((c, j) => { if (c.t === 'c') return `<td class="c">${esc((calc && calc(r, i, c.k)) || '—')}</td>`; if (p.fixed && j === 0) return `<td class="fx">${esc(r[c.k])}</td>`; return `<td>${inp(c, r[c.k], `data-p="${p.key}" data-i="${i}" data-k="${esc(c.k)}"`)}</td>`; }).join('')}</tr>`).join('') || `<tr><td colspan="${p.cols.length + 1}" class="note">还没填</td></tr>`}</tbody></table></div>${p.fixed ? '' : `<button class="btn sm" data-add="${p.key}">＋ 加一行</button> `}`;
+}
+document.addEventListener('input', e => { const t = e.target; if (!t.dataset || !t.dataset.p) return; const rows = rowsOf(t.dataset.p); const P = partOf(t.dataset.p); if (P.form) rows[t.dataset.k] = t.value; else rows[+t.dataset.i][t.dataset.k] = t.value; const sv = document.querySelector(`[data-save="${t.dataset.p}"]`); if (sv) { sv.classList.add('pri'); sv.textContent = '保存这一块（有改动）'; } });
+document.addEventListener('change', e => { const t = e.target; if (t.tagName === 'SELECT' && t.dataset && t.dataset.p) t.dispatchEvent(new Event('input', { bubbles: true })); });
+document.addEventListener('click', async e => {
+  const a = e.target.closest('[data-add]'); if (a) { const rows = rowsOf(a.dataset.add); const nr = {}; if (a.dataset.add === 'snaps' || a.dataset.add === 'scans' || a.dataset.add === 'changes') { nr.日期 = D.ev.today; } rows.push(nr); render(); return; }
+  const d = e.target.closest('[data-del]'); if (d) { const rows = rowsOf(d.dataset.del); if (!confirm('删掉这一行登记？（只删本页的记录，不碰任何平台后台；点「保存」后才生效）')) return; rows.splice(+d.dataset.i, 1); render(); return; }
+  const s = e.target.closest('[data-save]'); if (s) { const k = s.dataset.save, P = partOf(k); const b = { id: CUR, part: k }; const conv = r => { const o = {}; for (const c of P.cols) { if (c.t === 'c') continue; let v = r[c.k]; if (v === undefined || v === null) continue; if (c.t === 'y' && typeof v === 'number') v = (v / 100).toFixed(2); o[c.k] = v; } if (r._ver) o._ver = r._ver; return o; }; if (P.form) b.form = conv(rowsOf(k)); else b.rows = rowsOf(k).map(conv); s.disabled = true; const r = await post('save', b); s.disabled = false; if (!r.ok) return toast(r.error || '没存上'); toast('存好了'); await loadOne(); return; }
+  const g = e.target.closest('[data-stg]'); if (g) { STG = +g.dataset.stg; render(); return; }
+  const k = e.target.closest('[data-ack]'); if (k) { const what = k.dataset.ack; let note = ''; if (what === 'close') { note = prompt('结案写一句理由：已恢复 / 接受现状 / 已转给谁（已读、已发消息、已提交都不算解决）') || ''; if (!note.trim()) return; } const r = await post('ack', { id: CUR, key: k.dataset.key, what, note }); if (!r.ok) return toast(r.error); toast(what === 'close' ? '结案了' : '认领了'); await loadOne(); return; }
+  const go = e.target.closest('[data-goto]'); if (go) { STG = +go.dataset.goto; render(); window.scrollTo({ top: $('#stages').offsetTop - 60, behavior: 'smooth' }); return; }
+  if (e.target.id === 'probeBtn') { e.target.disabled = true; e.target.textContent = '正在试（只读，约半分钟）…'; const r = await post('probe'); if (!r.ok) toast(r.error); await loadList(true); return; }
+  if (e.target.id === 'hideBtn') { if (!confirm('把这份档案收起来？（不再显示，文件留在服务器上，找回要请 Claude）')) return; const r = await post('hide', { id: CUR }); if (!r.ok) return toast(r.error); CUR = ''; await loadList(); return; }
+});
+
+function nowBar() {
+  const ev = D.ev, evs = D.c.events || {}, F = ev.findings.filter(f => f.level !== 'info' && f.level !== 'watch'), W = ev.findings.filter(f => f.level === 'watch' || f.level === 'info');
+  const order = { now: 0, shift: 1, check: 1, morning: 2 }; F.sort((a, b) => (order[a.level] || 3) - (order[b.level] || 3));
+  const sendTx = f => { const o = evs[f.key]; if (D.c.drill) return '<span class="faint">演练，不发消息</span>'; if (!o) return '<span class="faint">下一次巡检（每分钟）会发</span>'; if (o.sent) return `<span class="good">已私聊林总 ${new Date(o.sent + 8 * 3600e3).toISOString().slice(11, 16)}</span>`; return `<span class="amb">没发出去：${esc(o.err || '等发')}</span>`; };
+  const item = f => { const o = evs[f.key] || {}; return `<div class="item"><span class="pill ${f.level === 'check' ? 'shift' : f.level}">${LV[f.level] || f.level}</span><div class="tx"><b>${esc(f.rule)} · ${esc(f.plat || '')} ${esc(f.plan || '')}${f.obj ? ' · ' + esc(f.obj) : ''}</b>${f.small ? ' <span class="pill">小样本</span>' : ''}<div>${esc(f.text)}</div><div class="note">${sendTx(f)}${o.claimed ? ` · ${esc(o.claimed)} 认领了` : ''}</div></div><div class="row">${o.claimed ? '' : `<button class="btn sm" data-ack="claim" data-key="${esc(f.key)}">认领</button>`}<button class="btn sm" data-ack="close" data-key="${esc(f.key)}">结案</button></div></div>`; };
+  const miss = ev.miss.slice(0, 12).map(m => `<div class="item"><span class="pill">没填</span><div class="tx">${esc(m.text)}</div><button class="btn sm" data-goto="${m.stage}">去填</button></div>`).join('');
+  const closed = Object.values(evs).filter(o => !o.open && o.closed).sort((a, b) => b.closed - a.closed).slice(0, 5);
+  return `<div class="card bar"><h2>现在要处理的事 <span class="note">（${ev.today} ${ev.now} 算的；现在${ev.every === 30 ? '是高峰，每 30 分钟' : '是平时，每小时'}看一次盘）</span></h2>
+    ${F.length ? F.map(item).join('') : '<p class="note">没有未结的提醒。</p>'}
+    ${W.length ? `<h3 class="note">观察 / 记录（不发消息）</h3>${W.map(f => `<div class="item"><span class="pill">${LV[f.level]}</span><div class="tx">${esc(f.rule)} · ${esc(f.plan || '')}：${esc(f.text)}</div></div>`).join('')}` : ''}
+    ${miss ? `<h3 class="note">没填的必填项（${ev.miss.length}）</h3>${miss}` : ''}
+    ${closed.length ? `<details><summary class="note">最近结了的 ${closed.length} 件</summary>${closed.map(o => `<div class="note">${esc(o.rule)} ${esc(o.obj || o.plan || '')}：${esc(o.closeWhy || '')}</div>`).join('')}</details>` : ''}</div>`;
+}
+function stageCount(n) { const ev = D.ev; const m = ev.miss.filter(x => x.stage === n).length; const f = n === 6 ? ev.findings.filter(x => ['now', 'shift', 'check'].includes(x.level) && x.rule !== 'R13').length : n === 7 ? ev.findings.filter(x => x.rule === 'R13').length : 0; return m + f; }
+
+function stage6() {
+  const ev = D.ev, plans = D.c.sec.plans || [], words = (D.c.sec.words || []).filter(w => w.计划编号);
+  const pc = plans.filter(p => p.计划编号).map(p => { const s = ev.plans[p.计划编号] || {}; return `<div class="box"><div class="row"><b>${esc(p.计划编号)}</b><span class="pill">${esc(p.平台 || '')}</span><span class="pill ${s.state === '投放中' ? 'ok' : ''}">${esc(s.state || p.状态 || '')}</span></div><div class="note">${esc(p.计划类型 || '')} · 日预算 ${p.日预算 !== undefined ? yuan(p.日预算) + ' 元' : '还没填'} · ${p.有历史 === '有' ? '有历史' : p.有历史 === '没有' ? '新计划（只看花没花完）' : '有没有历史还没填'}</div><div style="margin-top:4px">${s.last ? `最近读数 <b class="mono">${esc(s.last)}</b>` : '<span class="faint">今天还没有读数</span>'}${s.pace && s.pace.pct !== undefined ? ` · 预算进度 <b class="mono">${s.pace.pct}%</b>` : ''}</div>${s.why ? `<div class="note">${esc(s.why)}</div>` : ''}</div>`; }).join('');
+  const wc = words.map(w => { const x = ev.words[w.计划词编号] || {}; return `<div class="box"><div class="row"><b>${esc(w.关键词 || w.计划词编号)}</b><span class="pill">${esc(w.计划编号)}</span><span class="pill">${esc(w.目标位置 || '目标位次没填')}</span></div><div class="note">开盘大盘价 <b class="mono">${x.open !== undefined && x.open !== null ? yuan(x.open) : '没填'}</b> · 现在的提醒基准 <b class="mono">${x.base !== null && x.base !== undefined ? yuan(x.base) : '—'}</b>${x.base !== x.open && x.base !== null ? '（调价那一刻的大盘价）' : ''}</div><div class="note">本方生效价 <b class="mono">${x.own !== null && x.own !== undefined ? yuan(x.own) : '没填'}</b>${x.trial ? ` · 提价试算 ${esc(x.trial.text)}（只展示，不自动填；最高提到多少、一次降多少还没定）` : ''}</div>${x.last ? `<div>${esc(x.last)}</div>` : '<div class="faint">还没扫到大盘价</div>'}</div>`; }).join('');
+  const snapCalc = (r, i, k) => { if (k !== '消耗判断') return ''; const L = rowsOf('snaps').filter(z => z.计划编号 === r.计划编号 && z.日期 === r.日期); if (L[L.length - 1] !== r || r.日期 !== ev.today) return ''; const s = ev.plans[r.计划编号]; const f = ev.findings.filter(z => z.plan === r.计划编号 && /R0[1-7]/.test(z.rule)).map(z => z.rule).join('、'); return (s ? s.state : '') + (f ? ' · ' + f : ''); };
+  const absMin = (d, t) => { const m = String(t || '').match(/^(\d{1,2}):(\d{2})$/); return d && m ? Math.round(Date.parse(d + 'T00:00:00Z') / 6e4) + +m[1] * 60 + +m[2] : null; };
+  const scanCalc = (r, i, k) => { const x = ev.words[r.计划词编号]; if (k === '大盘提醒') { if (!x) return '这个词没在选词里'; const row = (x.rows || []).find(z => z.at === absMin(r.日期, r.扫描时间) && z.act !== 'rebase'); return row ? { none: '没到 0.02', new: '提醒', merge: '同一件事，不再发', update: '变了，更新提醒', recover: '恢复' }[row.act] + `（基准 ${yuan(row.base)}）` : ''; } if (k === '零消耗建议') { const v = r.当日消耗; if (v === undefined || v === '' || +v !== 0) return ''; if (r.日期 >= ev.today) return '截至目前未起量'; const f = ev.findings.find(z => z.rule === 'R08' && z.text.includes(r.日期)); return f ? f.text.replace(/^.*）/, '') : '见上面的提醒'; } if (k === '份额或位次变化') { const all = rowsOf('scans').filter(z => z.计划词编号 === r.计划词编号 && z.统计状态 === '已更新' && (z.本期占有率 !== undefined && z.本期占有率 !== '' || z.本期位次 !== undefined && z.本期位次 !== '')); const j = all.indexOf(r); if (j < 1) return ''; const a = all[j - 1], t = []; if (a.本期占有率 !== undefined && r.本期占有率 !== undefined && +r.本期占有率 < +a.本期占有率) t.push(`降 ${Math.round((a.本期占有率 - r.本期占有率) * 10) / 10} 个百分点`); if (a.本期位次 && r.本期位次 && +r.本期位次 > +a.本期位次) t.push(`退 ${r.本期位次 - a.本期位次} 位`); return t.join('，') || '没变差'; } return ''; };
+  return `<div class="card"><h2>按计划</h2><p class="note">今天高峰：${ev.peaks.map(p => `${esc(p.name)} ${p.from}–${p.to}`).join('、')}（立项里每家店自己填，没填用默认：午 10–13、晚 16–20、周末到 21）。判断前先过四关：这个时段本来该不该投、读到的是不是新数据、拿来比的那天公不公平、钱是从哪一层扣的。</p><div class="grid2">${pc || '<p class="note">「预算和计划」里还没登记计划。</p>'}</div></div>
+    <div class="card"><h2>按词（小红书搜索）</h2><p class="note">大盘出价提醒：基准是建计划那一刻的大盘价；我们每调一次价，基准换成调价那一刻的大盘价，从新基准重新算 0.02 元（按分比，涨跌都报，恰好 0.02 也报）。开盘价和每次调价时的大盘价都留着，不覆盖。</p><div class="grid2">${wc || '<p class="note">还没有入选词（选词里填了计划编号的才算）。</p>'}</div></div>
+    <div class="card"><h2>消耗巡检</h2>${partHtml(partOf('snaps'), snapCalc)}<button class="btn" data-save="snaps">保存这一块</button></div>
+    <div class="card"><h2>SOC 盯盘</h2>${partHtml(partOf('scans'), scanCalc)}<button class="btn" data-save="scans">保存这一块</button></div>
+    ${collectCard()}`;
+}
+function collectCard() {
+  const b = (L && L.bid) || {}, p = L && L.probe;
+  const t = x => x ? new Date(x + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '';
+  return `<div class="card"><h2>采集（都是只读）</h2>
+    <p class="note">只读登记在「投放中」的小红书计划和它们的词；没有在投计划时一次都不去读。开关关着就一次都不读、不提醒。</p>
+    <div class="grid2"><div class="box"><b>大盘出价</b>（插件在聚光「关键词规划工具」里读，30–60 分钟一次）<div class="note">${b.okAt ? `上次读到 ${t(b.okAt)}，记了 ${b.n || 0} 行（电脑 ${esc(b.dev || '')} · 插件 ${esc(b.v || '')}）` : '还没读过'}${b.err ? `<br><span class="amb">上次没读成：${esc(b.err)}</span>` : ''}${b.unverified ? '<br><span class="amb">出价那一栏在返回里叫什么还没核对，读回来的先只记下来、不当大盘价用、不报提醒。</span>' : ''}${b.sample && b.sample.length ? '<br>像出价的栏位（样例）：' + b.sample.map(x => esc(x.kw) + (x.found ? '：' + (Object.entries(x.cand || {}).map(([k, v]) => esc(k) + '=' + esc(v)).join('，') || '没有像出价的栏') : '：推荐里没有这个词')).join('；') : ''}</div></div>
+    <div class="box"><b>当天消耗、定向报表</b><div class="note">先用聚光接口只读试一遍（下面的表）；接口给的就走接口，不给的下一步再让插件在后台页面上读。现在都还要在「消耗巡检」「SOC 盯盘」里手填。</div></div>
+    <div class="box"><b>抖音</b><div class="note">本地推每小时在拉（投放 Agent 那边），这一版不给抖音加采集；有没有小时数、全域的消耗和 ROI 在不在里面，等有在投计划再验。</div></div></div>
+    <h3>聚光接口只读试一遍 ${p ? `<span class="note">（${t(p.at)} 试的${p.adv ? '，账户 ' + esc(p.adv) : ''}）</span>` : ''} <button class="btn sm" id="probeBtn">再测一次</button></h3>
+    ${p && p.rows && p.rows.length ? `<div class="tw"><table><thead><tr><th>要什么</th><th>接口</th><th>路径从哪来</th><th>结果</th><th>给了哪些字段</th></tr></thead><tbody>${p.rows.map(r => `<tr><td>${esc(r.name)}</td><td class="mono">${esc(r.path)}</td><td>${esc(r.how)}</td><td>${esc(r.result || '')}${r.http ? ` <span class="faint">HTTP ${r.http}</span>` : ''}</td><td class="note">${esc((r.fields || []).join('、') || (r.dataKeys || []).join('、') || '—')}</td></tr>`).join('')}</tbody></table></div><p class="note">「猜」的路径是照离线报表的路径推的，文档里没核实；不通说明不是这个名字。只记了状态和字段名，没记任何数值和令牌。这个户（粤迹·嶺南家宴）还没花过钱，通了多半也是空的：数对不对要等有在投计划再核。</p>` : `<p class="note">${p ? esc(p.why || '还没结果') : '还没试过（服务器更新后第一次启动 3 分钟后会自动试一次）'}</p>`}</div>`;
+}
+function render() {
+  const c = D.c, ev = D.ev, sch = D.schema;
+  const st = sch.map(s => { const n = stageCount(s.n); return `<button class="stg" data-stg="${s.n}" aria-selected="${s.n === STG}"><span class="k">${s.n}</span>${esc(s.name)}${n ? `<span class="n">${n}</span>` : ''}</button>`; }).join('');
+  const S = sch.find(s => s.n === STG); let body = '';
+  const sec = p => `<div class="card"><h2>${esc(p.title)} <span class="note">（台账「${esc(p.sheet)}」）</span></h2>`;
+  if (STG === 6) body = stage6();
+  else body = S.parts.map(p => {
+    let extra = '', calc = null;
+    if (p.key === 'be') { const r = ev.calc.be; extra = `<div class="box" style="margin-top:8px">${r.calc ? `扣佣后毛利率 <b class="mono">${r.margin}%</b> · 保本 ROI <b class="mono">${r.be}</b>${r.roi !== undefined ? ` · 实际支付 ROI <b class="mono">${r.roi}</b>：${esc(r.text)}` : ''}<div class="note">公式：保本 ROI ＝（1 ＋ 达人固定费 ÷ 广告消耗）÷（核销率 × 扣佣后毛利率 × 门店系数）。门店系数是模型假设，先让门店确认；只作经营复核，不据此自动改目标或说新增利润。</div>` : `<span class="amb">不给结论：${esc(r.why)}</span>`}</div>`; }
+    if (p.key === 'crowd') extra = `<p class="note">六路：${esc(ev.calc.routes.text)}。不同平台的占比不直接求平均。</p>`;
+    if (p.key === 'comp') extra = '<p class="note">只看到品牌下游有它、没有成交证据的，只能算「竞对线索」：待核对应分店、价格、受众和结果。</p>';
+    if (p.key === 'words') extra = '<p class="note">月搜索量和搜索指数分开存，不互相换算；来源、地区不同就不能直接比，也不自动分档。开盘大盘价是建计划那一刻的价，之后不改；老计划缺这个价先查原始凭证，不能拿今天的价顶。</p>';
+    if (p.key === 'mats') { calc = (r, i, k) => (ev.calc.mats[i] || {})[k]; const t = ev.calc.sybAll; extra = `<p class="note">搜阅比 ＝ 能归到这篇笔记的阅读后搜索 ÷ 阅读，同类笔记先加分子再加分母，不平均百分比；没归因数据的不可算，不拿品牌总搜回填。${t ? `小红书这几篇合起来：${t.searches}÷${t.reads}＝<b>${t.pct}%</b>` : ''}</p><div id="sybBrand" class="note"></div>`; setTimeout(sybBrand, 0); }
+    if (p.key === 'caps') { calc = (r, i, k) => { const x = ev.caps.find(z => z.平台 === r.平台); if (!x) return ''; if (k === '分配合计') return yuan(x.sum) + ' 元'; if (k === '可用余额') return x.left !== undefined ? yuan(x.left) + ' 元' : ''; if (k === '分配核对') return x.ok ? '没超' : (x.why || ''); }; extra = '<p class="note">平台 → 计划两层：这个平台草案、已提交、审核中、投放中的计划日预算加起来不能超过获批上限，超了这里标红、上面「现在要处理的事」也会列出来。拆计划时先调减原计划再分配，总额不变。</p>'; }
+    if (p.key === 'plans') extra = '<p class="note">状态分清 草案 / 已提交 / 审核中 / 驳回 / 投放中：没到「投放中」的不算开跑、不报高峰零消耗；素材授权到期了也不算开跑。「有投放历史吗」由人确认：没有历史的只看预算花没花完，不拿别的店当基准。</p>';
+    if (p.key === 'changes') { calc = (r, i, k) => { const x = ev.changes[i]; if (!x) return ''; const t = []; if (x.flow.length) t.push(x.flow.join('；')); if (x.lock) t.push(x.lock); if (x.slots.length) t.push('复查 ' + x.slots.map(s => `${s.at}${s.done ? '✓' : ''}`).join(' / ')); return t.join('；') || (r.执行成功时间 ? '没问题' : '还没执行'); }; extra = '<p class="note">一项改动一行：原值、拟改值、谁批的、几点在后台改成的。批准之后原值、拟改值、对象、字段又改了，旧批准作废，要重新批（把审批结果改回「待批」再改成「批准」）。驳回、延后、继续观察都不改后台。从后台执行成功那一刻算，60、90、120 分钟各反馈一次（私聊林总）；1 小时内不再动同一个对象，只提醒。改出价时把「改的那一刻大盘价」填上，大盘提醒的基准就换成它。</p>'; }
+    if (p.key === 'batches') { calc = (r, i, k) => (ev.calc.batches[i] || {})[k]; extra = '<p class="note">同批核销率 ＝ 同一批已核销张数 ÷ 有效售券数，直播的分子分母一起剔。同期核销额 ÷ 同期支付额只是期间金额比，不能代替同批核销率。不同平台的成交不能相加当新增。</p>'; }
+    if (p.key === 'reviews') extra = `<div class="grid2" style="margin-top:8px">${ev.calc.milestones.map(m => `<div class="box"><b>${esc(m.name)}</b> <span class="mono">${esc(m.date || '首发日期没填')}</span> ${m.due ? '<span class="pill shift">到了</span>' : ''}<div class="note">${esc(m.need)}</div></div>`).join('')}</div><p class="note">实收只在这个只老板的页面里显示。没有可信对照时写「同期变化」，各平台归因支付和收银实收不能相加当增量。</p>`;
+    return sec(p) + extra + partHtml(p, calc) + `<button class="btn" data-save="${p.key}">保存这一块</button></div>`;
+  }).join('');
+  if (STG === 1) body = `<div class="card"><div class="row"><b>档案名</b><input id="ttl" value="${esc(c.title)}" style="min-width:260px"><button class="btn sm" id="ttlBtn">改名</button><button class="btn sm" id="hideBtn">收起这份档案</button></div></div>` + body;
+  $('#main').innerHTML = (c.drill ? '<div class="drill">演练 · SOP 第 19 节华强北的虚拟例子，全部是假设的数，不代表这家店在投；不会发任何消息，不和真数据混。</div>' : '') + nowBar() + `<nav class="stages" id="stages">${st}</nav>` + body;
+  const tb = $('#ttlBtn'); if (tb) tb.onclick = async () => { const r = await post('save', { id: CUR, part: 'store', form: Object.fromEntries(Object.entries(rowsOf('store')).map(([k, v]) => [k, partOf('store').cols.find(x => x.k === k && x.t === 'y') && typeof v === 'number' ? (v / 100).toFixed(2) : v])), title: $('#ttl').value }); if (!r.ok) return toast(r.error); toast('改好了'); loadList(true); };
+}
+let SYBJ = null;
+async function sybBrand() { const el = $('#sybBrand'); if (!el) return; try { if (!SYBJ) { const r = await fetch('/cockpit/api/syb?unit=week', { credentials: 'same-origin' }); SYBJ = await r.json(); } const j = SYBJ; if (!j || !j.ok || j.none) { el.textContent = '品牌搜阅比（投放 Agent → 小红书聚光那一份）：' + (j && j.error ? j.error : '还没有数'); return; } const rows = (j.periods || []).slice(-4); el.innerHTML = '品牌这边（投放 Agent → 小红书聚光的「搜阅比」，品牌词搜索量 ÷ 我们自己笔记的小眼睛，只能自己和自己比）：' + (rows.length ? rows.map(x => esc(x.label) + ' ' + (x.ratio !== null ? esc(x.ratio) + '%' : '先不算（' + esc(x.why) + '）')).join('；') : '还没有数'); } catch (e) { el.textContent = '品牌搜阅比没读到：' + e.message; } }
+/* ===== 抖音 / 小红书 两个看板（数从 /cockpit/api/tl/board，只读） ===== */
+const BV = { view: 'dy', store: '', unit: 'day', seq: 0 };
+const UN = { day: '日', week: '周', month: '月' };
+const fmt = v => { if (v === null || v === undefined || !isFinite(v)) return '—'; const a = Math.abs(v); if (a >= 1e4) return (v / 1e4).toFixed(a >= 1e5 ? 1 : 2).replace(/\.?0+$/, '') + '万'; if (a < 10 && v % 1) return v.toFixed(1); return Math.round(v).toLocaleString('zh-CN'); };
+const money = v => v === null || v === undefined ? '—' : '¥' + (Math.abs(v) >= 1e4 ? fmt(v) : (Math.round(v * 100) / 100).toLocaleString('zh-CN'));
+const pct = r => r && r.v !== null && r.v !== undefined ? r.v + '%' : `<span class="faint" title="${esc((r && r.why) || '')}">算不了</span>`;
+const chgH = (c, inv, short) => { if (!c) return ''; if (c.chg === undefined || c.chg === null) return c.why ? (short ? `<span class="faint" title="${esc(c.why)}">先不比</span>` : `<span class="faint">${esc(c.why)}</span>`) : ''; const up = c.chg > 0; return `<span class="chg ${c.chg === 0 ? '' : (inv ? !up : up) ? 'up' : 'dn'}">${up ? '▲' : c.chg < 0 ? '▼' : '＝'} ${Math.abs(c.chg)}%</span>`; };
+const chgR = (a, b, inv) => { if (!a || !b || a.v == null || b.v == null) return ''; const d = Math.round((a.v - b.v) * 10) / 10; if (!d) return '<span class="chg">＝</span>'; const good = inv ? d < 0 : d > 0; return `<span class="chg ${good ? 'up' : 'dn'}">${d > 0 ? '▲' : '▼'} ${Math.abs(d)} 个点</span>`; };
+const avgD = c => c && c.v !== null && c.v !== undefined && c.n ? c.v / c.n : null;
+
+/* 柱 + 线（右轴）的小图：柱子顶上直接写数；没数的柱画成虚框写「无」；没过完的一段柱子淡一点 */
+function chart(rows, o) {
+  const n = rows.length, w = Math.max(640, n * (n > 20 ? 30 : 54)), h = 190, padL = 8, padB = 34, top = 20, ch = h - padB - top, bw = (w - padL * 2) / n;
+  const bars = o.bars || [], line = o.line;
+  const bv = rows.map(r => bars.map(b => b.get(r)));
+  const stack = !!o.stack, mx = Math.max(1, ...bv.map(v => stack ? v.reduce((t, x) => t + (x || 0), 0) : Math.max(0, ...v.map(x => x || 0))));
+  const lv = line ? rows.map(r => line.get(r)) : [], lmx = Math.max(1e-9, ...lv.filter(x => x != null)), lmn = line && line.zero ? 0 : 0;
+  let g = '';
+  rows.forEach((r, i) => {
+    const x0 = padL + i * bw, op = r.full === false ? 0.45 : 1;
+    if (stack) { let y = top + ch; const tot = bv[i].reduce((t, x) => t + (x || 0), 0), none = bv[i].every(x => x == null);
+      if (none) g += `<rect x="${x0 + bw * .2}" y="${top + ch - 14}" width="${bw * .6}" height="14" fill="none" stroke="#56657d" stroke-dasharray="3 2"/><text x="${x0 + bw / 2}" y="${top + ch - 18}" fill="#56657d" font-size="10" text-anchor="middle">无</text>`;
+      else { bars.forEach((b, k) => { const v = bv[i][k] || 0, hh = v / mx * ch; y -= hh; g += `<rect x="${x0 + bw * .18}" y="${y}" width="${bw * .64}" height="${Math.max(0, hh)}" fill="${b.c}" opacity="${op}"><title>${esc(r.label)} ${esc(b.n)} ${fmt(v)}</title></rect>`; }); g += `<text x="${x0 + bw / 2}" y="${y - 4}" fill="#e6edf7" font-size="10" text-anchor="middle">${fmt(tot)}</text>`; } }
+    else { const k = bars.length, sw = bw * .7 / k; bars.forEach((b, j) => { const v = bv[i][j], xx = x0 + bw * .15 + j * sw; if (v == null) { g += `<rect x="${xx}" y="${top + ch - 14}" width="${sw * .9}" height="14" fill="none" stroke="#56657d" stroke-dasharray="3 2"/>${j === 0 ? `<text x="${x0 + bw / 2}" y="${top + ch - 18}" fill="#56657d" font-size="10" text-anchor="middle">无</text>` : ''}`; return; } const hh = v / mx * ch; g += `<rect x="${xx}" y="${top + ch - hh}" width="${sw * .9}" height="${hh}" fill="${b.c}" opacity="${op}" rx="2"><title>${esc(r.label)} ${esc(b.n)} ${b.m ? money(v) : fmt(v)}</title></rect>`; if (k === 1 || n <= 14) g += `<text x="${xx + sw * .45}" y="${top + ch - hh - 4}" fill="#e6edf7" font-size="${n > 20 ? 9 : 10}" text-anchor="middle">${b.m ? (v >= 1e4 ? fmt(v) : Math.round(v)) : fmt(v)}</text>`; }); }
+    const lb = o.xl ? o.xl(r) : r.label; g += `<text x="${x0 + bw / 2}" y="${h - padB + 14}" fill="#8b9bb4" font-size="10" text-anchor="middle">${esc(lb[0])}</text>${lb[1] ? `<text x="${x0 + bw / 2}" y="${h - padB + 26}" fill="#56657d" font-size="9" text-anchor="middle">${esc(lb[1])}</text>` : ''}`;
+  });
+  if (line) { let pth = '', pts = ''; lv.forEach((v, i) => { if (v == null) { pth += ' '; return; } const x = padL + i * bw + bw / 2, y = top + ch - (v - lmn) / (lmx - lmn || 1) * ch * .92; pth += (pth.trim() && lv[i - 1] != null ? 'L' : 'M') + x.toFixed(1) + ',' + y.toFixed(1); pts += `<circle cx="${x}" cy="${y}" r="2.6" fill="${line.c}"><title>${esc(rows[i].label)} ${esc(line.n)} ${line.f ? line.f(v) : fmt(v)}</title></circle>${n <= 16 ? `<text x="${x}" y="${y - 6}" fill="${line.c}" font-size="9" text-anchor="middle">${line.f ? line.f(v) : fmt(v)}</text>` : ''}`; }); g += `<path d="${pth}" fill="none" stroke="${line.c}" stroke-width="1.6"/>${pts}`; }
+  const lg = bars.map(b => `<span><i style="background:${b.c}"></i>${esc(b.n)}</span>`).join('') + (line ? `<span><i style="background:${line.c};height:3px;vertical-align:3px"></i>${esc(line.n)}（线，右边另算刻度）</span>` : '');
+  return `<div class="chart"><div class="ctit">${esc(o.t)}</div><div class="lg">${lg}${o.note ? `<span class="faint">${esc(o.note)}</span>` : ''}</div><div class="tw"><svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" style="max-width:none">${g}</svg></div></div>`;
+}
+const spark = L => { const mx = Math.max(1, ...L.map(x => x.v || 0)); return `<svg viewBox="0 0 140 30" width="140" height="30">${L.map((x, i) => x.v == null ? `<rect x="${i * 10 + 1}" y="26" width="8" height="3" fill="#56657d"/>` : `<rect x="${i * 10 + 1}" y="${29 - x.v / mx * 27}" width="8" height="${Math.max(1, x.v / mx * 27)}" fill="${i >= 7 ? '#4cc9f0' : '#4cc9f055'}"/>`).join('')}</svg>`; };
+const xl = r => { if (r.a === r.b) { const d = new Date(r.a + 'T00:00:00Z'); return [r.a.slice(5).replace('-', '/'), '周' + '日一二三四五六'[d.getUTCDay()]]; } return BV.unit === 'month' ? [r.label.split('（')[0], r.full ? '' : '没过完'] : [r.a.slice(5).replace('-', '/') + '起', r.full ? '' : '没过完']; };
+const kc = (t, v, c, h, key) => `<div class="kc ${key ? 'key' : ''}"><div class="t">${t}</div><div class="v">${v}</div><div>${c || ''}</div>${h ? `<div class="h">${h}</div>` : ''}</div>`;
+
+async function loadBoard() {
+  const my = ++BV.seq; const el = $('#board'); el.innerHTML = '<div class="card note">正在读取…（一年的数按天读，月视图要几秒）</div>';
+  const qs = `board?plat=${BV.view}` + (BV.store ? `&store=${encodeURIComponent(BV.store)}&unit=${BV.unit}` : '');
+  let j; try { j = await get(qs); } catch (e) { el.innerHTML = `<div class="card bad">${esc(e.message)}</div>`; return; }
+  if (my !== BV.seq) return; if (!j.ok) { el.innerHTML = `<div class="card bad">${esc(j.error || '没读到')}</div>`; return; }
+  el.innerHTML = BV.store ? (j.plat === 'dy' ? dyDetail(j) : xhsDetail(j)) : (j.plat === 'dy' ? dyOver(j) : xhsOver(j));
+}
+function setView(v) { BV.view = v; document.querySelectorAll('.vw').forEach(b => b.setAttribute('aria-selected', String(b.dataset.view === v))); $('#board').hidden = v === 'led'; $('#ledger').hidden = v !== 'led'; if (v !== 'led') loadBoard(); }
+document.addEventListener('click', e => {
+  const v = e.target.closest('[data-view]'); if (v) { if (v.dataset.view !== BV.view) BV.store = ''; setView(v.dataset.view); return; }
+  const s = e.target.closest('[data-bstore]'); if (s) { BV.store = s.dataset.bstore; loadBoard(); window.scrollTo({ top: 0 }); return; }
+  const u = e.target.closest('[data-unit]'); if (u) { BV.unit = u.dataset.unit; loadBoard(); return; }
+  if (e.target.closest('[data-bback]')) { BV.store = ''; loadBoard(); }
+});
+document.addEventListener('change', e => { if (e.target.id === 'bStore') { BV.store = e.target.value; loadBoard(); } });
+
+const head = (j, t) => `<div class="card"><div class="row"><button class="btn" data-bback>← 全部门店</button><select id="bStore">${j.stores.map(s => `<option ${s === j.store ? 'selected' : ''}>${esc(s)}</option>`).join('')}</select>
+  <span class="seg">${['day', 'week', 'month'].map(u => `<button data-unit="${u}" aria-selected="${u === j.unit}">按${UN[u]}</button>`).join('')}</span><span class="note">${t}</span></div>
+  <p class="note" style="margin:6px 0 0">数截到昨天 ${esc(j.Y)}。按日 = 近 30 天每天；按周 = 近 12 个自然周（周一到周日）；按月 = 近 12 个月。最后一段没过完时柱子淡一点。涨跌一律按「每天平均」比；有数的天不到八成的先不比。没有数写「—」或「无」，不写 0。</p></div>`;
+
+/* ---------- 抖音 ---------- */
+function dyOver(j) {
+  return `<div class="card"><h2>🎵 抖音 · 每家店 <span class="note">（${j.a.slice(5)}–${j.Y.slice(5)} 近 7 天，和前 7 天按每天平均比；点一家店看日 / 周 / 月）</span></h2>
+  <p class="note">数从哪来：抖音来客·生意经门店日报（门店页访问、点商品、成交、核销、新老客）、本地推报表（账户名或项目名里带店名/商圈的才算这家店）、飞书抖音矩阵号/素人号（区域定位或标题认店）。小柱 = 近 14 天每天门店页访问人数，亮的是近 7 天。</p>
+  ${j.postErr ? `<p class="note amb">飞书作品没读到：${esc(j.postErr)}</p>` : ''}
+  <div class="sgrid">${j.rows.map(r => `<button class="scard" data-bstore="${esc(r.store)}"><h3>${esc(r.store)}</h3>${spark(r.spark)}
+    <div class="kv"><span>门店页访问人数 / 天</span><span class="mono">${fmt(avgD(r.uv))} ${chgH(r.uv, 0, 1)}</span></div>
+    <div class="kv"><span>点商品率</span><span class="mono">${pct(r.ctr)}</span></div>
+    <div class="kv"><span>团购成交 / 天</span><span class="mono">${fmt(avgD(r.payCnt))} 张 ${chgH(r.payCnt, 0, 1)}</span></div>
+    <div class="kv"><span>核销 / 天</span><span class="mono">${fmt(avgD(r.verCnt))} 张 ${chgH(r.verCnt, 0, 1)}</span></div>
+    <div class="kv"><span>核销里新客占</span><span class="mono">${pct(r.newShare)}</span></div>
+    <div class="kv"><span>本地推近 7 天花费</span><span class="mono">${r.oeOk ? (r.oe == null ? '<span class="faint">分不出这家店</span>' : money(r.oe)) : '<span class="faint">没有数</span>'}</span></div>
+    <div class="kv"><span>近 30 天发作品 / 播放</span><span class="mono">${r.posts30} 条 / ${fmt(r.views30)}</span></div></button>`).join('')}</div></div>`;
+}
+function dyDetail(j) {
+  const C = j.cards, S = j.series, pr = j.peer, cl = `${j.cur.label}（${j.cur.a.slice(5)}–${j.cur.b.slice(5)}）比 ${j.prv.label}`;
+  const ctrD = chgR(C.ctr.c, C.ctr.p), cvrD = chgR(C.cvr.c, C.cvr.p), verD = chgR(C.ver.c, C.ver.p), nsD = chgR(C.newShare.c, C.newShare.p), rfD = chgR(C.refRate.c, C.refRate.p, true);
+  const vsPeer = (a, b) => a && a.v != null && b != null ? `全部门店 ${b}%，这家店${a.v >= b ? '高' : '低'} ${Math.abs(Math.round((a.v - b) * 10) / 10)} 个点` : '';
+  const oe = j.oe.cur, oeP = j.oe.prv, ot = oe.ok && oe.tot, cpm = ot && ot.show ? ot.cost / ot.show * 1000 : null, cpc = ot && ot.click ? ot.cost / ot.click : null, ctr2 = ot && ot.show ? ot.click / ot.show * 100 : null, cpa = ot && ot.conv ? ot.cost / ot.conv : null;
+  const oeTxt = !oe.ok ? (oe.before ? '这段时间本地推还没开始拉数' : '本地推没有数') : !oe.tot ? `本地推账户名、项目名里都没有这家店的店名/商圈词，分不出这家店花了多少（全部账户这段合计花 ${money(oe.all.cost)}）` : `按${oe.how}名认到这家店${oe.partial ? '（这段前几天还没开始拉数）' : ''}`;
+  const focus = [
+    `<b>有没有人来查店</b>：门店页访问人数每天 ${fmt(avgD(C.uv))} 人 ${chgH(C.uv)}；带店名/商圈的搜索词曝光每天 ${fmt(avgD(C.sPv))} ${chgH(C.sPv)}。种草（互动、曝光、门店浏览）做得好，先看到的是这两项。`,
+    `<b>门店页接不接得住</b>：点商品率 ${pct(C.ctr.c)} ${ctrD}（${vsPeer(C.ctr.c, pr.ctr) || '全部门店算不了'}）；成交率（成交人数 ÷ 访问人数）${pct(C.cvr.c)} ${cvrD}（${vsPeer(C.cvr.c, pr.cvr) || '全部门店算不了'}）。来的人多、买的人少，先改套餐、门店页，不是先加钱。`,
+    `<b>卖出去的有没有来吃</b>：核销 ÷ 成交 ${pct(C.ver.c)} ${verD}（同一段里的，不是同一批券；${vsPeer(C.ver.c, pr.ver) || '全部门店算不了'}）；核销里新客占 ${pct(C.newShare.c)} ${nsD}（${vsPeer(C.newShare.c, pr.newShare) || '全部门店算不了'}）。新客占比上不去，说明投放带来的多半还是老客。`,
+    `<b>退款和差评</b>：退款率（意向退款 ÷ 意向成交券数）${pct(C.refRate.c)} ${rfD}；新增中差评 ${fmt(C.newBad.v)} 条 ${chgH(C.newBad, 1)}。`,
+    `<b>本地推花得值不值</b>：${oeTxt}${ot ? `：花 ${money(ot.cost)}，展示 ${fmt(ot.show)}、点击 ${fmt(ot.click)}、转化 ${fmt(ot.conv)}；千次展示 ${cpm == null ? '算不了' : money(cpm)}、点击率 ${ctr2 == null ? '算不了' : ctr2.toFixed(2) + '%'}、点击均价 ${cpc == null ? '算不了' : money(cpc)}、每个转化 ${cpa == null ? '算不了' : money(cpa)}${oeP.ok && oeP.tot ? `（${j.prv.label}花 ${money(oeP.tot.cost)}）` : ''}` : ''}。不同目标（互动 / 曝光 / 门店浏览 / 到店 / 全域）的转化不放在一起比。`,
+    `<b>有没有能投的内容</b>：近 30 天这家店登记了 ${j.n30} 条作品${j.med != null ? `，这家店作品播放中位数 ${fmt(j.med)}，比它高一倍以上的是好苗子（见下面「近 30 天作品」）` : ''}。`,
+  ];
+  const kpis = [
+    kc('门店页访问人数 / 天', fmt(avgD(C.uv)), chgH(C.uv), '种草、搜索之后有没有人点进门店页', 1),
+    kc('点商品率', pct(C.ctr.c), ctrD, '点商品人数 ÷ 访问人数；' + (vsPeer(C.ctr.c, pr.ctr) || ''), 1),
+    kc('成交率', pct(C.cvr.c), cvrD, '成交人数 ÷ 访问人数；' + (vsPeer(C.cvr.c, pr.cvr) || '')),
+    kc('团购成交 / 天', fmt(avgD(C.payCnt)) + ' 张', chgH(C.payCnt), `成交金额每天 ${money(avgD(C.payAmt))}；客单 ${C.aov.c == null ? '算不了' : money(C.aov.c)}`, 1),
+    kc('核销 / 天', fmt(avgD(C.verCnt)) + ' 张', chgH(C.verCnt), `核销金额每天 ${money(avgD(C.verAmt))}`),
+    kc('核销 ÷ 成交', pct(C.ver.c), verD, '同一段里的，不是同一批券'),
+    kc('核销新客占比', pct(C.newShare.c), nsD, vsPeer(C.newShare.c, pr.newShare) || '', 1),
+    kc('退款率', pct(C.refRate.c), rfD, '意向退款券数 ÷ 意向成交券数'),
+    kc('带店名的搜索曝光 / 天', fmt(avgD(C.sPv)), chgH(C.sPv), '生意经搜索词榜单里带这家店店名/商圈的词（只有前 100 个词）'),
+    kc('新增中差评', fmt(C.newBad.v), chgH(C.newBad, 1), '这一段合计'),
+    kc('新增收藏 / 天', fmt(avgD(C.fav)), chgH(C.fav), ''),
+    kc('本地推花费', ot ? money(ot.cost) : '<span class="faint">—</span>', '', oeTxt),
+  ].join('');
+  const V = (r, f) => r[f] && r[f].v != null ? r[f].v : null;
+  const charts = [
+    chart(S, { t: '① 有没有人来查店：门店页访问人数（柱）· 带店名的搜索曝光（线）', bars: [{ n: '门店页访问人数', c: '#4cc9f0', get: r => V(r, 'uv') }], line: { n: '带店名/商圈的搜索曝光', c: '#ffb547', get: r => V(r, 'sPv') }, xl }),
+    chart(S, { t: '② 门店页接不接得住：点商品人数、成交人数（柱）· 成交率（线）', bars: [{ n: '点商品人数', c: '#4cc9f077', get: r => V(r, 'clickUv') }, { n: '成交人数', c: '#3ddc97', get: r => V(r, 'payUser') }], line: { n: '成交率', c: '#ffb547', get: r => V(r, 'uv') ? V(r, 'payUser') / V(r, 'uv') * 100 : null, f: v => v.toFixed(1) + '%' }, xl }),
+    chart(S, { t: '③ 团购：成交券数、核销券数（柱）· 成交金额（线）', bars: [{ n: '成交券数', c: '#4cc9f0', get: r => V(r, 'payCnt') }, { n: '核销券数', c: '#3ddc97', get: r => V(r, 'verCnt') }], line: { n: '成交金额', c: '#ffb547', get: r => V(r, 'payAmt'), f: v => v >= 1e4 ? fmt(v) : Math.round(v) }, xl }),
+    chart(S, { t: '④ 核销的是新客还是老客（叠起来）', stack: true, bars: [{ n: '新客', c: '#3ddc97', get: r => V(r, 'verNew') }, { n: '老客', c: '#8b9bb4', get: r => V(r, 'verOld') }], line: { n: '新客占比', c: '#ffb547', get: r => V(r, 'verNew') != null && (V(r, 'verNew') + (V(r, 'verOld') || 0)) ? V(r, 'verNew') / (V(r, 'verNew') + (V(r, 'verOld') || 0)) * 100 : null, f: v => Math.round(v) + '%' }, xl }),
+    chart(S, { t: '⑤ 本地推花在这家店的钱（柱）· 点击均价（线）', note: S.some(r => r.oe && r.oe.tot) ? '' : '账户名、项目名里没认到这家店，柱子都是「无」', bars: [{ n: '本地推花费', c: '#ff6b6b', m: 1, get: r => r.oe && r.oe.tot ? r.oe.tot.cost : null }], line: { n: '点击均价', c: '#ffb547', get: r => r.oe && r.oe.tot && r.oe.tot.click ? r.oe.tot.cost / r.oe.tot.click : null, f: v => v.toFixed(2) }, xl }),
+    chart(S, { t: '⑥ 内容：这一段发了几条作品（柱）· 这些作品现在的播放（线）', note: '飞书只读最近 130 天；播放是现在的累计数，按发布那天算', bars: [{ n: '发作品条数', c: '#a78bfa', get: r => r.posts ? r.posts.n : null }], line: { n: '播放', c: '#ffb547', get: r => r.posts && r.posts.vn ? r.posts.views : null }, xl }),
+    chart(S, { t: '⑦ 口碑：新增好评、中差评', bars: [{ n: '新增好评', c: '#3ddc97', get: r => V(r, 'newGood') }, { n: '新增中差评', c: '#ff6b6b', get: r => V(r, 'newBad') }], xl }),
+  ].join('');
+  const cols = [['门店页访问人数', r => fmt(V(r, 'uv'))], ['点商品人数', r => fmt(V(r, 'clickUv'))], ['点商品率', r => V(r, 'uv') ? (V(r, 'clickUv') / V(r, 'uv') * 100).toFixed(1) + '%' : '—'], ['成交券', r => fmt(V(r, 'payCnt'))], ['成交额', r => money(V(r, 'payAmt'))], ['成交率', r => V(r, 'uv') ? (V(r, 'payUser') / V(r, 'uv') * 100).toFixed(1) + '%' : '—'], ['核销券', r => fmt(V(r, 'verCnt'))], ['核销额', r => money(V(r, 'verAmt'))], ['新客', r => fmt(V(r, 'verNew'))], ['老客', r => fmt(V(r, 'verOld'))], ['意向退款券', r => fmt(V(r, 'refCnt'))], ['搜索曝光(店)', r => fmt(V(r, 'sPv'))], ['搜索点击(店)', r => fmt(V(r, 'sClick'))], ['本地推花费', r => r.oe && r.oe.tot ? money(r.oe.tot.cost) : '—'], ['本地推展示', r => r.oe && r.oe.tot ? fmt(r.oe.tot.show) : '—'], ['本地推点击', r => r.oe && r.oe.tot ? fmt(r.oe.tot.click) : '—'], ['发作品', r => r.posts ? r.posts.n : '—'], ['作品播放', r => r.posts && r.posts.vn ? fmt(r.posts.views) : '—'], ['好评', r => fmt(V(r, 'newGood'))], ['中差评', r => fmt(V(r, 'newBad'))], ['评分', r => r.score || '—'], ['有数的天', r => `${(r.uv && r.uv.n) || 0}/${r.n}`]];
+  const table = `<div class="tw"><table><thead><tr><th>${UN[j.unit]}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${S.slice().reverse().map(r => `<tr><td class="fx">${esc(r.label)}</td>${cols.map(c => `<td class="mono">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const prod = j.prod.length ? `<div class="tw"><table><thead><tr><th>套餐</th><th>成交券</th><th>成交额</th><th>均价</th><th>核销券</th><th>核销额</th><th>退款券</th><th>核销 ÷ 成交</th></tr></thead><tbody>${j.prod.map(x => `<tr><td>${esc(x.name)}</td><td class="mono">${fmt(x.payCnt)}</td><td class="mono">${money(x.payAmt)}</td><td class="mono">${x.payCnt ? money(x.payAmt / x.payCnt) : '—'}</td><td class="mono">${fmt(x.verCnt)}</td><td class="mono">${money(x.verAmt)}</td><td class="mono">${fmt(x.refCnt)}</td><td class="mono">${x.payCnt ? Math.round(x.verCnt / x.payCnt * 100) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段没有团购商品的数。</p>';
+  const words = j.words.length ? `<div class="tw"><table><thead><tr><th>搜索词</th><th></th><th>曝光次数</th><th>曝光人数</th><th>点击</th><th>成交人数</th><th>上榜天数</th></tr></thead><tbody>${j.words.map(w => `<tr><td>${esc(w.q)}</td><td>${w.store ? '<span class="pill ok">带店名</span>' : '<span class="pill">品牌词</span>'}</td><td class="mono">${fmt(w.pv)}</td><td class="mono">${fmt(w.uv)}</td><td class="mono">${fmt(w.click)}</td><td class="mono">${fmt(w.pay)}</td><td class="mono">${w.days}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段搜索词榜单（前 100 个词）里没有带品牌或这家店店名的词。</p>';
+  const posts = j.posts.length ? `<div class="tw"><table><thead><tr><th>发布</th><th>号</th><th>标题</th><th>播放</th><th>互动</th><th>互动率</th><th></th></tr></thead><tbody>${j.posts.map(x => `<tr><td class="mono">${x.ds.slice(5)}</td><td>${esc(x.kind)} ${esc(x.acc)}</td><td>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || '没写标题')}</a>` : esc(x.title || '没写标题')}${x.boosted ? ' <span class="pill shift">已投流</span>' : ''}</td><td class="mono">${fmt(x.views)}${j.med && x.views >= j.med * 2 ? ' <span class="pill ok">高于平时一倍</span>' : ''}</td><td class="mono">${fmt(x.eng)}</td><td class="mono">${x.views ? (x.eng / x.views * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">近 30 天飞书里没有认到这家店的作品${j.postErr ? '（' + esc(j.postErr) + '）' : '（区域定位没填、标题里也没有店名的认不出来）'}。</p>`;
+  return head(j, '🎵 抖音') + `<div class="card bar"><h2>${esc(j.store)} · 抖音 <span class="note">${esc(cl)}，按每天平均</span></h2><ul class="focus">${focus.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p class="note">这里只摆事实，不替你决定投不投。老师的顺序：先看消耗，再看目标；种草（互动 / 曝光 / 门店浏览）看「有没有人来查店」，成交（全域）看「卖出去、来吃了没有」；平台归的到店和收银台的桌数分开看。</p></div>
+    <div class="card"><h2>重点看这几项 <span class="note">（${esc(cl)}）</span></h2><div class="kgrid">${kpis}</div></div>
+    <div class="card"><h2>按${UN[j.unit]}看走势</h2>${charts}</div>
+    <div class="card"><h2>按${UN[j.unit]}明细</h2>${table}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 套餐卖得怎么样</h2>${prod}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 抖音上搜到我们的词 <span class="note">（来客账户的搜索词榜单，前 100 个词，整个账户的；带店名/商圈的才算这家店）</span></h2>${words}</div>
+    <div class="card"><h2>近 30 天这家店的作品 <span class="note">（飞书抖音矩阵号 + 素人号，按播放排）</span></h2>${posts}</div>`;
+}
+
+/* ---------- 小红书 ---------- */
+function xhsOver(j) {
+  return `<div class="card"><h2>📕 小红书 · 每家店 <span class="note">（搜索看近 7 天 vs 前 7 天；笔记看近 30 天；点一家店看日 / 周 / 月）</span></h2>
+  <p class="note">数从哪来：聚光关键词工具里品牌词每天搜索量（带店名/商圈的词才算这家店）、飞书小红书矩阵号（笔记门店）、聚光报表（计划名里带店名/商圈的才算这家店）。小柱 = 近 14 天每天带店名的搜索量，亮的是近 7 天。${j.noStore ? `近 30 天另有 ${j.noStore} 篇笔记没写门店，没算进任何一家店。` : ''}</p>
+  ${j.postErr ? `<p class="note amb">飞书笔记没读到：${esc(j.postErr)}</p>` : ''}
+  <div class="sgrid">${j.rows.map(r => `<button class="scard" data-bstore="${esc(r.store)}"><h3>${esc(r.store)}</h3>${spark(r.spark)}
+    <div class="kv"><span>带店名的搜索 / 天</span><span class="mono">${fmt(avgD(r.sS))} ${chgH(r.sS, 0, 1)}</span></div>
+    <div class="kv"><span>近 30 天发笔记</span><span class="mono">${r.notes30} 篇（${r.vn30} 篇填了小眼睛）</span></div>
+    <div class="kv"><span>这些笔记的小眼睛</span><span class="mono">${r.vn30 ? fmt(r.views30) : '—'}</span></div>
+    <div class="kv"><span>互动率</span><span class="mono">${pct(r.er30)}</span></div>
+    <div class="kv"><span>已投流的笔记</span><span class="mono">${r.boosted30} 篇</span></div>
+    <div class="kv"><span>聚光近 7 天花费</span><span class="mono">${r.jgOk ? (r.jg == null ? '<span class="faint">分不出这家店</span>' : money(r.jg)) : '<span class="faint">没有数</span>'}</span></div></button>`).join('')}</div></div>`;
+}
+function xhsDetail(j) {
+  const S = j.series, C = j.C, P = j.P, K = j.cards, cl = `${j.cur.label}（${j.cur.a.slice(5)}–${j.cur.b.slice(5)}）比 ${j.prv.label}`;
+  const jg = C.jg, jt = jg.ok && jg.tot, cpc = jt && jt.click ? jt.cost / jt.click : null, ctr = jt && jt.show ? jt.click / jt.show * 100 : null, cpm = jt && jt.show ? jt.cost / jt.show * 1000 : null, cpe = jt && jt.inter ? jt.cost / jt.inter : null;
+  const jgTxt = !jg.ok ? (jg.before ? '这段时间聚光还没开始拉数' : '聚光没有数') : !jt ? `聚光计划名里都没有这家店的店名/商圈词，分不出这家店花了多少（整个账户这段花 ${money(jg.all.cost)}）` : `计划名认到这家店：${jg.plans.map(esc).join('、')}`;
+  const last = S[S.length - 1].syb;
+  const focus = [
+    `<b>有没有人搜这家店</b>：带店名/商圈的品牌词搜索每天 ${fmt(avgD(K.sS))} ${chgH(K.sS)}；整个品牌词每天 ${fmt(avgD(K.sB))} ${chgH(K.sB)}。品牌总搜索只看趋势，不能当成新增客人数。`,
+    `<b>内容发够了没有</b>：这一段发了这家店 ${C.n} 篇（${j.prv.label} ${P.n} 篇），${C.vn} 篇填了小眼睛${C.n && C.vn < C.n / 2 ? '：不到一半，小眼睛、搜阅比都先不算，请营销部补填' : ''}；小眼睛合计 ${C.vn ? fmt(C.views) : '—'}，互动率 ${pct(K.er.c)} ${chgR(K.er.c, K.er.p)}。`,
+    `<b>阅读有没有带来搜索（搜阅比）</b>：${last.v != null ? `${last.v}%（${fmt(last.s)} 次带店名的搜索 ÷ ${fmt(last.r)} 小眼睛）` : `先不算：${esc(last.why)}`}。老师的口径是同一批笔记「阅读后搜索 ÷ 阅读」，越高越好；我们没有灵犀，用的是这家店的搜索 ÷ 这一段发的这家店笔记的小眼睛，只能自己和自己比。阅读好、搜索没跟上，要回去复盘「为什么要搜这家」。`,
+    `<b>聚光花得值不值</b>：${jgTxt}${jt ? `：花 ${money(jt.cost)}，展示 ${fmt(jt.show)}、点击 ${fmt(jt.click)}、互动 ${fmt(jt.inter)}；点击率 ${ctr == null ? '算不了' : ctr.toFixed(2) + '%'}、点击均价 ${cpc == null ? '算不了' : money(cpc)}、千次展示 ${cpm == null ? '算不了' : money(cpm)}、每个互动 ${cpe == null ? '算不了' : money(cpe)}${P.jg.ok && P.jg.tot ? `（${j.prv.label}花 ${money(P.jg.tot.cost)}）` : ''}` : ''}。逐词出价、大盘价、实际位次在「投放档案 → 6 盯盘」里看。`,
+    `<b>有没有能投的笔记</b>：${j.med != null ? `这家店笔记小眼睛中位数 ${fmt(j.med)}，比它高一倍以上的是好苗子（见下面「近 30 天笔记」，有合作码才能投）` : '这家店还没有填了小眼睛的笔记'}。`,
+  ];
+  const kpis = [
+    kc('带店名的搜索 / 天', fmt(avgD(K.sS)), chgH(K.sS), '聚光关键词工具，带这家店店名/商圈的品牌词', 1),
+    kc('品牌词搜索 / 天', fmt(avgD(K.sB)), chgH(K.sB), '整个品牌（也是大排档 / yes大排档 …），各店一样'),
+    kc('发笔记', C.n + ' 篇', `<span class="note">${esc(j.prv.label)} ${P.n} 篇</span>`, `${C.vn} 篇填了小眼睛`, 1),
+    kc('小眼睛合计', C.vn ? fmt(C.views) : '—', P.vn ? `<span class="note">${esc(j.prv.label)} ${fmt(P.views)}</span>` : '', '按发布日期算到这一段，是现在的累计数'),
+    kc('互动率', pct(K.er.c), chgR(K.er.c, K.er.p), '赞藏评分 ÷ 小眼睛（只算填了小眼睛的）'),
+    kc('搜阅比', last.v != null ? last.v + '%' : '<span class="faint">先不算</span>', '', last.v != null ? '带店名的搜索 ÷ 这家店笔记小眼睛' : esc(last.why), 1),
+    kc('已投流的笔记', C.boosted + ' 篇', '', '飞书「投流状态」= 已投流'),
+    kc('聚光花费', jt ? money(jt.cost) : '<span class="faint">—</span>', '', jgTxt),
+    kc('聚光点击均价', cpc == null ? '—' : money(cpc), '', '花费 ÷ 点击'),
+    kc('聚光点击率', ctr == null ? '—' : ctr.toFixed(2) + '%', '', '点击 ÷ 展示'),
+  ].join('');
+  const V = (r, f) => r[f] && r[f].v != null ? r[f].v : null;
+  const charts = [
+    chart(S, { t: '① 有没有人搜这家店：带店名的搜索（柱）· 品牌词总搜索（线）', bars: [{ n: '带店名/商圈的搜索', c: '#ff6b81', get: r => V(r, 'sS') }], line: { n: '品牌词总搜索', c: '#ffb547', get: r => V(r, 'sB') }, xl }),
+    chart(S, { t: '② 内容：这一段发了几篇（柱）· 这些笔记的小眼睛（线）', note: '飞书只读最近 130 天；小眼睛是现在的累计数，按发布那天算', bars: [{ n: '发笔记篇数', c: '#a78bfa', get: r => r.old ? null : r.notes.n }], line: { n: '小眼睛', c: '#4cc9f0', get: r => r.notes.vn ? r.notes.views : null }, xl }),
+    chart(S, { t: '③ 搜阅比（%）', note: '「无」= 先不算（鼠标放到明细表里看原因）', bars: [{ n: '搜阅比 %', c: '#3ddc97', get: r => r.syb.v }], xl }),
+    chart(S, { t: '④ 聚光花在这家店的钱（柱）· 点击均价（线）', note: S.some(r => r.jg && r.jg.tot) ? '' : '计划名里没认到这家店，柱子都是「无」', bars: [{ n: '聚光花费', c: '#ff6b6b', m: 1, get: r => r.jg && r.jg.tot ? r.jg.tot.cost : null }], line: { n: '点击均价', c: '#ffb547', get: r => r.jg && r.jg.tot && r.jg.tot.click ? r.jg.tot.cost / r.jg.tot.click : null, f: v => v.toFixed(2) }, xl }),
+  ].join('');
+  const cols = [['带店名搜索', r => fmt(V(r, 'sS'))], ['品牌词搜索', r => fmt(V(r, 'sB'))], ['发笔记', r => r.old ? '—' : r.notes.n], ['填了小眼睛', r => r.old ? '—' : r.notes.vn], ['小眼睛', r => r.notes.vn ? fmt(r.notes.views) : '—'], ['互动', r => r.old ? '—' : fmt(r.notes.eng)], ['互动率', r => r.notes.views ? (r.notes.engV / r.notes.views * 100).toFixed(1) + '%' : '—'], ['搜阅比', r => r.syb.v != null ? r.syb.v + '%' : `<span class="faint" title="${esc(r.syb.why)}">先不算</span>`], ['已投流', r => r.old ? '—' : r.notes.boosted], ['聚光花费', r => r.jg && r.jg.tot ? money(r.jg.tot.cost) : '—'], ['聚光展示', r => r.jg && r.jg.tot ? fmt(r.jg.tot.show) : '—'], ['聚光点击', r => r.jg && r.jg.tot ? fmt(r.jg.tot.click) : '—'], ['搜索有数的天', r => `${(r.sS && r.sS.n) || 0}/${r.n}`]];
+  const table = `<div class="tw"><table><thead><tr><th>${UN[j.unit]}</th>${cols.map(c => `<th>${c[0]}</th>`).join('')}</tr></thead><tbody>${S.slice().reverse().map(r => `<tr><td class="fx">${esc(r.label)}</td>${cols.map(c => `<td class="mono">${c[1](r)}</td>`).join('')}</tr>`).join('')}</tbody></table></div>`;
+  const words = j.words.length ? `<div class="tw"><table><thead><tr><th>搜索词</th><th>${esc(j.cur.label)}搜索量</th><th>有数的天</th></tr></thead><tbody>${j.words.map(w => `<tr><td>${esc(w.q)}</td><td class="mono">${fmt(w.v)}</td><td class="mono">${w.days}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段没有带这家店店名/商圈的品牌词搜索数（关键词工具里搜不到，或者还没拉到）。</p>';
+  const kw = jg.ok && jg.kw && jg.kw.length ? `<div class="tw"><table><thead><tr><th>聚光关键词（整个账户）</th><th>花费</th><th>展示</th><th>点击</th><th>点击均价</th><th>点击率</th></tr></thead><tbody>${jg.kw.map(x => `<tr><td>${esc(x.name)}</td><td class="mono">${money(x.cost)}</td><td class="mono">${fmt(x.show)}</td><td class="mono">${fmt(x.click)}</td><td class="mono">${x.click ? money(x.cost / x.click) : '—'}</td><td class="mono">${x.show ? (x.click / x.show * 100).toFixed(2) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : '<p class="note">这一段聚光没有关键词花费。</p>';
+  const posts = j.posts.length ? `<div class="tw"><table><thead><tr><th>发布</th><th>号</th><th>标题</th><th>小眼睛</th><th>互动</th><th>互动率</th></tr></thead><tbody>${j.posts.map(x => `<tr><td class="mono">${x.ds.slice(5)}</td><td>${esc(x.acc)}</td><td>${x.url ? `<a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title || '没写标题')}</a>` : esc(x.title || '没写标题')}${x.boosted ? ' <span class="pill shift">已投流</span>' : ''}</td><td class="mono">${x.views == null ? '<span class="faint">没填</span>' : fmt(x.views)}${j.med && x.views >= j.med * 2 ? ' <span class="pill ok">高于平时一倍</span>' : ''}</td><td class="mono">${fmt(x.eng)}</td><td class="mono">${x.views ? (x.eng / x.views * 100).toFixed(1) + '%' : '—'}</td></tr>`).join('')}</tbody></table></div>` : `<p class="note">近 30 天飞书里没有这家店的笔记${j.postErr ? '（' + esc(j.postErr) + '）' : '（笔记门店没填的认不出来）'}。</p>`;
+  return head(j, '📕 小红书') + `<div class="card bar"><h2>${esc(j.store)} · 小红书 <span class="note">${esc(cl)}</span></h2><ul class="focus">${focus.map(x => `<li>${x}</li>`).join('')}</ul>
+    <p class="note">这里只摆事实，不替你决定投不投。老师讲的小红书四层：付费位次和份额（定向报表）→ 自然内容可见度 → 笔记带动搜索（搜阅比）→ 品牌和生意。点击费、互动成本、千展没有通用的线，只看水平和趋势。${j.noStore ? `近 130 天另有 ${j.noStore} 篇笔记没写门店，没算进任何一家店。` : ''}</p></div>
+    <div class="card"><h2>重点看这几项 <span class="note">（${esc(cl)}）</span></h2><div class="kgrid">${kpis}</div></div>
+    <div class="card"><h2>按${UN[j.unit]}看走势</h2>${charts}</div>
+    <div class="card"><h2>按${UN[j.unit]}明细</h2>${table}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 搜这家店的词</h2>${words}</div>
+    <div class="card"><h2>${esc(j.cur.label)} · 聚光关键词 <span class="note">（报表只有整个账户的，不分店）</span></h2>${kw}</div>
+    <div class="card"><h2>近 30 天这家店的笔记 <span class="note">（飞书小红书矩阵号，按小眼睛排）</span></h2>${posts}</div>`;
+}
+setView('dy');
+loadList().catch(e => { $('#main').innerHTML = `<div class="card bad">${esc(e.message)}</div>`; });
+</script>

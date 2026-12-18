@@ -94,6 +94,7 @@
 - 研发中台进程：`bot/index.js` 用 child_process.fork 起 `bot/rd/server.js`（端口 cfg.rdPort，默认 18920；挂了退避重启，不影响机器人）；web.js 把 `/cockpit/rd/*` 转过去，`/cockpit/rd-int/*` 凭每次启动随机的内部口令（请求头 x-rd-secret）给它只读爆品库（q、img）和两个 POST（kw、add）。
 - `dprank.js` 点评热门榜排名（12-18）：插件 2.33.8（extension/dprankrun.js）在经营参谋「取数报表」里每天生成一份只勾「点评热门榜榜单排名」的报表、页面里下载交 `/lib/dprank/need|ingest`，存 `data/dprank/`；第一次往前补到 2025-01-01。`view()` 给驾驶舱投放「⭐ 点评榜单」页签（`/api/ads` 的 `rank`，老板和投流账号，营销部置空），把名次和推广通花费放一起，并用历史算停投前后名次变化。只读、不发消息。详见 CLAUDE.md 第 6 节。
 - `tl.js` + `tlrules.js` 投流 Agent（12-18 晚）：一家店一轮推广一份档案（`data/tl/`），八个环节照台账填；R01–R13 规则是纯函数（tlrules.js），`node scripts/check-tl.js` 29 条全过才能提交；`tick()` 每分钟看一次，提醒、8:00 晨报、调价后 60/90/120 分钟反馈都只私聊林总（开关 30 tlAgent，验证前默认关）；页面 `bot/cockpit/tl.html`；采集只读（聚光接口试一遍 `jgProbe`、插件 2.33.9 读大盘出价 `/lib/tl/need|ingest`，出价字段还没核对，核对前不用）。不调任何改投放、花钱、发券的接口。详见 CLAUDE.md 第 6 节。
+- `tlcourse.js` 投流 Agent 的主线（12-18 深夜）：照 12-17、12-18 投流课的顺序，四段 20 步（0→1 推广前、0→1 发布到首投、1→10、复盘），每步写了老师怎么说、现在做什么、怎么判断、过关标准、要填哪几块、带哪个小工具；纯数据 + `progress()`。页面 `bot/cockpit/tl.html`（`/cockpit/tl`）照它画；原来的看板和台账全表在 `bot/cockpit/tl-data.html`（`/cockpit/tl/data`）。改课程内容只改这个文件。详见 CLAUDE.md 第 6 节。
 - `tlboard.js` 投流 Agent 的抖音 / 小红书看板（12-18 夜）：每家店按日 / 周 / 月，只读现成的数（生意经、本地推、聚光、品牌词搜索、飞书内容表），接口 `/cockpit/api/tl/board`（只老板）。详见 CLAUDE.md 第 6 节。
 - `opsreport.js` 运营日报/周报/月报（营业额按实收 = 管家「营业收入」ordIncomeAmt，堂食/外卖也按各渠道实收，应收留在 gross 字段；管家优先、门店日报兜底；环比=上周同日，同比=去年同星期几），每天 8:00 私聊运营副总并抄送老板（开关 26 opsDaily）。
 
@@ -146,7 +147,7 @@
 - 其他：`feedback`、`chatmsgs`、`chats`、`rereaddaily`、`movebase`、`camp/*`、`studio/*`、`dbcheck`、`log`。
 - 驾驶舱登录后（只老板，运营账号 403）：`/cockpit/api/tijian`（体检真实数据）、`/cockpit/api/tuan/push`（POST，要请求头 x-rm-push: 1，手动推团购数据）、`/cockpit/api/zf/push`（POST，同样要 x-rm-push: 1，手动推桌访数据）；6 个 Agent 详情 `/cockpit/api/zf|tuan|rep|biz|content|ads`（GET，带 from/to，12-16 起 biz 可带 store=店名 只算一家店、mode=month 按整月算，6 个都多返回 months＝有数的月份名单，返回本期 + 对比期；对比期默认上一段同样天数，12-07 起可带 cf/ct 指定对比起止＝上周同期/上月同期/自定义，最多 120 天；`/api/zf` 还可带 store=店名只看一家店，返回 storeList）；爆品库网页版 `/cockpit/api/bp/*`（和插件那套一样）。攻略平台里的爆品库走 `/cockpit/gl/api/bp/*`（老板、运营；删帖只老板）。攻略平台「补登飞书」POST `/cockpit/gl/api/batch/<批次>/rereg {no, type?}`（只老板，12-07）：按链接找到飞书原来那一行补 笔记类型/城市/门店/合作码/后交的小红书链接，找不到那一行就不写。
 - 小红书品牌词：`xhskw/need`、`xhskw/ingest`（插件）。营销部驾驶舱（12-08）：营销部账号登录后只能 GET `/cockpit/api/state|content|ads|tuan|zf` 和 `/cockpit/api/m/*`（bot/mkt/api.js：ranks、accounts、tuan?store=、dyvisit、xhskw 等，全部只读、不含营业额），别的接口 403；新加的老板接口也要挡 `who === 'mkt'`。`/cockpit/api/content` 多返回 `ranks`（播放榜 日/周/月）。
-- 投流 Agent（12-18 晚）：页面 `/cockpit/tl`、接口 `/cockpit/api/tl/{schema,list,count,c,board}`（GET；board 是 12-18 夜加的抖音 / 小红书看板）和 `new / drill / save / ack / hide / probe`（POST），**只老板**，运营、营销部、投流账号都 403；插件 `/lib/tl/need`、`/lib/tl/ingest`（x-rm-key，读大盘出价）。
+- 投流 Agent（12-18 晚）：页面 `/cockpit/tl`（主线）和 `/cockpit/tl/data`（看板、台账全表）、接口 `/cockpit/api/tl/{schema,list,count,c,course,board}`（POST 另有 `check`＝勾主线清单）（GET；board 是 12-18 夜加的抖音 / 小红书看板）和 `new / drill / save / ack / hide / probe`（POST），**只老板**，运营、营销部、投流账号都 403；插件 `/lib/tl/need`、`/lib/tl/ingest`（x-rm-key，读大盘出价）。
 - 投放效果（12-09）：`/cockpit/api/adfx?from=&to=&cf=&ct=`（GET，老板；里面有营业额，运营、营销部都 403；投流账号 David 也能调，但不给营业额，也不带 12-16 加的投放结论 `vd`）。营销部那套只读接口 `/cockpit/api/m/*` 老板账号也能调了（12-09，内容 Agent 详情用 ranks、accounts，投放详情用 dyvisit、xhskw），运营账号照旧 403。12-18 起投流账号（David）取 `/cockpit/api/m/ranks` 时，`d3`（三天爆文帖）那一份每条多 `url`（原帖链接）、`code`（小红书合作码），没填的是空字符串；`day / week / month` 不带，营销部、老板拿到的和原来一样（web.js 的 `mktCall` 传 `links: who === 'ad'`）。
 - 公开（不要钥匙）：`/about`、`/dy/callback`、`/xhs/callback`、`/oe/callback`、演示版 `/demo/`、`/demo/ops`、`/demo/case` 和 `/demo/api/*`（12-15 加 `/demo/api/case`，只返回 demo-case.js 里的数）。
 - **有副作用的接口（导出、发消息、写表）不要并发调用**，曾经一次发了 4 份 Excel。
@@ -218,6 +219,7 @@
 
 ## 10. 更新记录
 
+- 2026-12-18（深夜，再改）：投流 Agent 的页面改成照课程走的主线（林总：前两版没按课程内容做）：从 0 到 1、从 1 到 10、复盘，四段 20 步，每一步写清老师怎么说、现在动手做什么、做到什么算过关，要填的表和小工具嵌在这一步里。新文件 bot/lib/tlcourse.js；原来的看板和台账挪到 /cockpit/tl/data。规则、提醒、采集没动。
 - 2026-12-18（傍晚）：老板驾驶舱 投放 → 小红书聚光 加「搜阅比」（林总上投流课定的）：品牌词搜索量 ÷ 我们自己笔记的小眼睛，按周、按月看。新文件 bot/lib/syb.js，新接口 /cockpit/api/syb（只老板）。没加新采集。
 - 2026-12-18（深夜）：投流 Agent 加「抖音」「小红书」两个看板（林总嫌第一版太简陋）：每家店点进去按日 / 周 / 月看图和明细，重点指标照老师讲的顺序排；没加新采集，只用现成的数。新文件 bot/lib/tlboard.js，接口 /cockpit/api/tl/board（只老板）。
 - 2026-12-18（夜里）：投流 Agent 第一版（林总的任务书）：新页面 /cockpit/tl 只老板，八个环节照台账填、带华强北演练数据，R01–R13 规则和 29 条验收全过，提醒只私聊林总，系统不动任何投放；老板驾驶舱加入口和投放卡片上的提醒；插件 2.33.9 读大盘出价（字段还没核对）。开关 30 默认关。

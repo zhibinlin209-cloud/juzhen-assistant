@@ -6,6 +6,7 @@
 'use strict';
 const fs = require('fs'), path = require('path');
 const R = require('./tlrules');
+const CO = require('./tlcourse'); /* 主线：照课程的顺序走（0→1、1→10、复盘），见 tlcourse.js */
 
 const bjNow = t => new Date((t || Date.now()) + 8 * 3600e3);
 const ymd = t => bjNow(t).toISOString().slice(0, 10);
@@ -265,9 +266,11 @@ function createTl({ dataDir, log, on, notify }) {
   function count() { let n = 0; for (const c of all().filter(c => !c.drill)) n += brief(c).open; return n; }
   async function api(sub, q, body, extra) {
     if (sub === 'schema') return { ok: true, schema: SCHEMA };
-    if (sub === 'list') return { ok: true, on: on(), list: all().map(brief), bid: st.bid || {}, probe: st.probe || null, morning: st.morning || '', morningErr: st.morningErr || '', stores: STORES.filter(s => !CLOSED.test(s)) };
+    if (sub === 'list') return { ok: true, on: on(), list: all().map(c => Object.assign(brief(c), { prog: CO.progress(c.course, c.sec, ymd(Date.now())) })), bid: st.bid || {}, probe: st.probe || null, morning: st.morning || '', morningErr: st.morningErr || '', stores: STORES.filter(s => !CLOSED.test(s)) };
     if (sub === 'count') return { ok: true, n: count() };
-    if (sub === 'c') { const c = load(q.id); if (!c || c.hide) return { ok: false, error: '没有这份档案' }; const ev = evaluate(c); return { ok: true, c, ev, schema: SCHEMA, syb: extra && extra.syb ? await extra.syb().catch(e => ({ ok: false, error: e.message })) : null }; }
+    if (sub === 'course') return { ok: true, phases: CO.PHASES, steps: CO.STEPS, back: CO.BACK, schema: SCHEMA };
+    if (sub === 'check') { const c = load(body.id); if (!c || c.hide) return { ok: false, error: '没有这份档案' }; const stp = CO.STEPS.find(x => x.id === body.step), i = +body.i; if (!stp || !(i >= 0 && i < stp.do.length)) return { ok: false, error: '没有这一条' }; c.course = c.course || {}; const d = c.course[stp.id] = c.course[stp.id] || {}; if (body.on) d[i] = Date.now(); else delete d[i]; save(c); return { ok: true, prog: CO.progress(c.course, c.sec, ymd(Date.now())) }; }
+    if (sub === 'c') { const c = load(q.id); if (!c || c.hide) return { ok: false, error: '没有这份档案' }; const ev = evaluate(c); return { ok: true, c, ev, schema: SCHEMA, prog: CO.progress(c.course, c.sec, ymd(Date.now())), open: Object.values(c.events || {}).filter(o => o.open), syb: extra && extra.syb ? await extra.syb().catch(e => ({ ok: false, error: e.message })) : null }; }
     if (sub === 'new') { const s = String(body.store || ''); if (s && (CLOSED.test(s) || !STORES.includes(s))) return { ok: false, error: '门店不在名单里（已闭店的不做）' }; const c = blank({ title: String(body.title || '').slice(0, 40) || `${s || '新门店'} 第 ${all().filter(x => (x.sec.store || {}).门店 === s && !x.drill).length + 1} 轮` }); if (s) c.sec.store.门店 = s; save(c); return { ok: true, id: c.id }; }
     if (sub === 'drill') { for (const c of all().filter(c => c.drill)) { c.hide = Date.now(); save(c); } const d = drill(ymd(Date.now())); const c = blank({ title: d.title, drill: true }); Object.assign(c.sec, d.sec); for (const p of Object.values(PARTS)) if (p.fixed) { const have = c.sec[p.key] || []; c.sec[p.key] = p.fixed.map(v => have.find(r => r[p.cols[0].k] === v) || { [p.cols[0].k]: v }); } save(c); return { ok: true, id: c.id }; }
     if (sub === 'save') {
