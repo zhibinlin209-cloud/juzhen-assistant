@@ -96,6 +96,7 @@
 - `tl.js` + `tlrules.js` 投流 Agent（12-18 晚）：一家店一轮推广一份档案（`data/tl/`），八个环节照台账填；R01–R13 规则是纯函数（tlrules.js），`node scripts/check-tl.js` 29 条全过才能提交；`tick()` 每分钟看一次，提醒、8:00 晨报、调价后 60/90/120 分钟反馈都只私聊林总（开关 30 tlAgent，验证前默认关）；页面 `bot/cockpit/tl.html`；采集只读（聚光接口试一遍 `jgProbe`、插件 2.33.9 读大盘出价 `/lib/tl/need|ingest`，出价字段还没核对，核对前不用）。不调任何改投放、花钱、发券的接口。详见 CLAUDE.md 第 6 节。
 - `tlcourse.js` 投流 Agent 的主线（12-18 深夜）：照 12-17、12-18 投流课的顺序，四段 20 步（0→1 推广前、0→1 发布到首投、1→10、复盘），每步写了老师怎么说、现在做什么、怎么判断、过关标准、要填哪几块、带哪个小工具；纯数据 + `progress()`。页面 `bot/cockpit/tl.html`（`/cockpit/tl`）照它画；原来的看板和台账全表在 `bot/cockpit/tl-data.html`（`/cockpit/tl/data`）。改课程内容只改这个文件。详见 CLAUDE.md 第 6 节。
 - `tlboard.js` 投流 Agent 的抖音 / 小红书看板（12-18 夜）：每家店按日 / 周 / 月，只读现成的数（生意经、本地推、聚光、品牌词搜索、飞书内容表），接口 `/cockpit/api/tl/board`（只老板）。详见 CLAUDE.md 第 6 节。
+- `tlsrc.js` + `tldiag.js` 投流 Agent 数据源和诊断（12-19）：插件 2.35.0 只读生意经、美团经营参谋、抖音指数、本地推、聚光，存 `data/tlsrc/`；诊断、素材榜、数据源三个页面（`/cockpit/tl/diag|mats|src`，只老板）。详见 CLAUDE.md 第 6 节。
 - `opsreport.js` 运营日报/周报/月报（营业额按实收 = 管家「营业收入」ordIncomeAmt，堂食/外卖也按各渠道实收，应收留在 gross 字段；管家优先、门店日报兜底；环比=上周同日，同比=去年同星期几），每天 8:00 私聊运营副总并抄送老板（开关 26 opsDaily）。
 
 ## 2. 怎么改、怎么上线
