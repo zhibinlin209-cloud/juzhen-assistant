@@ -119,13 +119,13 @@ function wordHtml() {
   const st = kw ? (kw.at && kw.at >= kw.req ? `插件 ${new Date(kw.at).toLocaleString('zh-CN', { hour12: false })} 查回来 ${kw.n} 个词` : kw.err ? `上次没查成：${kw.err}` : kw.req ? '已经排上，等装了插件的电脑去查（10 分钟内，要聚光登录着、插件 2.34.0）' : '') : '还没查过';
   const tr = w => `<tr><td><b>${h(w.q)}</b><div class="sm mute">${h(w.src)}</div></td><td><span class="tag">${h(w.kind)}</span></td>
     <td class="r">${w.monthpv == null ? '<span class="mute">待查</span>' : n0(w.monthpv)} ${w.size ? `<span class="tag ${w.size === '大词' ? 'big' : w.size === '中词' ? 'mid' : 'small'}">${w.size}</span>` : ''}</td>
-    <td class="r">${w.bid == null ? '—' : n2(w.bid)}</td><td class="r sm">${w.dyPv != null ? '抖音 ' + n0(w.dyPv) : w.xhsDay != null ? '小红书日均 ' + n0(w.xhsDay) : '—'}</td>
+    <td class="r">${w.bid == null ? '—' : n2(w.bid)}</td><td class="r">${(R.dyidx || {})[w.q] ? n0(R.dyidx[w.q].avg) + (R.dyidx[w.q].gd != null ? `<div class="sm mute">广东 ${h(R.dyidx[w.q].gd)}%</div>` : '') : '<span class="mute">待查</span>'}</td><td class="r sm">${w.dyPv != null ? '抖音 ' + n0(w.dyPv) : w.xhsDay != null ? '小红书日均 ' + n0(w.xhsDay) : '—'}</td>
     <td><span class="pick">${[['买', 'b'], ['只做内容', 'c'], ['暂缓', 'z']].map(([v, c]) => `<button class="${c} ${wd[w.q] === v ? 'on' : ''}" data-w="${h(w.q)}" data-v="${v}">${v}</button>`).join('')}</span></td></tr>`;
   return `<section class="sec"><h2><span class="no">5</span> 找词 · <span class="no">6</span> 选词 <small>候选 ${W.length} 个：顾客原话 + 课程五类词 + 卖得好的菜；已定 买 ${cnt('买')} · 只做内容 ${cnt('只做内容')} · 暂缓 ${cnt('暂缓')}</small></h2>
-   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn dk" id="kwGo">🔎 让插件去查词</button><span class="sm mute">${h(st)}</span></div>
-   <div class="sm mute" style="margin-top:4px">插件在聚光关键词规划工具里「以词推词」，把每个词的月搜索量查回来，再把推出来的上下游词也加进候选（一个词隔 1.5–3 秒，只读、不建计划）。参考出价那一栏还没核对，先不显示。</div>
+   <div style="display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-top:6px"><button class="btn dk" id="kwGo">🔎 让插件去查词</button><button class="btn" id="dyGo">🎵 让插件查抖音指数</button><span class="sm mute">${h(st)}</span></div>
+   <div class="sm mute" style="margin-top:4px">插件在聚光关键词规划工具里「以词推词」，把每个词的月搜索量查回来，再把推出来的上下游词也加进候选（一个词隔 1.5–3 秒，只读、不建计划）。参考出价那一栏还没核对，先不显示。抖音指数：先查选了「买」的词（没选就查前 12 个），课堂参考：搜索指数 × 1.6–2 约等于实际搜索量，只是估算；搜的人里广东占多少，看是本地客还是游客在搜。</div>
    ${R.p.tier ? `<div class="sm" style="margin-top:6px">您定的小红书日预算对应：<b>${h(R.p.tier.v)}</b> <span class="ref">课堂参考</span>；大词和小词不放一个计划</div>` : ''}
-   <div class="tw"><table class="g"><thead><tr><th>词</th><th>类别</th><th class="r">月搜索</th><th class="r">参考出价</th><th class="r">现在带来的搜索</th><th>买不买</th></tr></thead><tbody>${W.slice(0, OPEN.w ? 200 : 30).map(tr).join('')}</tbody></table></div>
+   <div class="tw"><table class="g"><thead><tr><th>词</th><th>类别</th><th class="r">月搜索</th><th class="r">参考出价</th><th class="r">抖音指数<br><span class="sm mute">30 天平均</span></th><th class="r">现在带来的搜索</th><th>买不买</th></tr></thead><tbody>${W.slice(0, OPEN.w ? 200 : 30).map(tr).join('')}</tbody></table></div>
    ${W.length > 30 ? `<div class="more" data-open="w">${OPEN.w ? '收起' : `还有 ${W.length - 30} 个 ▸`}</div>` : ''}
    ${gapBox(R.p.steps.a5.gap.concat(R.p.steps.a6.gap))} ${sl('a5', '找词')} · ${sl('a6', '选词')}</section>`;
 }
@@ -156,7 +156,7 @@ function render() {
   $('app').innerHTML = decHtml() + baseHtml() + crowdHtml() + compHtml() + selfHtml() + wordHtml() + matHtml() + planHtml();
 }
 async function load() {
-  if (!ID) { $('app').innerHTML = '<div class="sec">没带档案编号。<a href="/cockpit/tl">回主线开一轮</a></div>'; return; }
+  if (!ID) { const L = await get('list').catch(() => ({ list: [] })); const cs = (L.list || []).filter(c => !c.drill); $('app').innerHTML = '<div class="sec"><h2>选一份档案看准备包</h2>' + (cs.length ? cs.map(c => `<p><a href="/cockpit/tl/prep#${h(c.id)}" onclick="setTimeout(()=>location.reload(),50)">${h(c.title || c.id)}</a></p>`).join('') : '<p>还没有档案。</p>') + '<p><a href="/cockpit/tl">回主线开一轮</a>（选了门店会直接进准备包）</p></div>'; return; }
   try { const r = await get('prep?id=' + ID + (FRESH ? '&fresh=1' : '')); FRESH = 0; if (!r.ok) { $('app').innerHTML = `<div class="sec">${h(r.error || '没读到')}${r.nostore ? ` <a href="/cockpit/tl#/c/${h(ID)}/a1">去第 1 步选门店</a>` : ''}</div>`; return; } R = r; DEC = r.dec || {}; render(); }
   catch (e) { $('app').innerHTML = `<div class="sec">没读到：${h(e.message)}</div>`; }
 }
@@ -169,6 +169,7 @@ document.addEventListener('click', async e => {
   if (t.dataset.w) { const v = (DEC.wd || {})[t.dataset.w] === t.dataset.v ? '' : t.dataset.v; DEC.wd = Object.assign({}, DEC.wd, { [t.dataset.w]: v }); await save({ wd: { [t.dataset.w]: v } }, v ? `「${t.dataset.w}」${v}` : '已取消'); return; }
   if (t.dataset.m) { const v = (DEC.md || {})[t.dataset.m] === t.dataset.v ? '' : t.dataset.v; await save({ md: { [t.dataset.m]: v } }, v ? '素材：' + v : '已取消'); return; }
   if (t.id === 'saveDec') { const d = { crowd: DEC.crowd || '' }; document.querySelectorAll('[data-d]').forEach(x => { d[x.dataset.d] = x.value; }); t.disabled = true; await save(d, '拍板已保存'); return; }
+  if (t.id === 'dyGo') { const wd = DEC.wd || {}; let kws = R.p.words.filter(w => wd[w.q] === '买').map(w => w.q); if (!kws.length) kws = R.p.words.map(w => w.q); kws = kws.slice(0, 12); t.disabled = true; const r = await post('ask', { src: 'dyidx', kws }); toast(r.ok ? `排上了：${kws.length} 个词，插件去抖音指数查（一个词约 1 分钟，查完刷新这页）` : (r.error || '没排上')); return; }
   if (t.id === 'kwGo') { const seeds = R.p.words.filter(w => !/以词推词/.test(w.src)).map(w => w.q).slice(0, 30); t.disabled = true; const r = await post('prepset', { id: ID, seeds }); toast(r.ok ? `排上了：${seeds.length} 个词，等插件去查` : (r.error || '没排上')); await load(); }
 });
 load();

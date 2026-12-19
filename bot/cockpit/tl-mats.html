@@ -1,0 +1,46 @@
+<!-- 投流 Agent · 素材榜 v1（12-19）：哪条视频 / 笔记该留、该换。照课程 12.2：抖音建两张榜（种草榜、成交榜），小红书看点击、互动成本，和同批比；样本不够的不下结论。算法在 bot/lib/tldiag.js 的 mats()。只老板能开。 -->
+<title>素材榜 · 投流 Agent</title>
+<style>
+:root { --bg: #f4f5f7; --card: #fff; --ink: #111827; --mute: #667085; --line: #e4e7ec; --soft: #f2f4f7; }
+* { box-sizing: border-box; } body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.6 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 16px 20px 80px; } h1 { font-size: 20px; margin: 4px 0 2px; } .mute { color: var(--mute); } .sm { font-size: 12.5px; }
+.tabs { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; } .tabs button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 16px; cursor: pointer; } .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.sec { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 12px 0; } .sec h2 { font-size: 16px; margin: 0 0 4px; }
+.tw { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; } th { text-align: left; color: var(--mute); font-weight: 600; font-size: 12.5px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; } td { padding: 7px 8px; border-bottom: 1px solid var(--soft); vertical-align: top; } td.r, th.r { text-align: right; }
+.vd { display: inline-block; padding: 1px 10px; border-radius: 20px; font-weight: 700; font-size: 12.5px; white-space: nowrap; } .vd.保留 { background: #ecfdf3; color: #027a48; } .vd.换内容 { background: #fef3f2; color: #b42318; } .vd.复测 { background: #fffaeb; color: #b54708; } .vd.样本不足 { background: var(--soft); color: var(--mute); }
+.cnt { display: flex; gap: 10px; flex-wrap: wrap; margin: 6px 0; } .cnt span { background: var(--soft); border-radius: 8px; padding: 3px 10px; font-size: 13px; }
+</style>
+<div class="wrap">
+  <h1>⑤ 素材榜：哪条该留、哪条该换</h1>
+  <div class="mute">结论只写四种：<b>保留</b> / <b>复测</b> / <b>换内容</b> / <b>样本不足</b>，每条都写了为什么。和同一批、同一平台的素材比，不和别家比；最后留不留由投手和您定。</div>
+  <div class="tabs" id="tabs"><button class="on" data-k="dy">🎵 抖音视频</button><button data-k="xhs">📕 小红书笔记</button></div>
+  <div id="app" class="mute">读取中…</div>
+</div>
+<script>
+const $ = id => document.getElementById(id);
+const h = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = x => x == null || !isFinite(x) ? '—' : (x * 100).toFixed(x < 0.1 ? 1 : 0) + '%';
+const f2 = x => x == null ? '—' : (+x).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+const tm = t => t ? new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '—';
+let D = null, cur = 'dy';
+const cnt = L => { const c = {}; L.forEach(x => c[x.verdict] = (c[x.verdict] || 0) + 1); return '<div class="cnt">' + ['保留', '复测', '换内容', '样本不足'].filter(k => c[k]).map(k => `<span>${k} ${c[k]}</span>`).join('') + '</div>'; };
+function render() {
+  document.querySelectorAll('#tabs button').forEach(b => b.classList.toggle('on', b.dataset.k === cur));
+  let o = '';
+  if (cur === 'dy') {
+    const V = D.dy; if (!V) { $('app').innerHTML = '<div class="sec">插件还没读过生意经的视频分析（插件更新到 2.35.0 后每天 9:30 以后读一次）。</div>'; return; }
+    const row = v => `<tr><td><span class="vd ${h(v.verdict)}">${h(v.verdict)}</span></td><td>${h(v.title)}<div class="sm mute">${h(v.who || '')} · ${h(v.type || '')}</div></td><td class="r">${f2(v.play)}</td><td class="r">${f2(v.all)}</td><td class="r">${f2(v.direct)}</td><td class="r">${f2(v.seed)}</td><td class="r">${f2(v.k)}</td><td class="sm">${h(v.why || '')}</td></tr>`;
+    const head = '<tr><th>结论</th><th>视频</th><th class="r">播放</th><th class="r">总成交价值</th><th class="r">直接成交</th><th class="r">种草价值</th><th class="r">每千次播放成交</th><th>为什么</th></tr>';
+    o += `<div class="sec"><div class="mute sm">生意经 → 视频分析，${h(V.range[0])}～${h(V.range[1])}，读于 ${tm(V.at)}。比的是「每千次播放带来多少成交」，同批前三分之一保留、后三分之一换内容（系统暂定）；播放不到 ${D.th.minPlay} 次的先不判断。</div>${cnt(V.all)}</div>`;
+    o += `<div class="sec"><h2>种草榜（按种草价值）</h2><div class="mute sm">课程：种草榜看播放后有没有人去搜、去看门店——这里用平台算的「种草价值」（看过视频、后来在别处成交的钱）。</div><div class="tw"><table>${head}${V.seed.map(row).join('')}</table></div></div>`;
+    o += `<div class="sec"><h2>成交榜（按直接成交）</h2><div class="tw"><table>${head}${V.pay.map(row).join('')}</table></div></div>`;
+  } else {
+    const X = D.xhs; if (!X) { $('app').innerHTML = '<div class="sec">插件还没读过聚光的笔记报表（插件更新到 2.35.0 后每天 10:40 以后读一次）。</div>'; return; }
+    o += `<div class="sec"><div class="mute sm">聚光 → 笔记报表，${h(X.range[0])}～${h(X.range[1])}，读于 ${tm(X.at)}。账户平均点击率 ${pct(X.avg.ctr)}、平均互动成本 ${f2(X.avg.cpi)} 元；点击不到 ${D.th.minClick} 或花费不到 ${D.th.minFee} 元的先不判断（系统暂定）。课程：弱的换封面、补拍、换主力，同一条 SOC 素材测 2–3 次还占不住位就换。</div>${cnt(X.notes)}</div>`;
+    o += `<div class="sec"><div class="tw"><table><tr><th>结论</th><th>笔记</th><th class="r">花费</th><th class="r">展现</th><th class="r">点击</th><th class="r">点击率</th><th class="r">点击均价</th><th class="r">互动</th><th class="r">互动成本</th><th>为什么</th></tr>${X.notes.map(n => `<tr><td><span class="vd ${h(n.verdict)}">${h(n.verdict)}</span></td><td>${h(n.title || n.id)}<div class="sm mute">${h(n.id)}</div></td><td class="r">${f2(n.fee)}</td><td class="r">${f2(n.imp)}</td><td class="r">${f2(n.click)}</td><td class="r">${pct(n.ctr)}</td><td class="r">${f2(n.acp)}</td><td class="r">${f2(n.inter)}</td><td class="r">${f2(n.cpi)}</td><td class="sm">${h(n.why)}</td></tr>`).join('')}</table></div></div>`;
+  }
+  $('app').innerHTML = o;
+}
+document.addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) { cur = b.dataset.k; render(); } });
+(async () => { try { const r = await fetch('/cockpit/api/tl/mats', { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 401) { location.href = '/cockpit/login'; return; } D = await r.json(); if (D.ok === false) throw new Error(D.error); render(); } catch (e) { $('app').textContent = '没读到：' + e.message; } })();
+</script>

@@ -1,0 +1,64 @@
+<!-- 投流 Agent · 诊断 v1（12-19，林总：「丢一个户给你，你要能判断行不行；不行是计划、素材，还是人群年龄地区等设置的问题」）。数和判断都由服务器 bot/lib/tldiag.js 照课程算（8 层从上往下查，第一个断的层是主因），这页只管画；只老板能开（web.js /tl/diag）。 -->
+<title>诊断 · 投流 Agent</title>
+<style>
+:root { --bg: #f4f5f7; --card: #fff; --ink: #111827; --mute: #667085; --line: #e4e7ec; --soft: #f2f4f7; --red: #d92d20; --redbg: #fef3f2; --yel: #b54708; --yelbg: #fffaeb; --grn: #039855; --grnbg: #ecfdf3; --acc: #2563eb; }
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--bg); color: var(--ink); font: 14.5px/1.6 "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif; }
+.wrap { max-width: 1280px; margin: 0 auto; padding: 16px 20px 80px; }
+h1 { font-size: 20px; margin: 4px 0 2px; } .mute { color: var(--mute); } .sm { font-size: 12.5px; }
+.tabs { display: flex; gap: 8px; margin: 12px 0; flex-wrap: wrap; } .tabs button { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 10px; padding: 8px 16px; cursor: pointer; } .tabs button.on { background: var(--ink); color: #fff; border-color: var(--ink); }
+.verdict { background: var(--card); border: 1px solid var(--line); border-left: 8px solid var(--grn); border-radius: 14px; padding: 14px 18px; margin-bottom: 14px; font-size: 17px; font-weight: 700; } .verdict.bad { border-left-color: var(--red); } .verdict.look { border-left-color: var(--yel); } .verdict small { display: block; font-weight: 400; font-size: 13px; color: var(--mute); }
+.ly { display: grid; grid-template-columns: 34px 180px minmax(0, 1fr); gap: 12px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; padding: 10px 14px; margin: 6px 0; align-items: start; }
+.ly.bad { background: var(--redbg); border-color: #fecdca; } .ly.look { background: var(--yelbg); border-color: #fedf89; } .ly.none { opacity: .62; } .ly.first { box-shadow: 0 0 0 3px #fda29b; }
+.ly .no { width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; font-weight: 800; background: var(--soft); } .ly.ok .no { background: var(--grnbg); color: var(--grn); } .ly.bad .no { background: var(--red); color: #fff; } .ly.look .no { background: #fec84b; }
+.ly .nm b { display: block; } .ly .nm span { font-size: 12px; color: var(--mute); }
+.ly .fx { margin: 2px 0; } .ly .why { color: #b42318; font-weight: 600; } .ly.look .why { color: var(--yel); } .ly .fix { font-size: 13px; color: #475467; border-left: 3px solid #d0d5dd; padding-left: 8px; margin-top: 4px; }
+.sec { background: var(--card); border: 1px solid var(--line); border-radius: 14px; padding: 14px 16px; margin: 14px 0; } .sec h2 { font-size: 16px; margin: 0 0 6px; }
+.tw { overflow-x: auto; } table { border-collapse: collapse; width: 100%; font-variant-numeric: tabular-nums; font-size: 13.5px; } th { text-align: left; color: var(--mute); font-weight: 600; font-size: 12.5px; padding: 6px 8px; border-bottom: 1px solid var(--line); white-space: nowrap; } td { padding: 6px 8px; border-bottom: 1px solid var(--soft); } td.r, th.r { text-align: right; }
+.bars { display: grid; grid-template-columns: 90px minmax(0, 1fr) 54px; gap: 4px 8px; font-size: 13px; align-items: center; } .bars i { display: block; height: 10px; border-radius: 6px; background: #475467; }
+.grid2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 14px; }
+.btn { font: inherit; border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 5px 12px; cursor: pointer; } .btn.dk { background: var(--ink); color: #fff; border-color: var(--ink); }
+.legend { display: flex; gap: 14px; flex-wrap: wrap; font-size: 12.5px; color: var(--mute); margin: 4px 0 10px; } .legend i { display: inline-block; width: 10px; height: 10px; border-radius: 50%; margin-right: 4px; vertical-align: -1px; }
+@media (max-width: 720px) { .ly { grid-template-columns: 30px minmax(0, 1fr); } .ly .nm { grid-column: 2; } .ly .bd { grid-column: 1 / -1; } }
+</style>
+<div class="wrap">
+  <h1>④ 诊断：这个户行不行，问题在哪</h1>
+  <div class="mute">照课程的主线从上往下查 8 层：<b>第一个断的层就是主因</b>，下面的先不下结论。判断只用三种比法（和自己前一段比、和同账户同批比、和同行比）；写着「系统暂定」的线是系统先定的，您可以改。</div>
+  <div class="legend"><span><i style="background:#d92d20"></i>断了</span><span><i style="background:#fec84b"></i>要人看一眼</span><span><i style="background:#039855"></i>没问题</span><span><i style="background:#d0d5dd"></i>没数 / 不适用</span></div>
+  <div class="tabs" id="tabs"></div>
+  <div id="app" class="mute">读取中…</div>
+</div>
+<script>
+const API = '/cockpit/api/tl/';
+const $ = id => document.getElementById(id);
+const h = s => String(s ?? '').replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+const pct = x => x == null || !isFinite(x) ? '—' : (x * 100).toFixed(x < 0.1 ? 1 : 0) + '%';
+const f2 = x => x == null ? '—' : (+x).toLocaleString('zh-CN', { maximumFractionDigits: 2 });
+const tm = t => t ? new Date(t + 8 * 3600e3).toISOString().slice(5, 16).replace('T', ' ') : '—';
+async function get(p) { const r = await fetch(API + p, { credentials: 'same-origin', cache: 'no-store' }); if (r.status === 401) { location.href = '/cockpit/login'; throw new Error('没登录'); } if (r.status === 403) throw new Error('这是老板的页面'); return r.json(); }
+async function post(p, b) { const r = await fetch(API + p, { method: 'POST', credentials: 'same-origin', headers: { 'content-type': 'application/json' }, body: JSON.stringify(b || {}) }); return r.json(); }
+let D = null, cur = 'xhs';
+function bars(L, lab) { if (!L || !L.length) return '<div class="mute sm">没有数</div>'; const mx = Math.max(...L.map(x => x.p != null ? x.p : (x.v || 0))) || 1; return '<div class="bars">' + L.slice(0, 8).map(x => { const v = x.p != null ? x.p : x.v; return `<span>${h(x.n)}</span><span><i style="width:${Math.max(2, v / mx * 100)}%"></i></span><span class="r">${x.p != null ? pct(x.p) : f2(x.v)}</span>`; }).join('') + '</div>'; }
+function render() {
+  const P = D.plats.find(p => p.key === cur); if (!P) return;
+  $('tabs').innerHTML = D.plats.map(p => `<button class="${p.key === cur ? 'on' : ''}" data-k="${p.key}">${h(p.name)}</button>`).join('');
+  const fi = P.first, cls = fi >= 0 ? 'bad' : P.layers.some(l => l.state === 'look') ? 'look' : '';
+  let o = `<div class="verdict ${cls}">${h(P.verdict)}<small>${P.range ? `数的范围 ${h(P.range[0])}～${h(P.range[1])}，读于 ${tm(P.at)}` : ''}${P.sjyAt ? `；生意经读于 ${tm(P.sjyAt)}` : ''}</small></div>`;
+  o += P.layers.map((l, i) => `<div class="ly ${l.state}${i === fi ? ' first' : ''}"><div class="no">${l.n}</div><div class="nm"><b>${h(l.name)}</b><span>断了算「${h(l.kind)}」问题</span></div><div class="bd"><div class="fx">${h(l.fact)}</div>${l.why ? `<div class="why">${h(l.why)}</div>` : ''}${l.fix ? `<div class="fix">${h(l.fix)}</div>` : ''}</div></div>`).join('');
+  if (P.total) o += `<div class="sec"><h2>合计</h2><div class="mute">` + Object.entries({ 花费: P.total.fee ?? P.total.cost, 展示: P.total.imp ?? P.total.show, 点击: P.total.click, 点击率: pct(P.total.ctr), 点击均价: P.total.acp, 千次展示: P.total.cpm, 播放: P.total.play, 成交单: P.total.orders, 成交金额: P.total.gmv, 支付ROI: P.total.roi, 门店页: P.total.poi }).filter(([, v]) => v != null && v !== '—').map(([k, v]) => `${k} <b style="color:#111827">${typeof v === 'number' ? f2(v) : h(v)}</b>`).join(' · ') + '</div></div>';
+  if (P.camps && P.camps.length) {
+    if (cur === 'xhs') o += `<div class="sec"><h2>每个计划</h2><div class="tw"><table><tr><th>计划</th><th class="r">花费</th><th class="r">展现</th><th class="r">点击</th><th class="r">点击率</th><th class="r">点击均价</th><th class="r">互动成本</th><th class="r">有花费的天</th></tr>${P.camps.map(c => `<tr><td>${h(c.name)}</td><td class="r">${f2(c.fee)}</td><td class="r">${f2(c.imp)}</td><td class="r">${f2(c.click)}</td><td class="r">${pct(c.ctr)}</td><td class="r">${f2(c.acp)}</td><td class="r">${f2(c.cpi)}</td><td class="r">${c.nd}</td></tr>`).join('')}</table></div></div>`;
+    else o += `<div class="sec"><h2>每个项目</h2><div class="tw"><table><tr><th>项目</th><th>目标</th><th class="r">花费</th><th class="r">展示</th><th class="r">点击率</th><th class="r">千次展示</th><th class="r">播放</th><th class="r">3秒留住</th><th class="r">完播</th><th class="r">转化</th><th class="r">转化成本</th><th class="r">门店页</th><th class="r">成交单</th><th class="r">ROI</th></tr>${P.camps.map(c => `<tr><td>${h(c.name)}</td><td>${h(c.goal || '')}</td><td class="r">${f2(c.cost)}</td><td class="r">${f2(c.show)}</td><td class="r">${pct(c.ctr)}</td><td class="r">${f2(c.cpm)}</td><td class="r">${f2(c.play)}</td><td class="r">${pct(c.p3)}</td><td class="r">${pct(c.over)}</td><td class="r">${f2(c.conv)}</td><td class="r">${f2(c.cpc)}</td><td class="r">${f2(c.poi)}</td><td class="r">${f2(c.orders)}</td><td class="r">${f2(c.roi)}</td></tr>`).join('')}</table></div></div>`;
+  }
+  if (P.kws && P.kws.length) o += `<div class="sec"><h2>每个词（定向报表 · 最后一天的位次和占有率）</h2><div class="mute sm">占有率平台只给区间，这里取中间值；课程：要第一实际第二第三可以提价争位，已经第一但占有率只有四五成先看预算是不是花完了。</div><div class="tw"><table><tr><th>词</th><th>计划</th><th class="r">花费</th><th class="r">点击</th><th class="r">点击率</th><th class="r">点击均价</th><th class="r">平均位次</th><th class="r">首位占有率</th><th class="r">前三占有率</th><th class="r">前三点击占有率</th></tr>${P.kws.map(k => `<tr><td>${h(k.kw)}</td><td class="sm">${h(k.plan || '')}</td><td class="r">${f2(k.fee)}</td><td class="r">${f2(k.click)}</td><td class="r">${pct(k.ctr)}</td><td class="r">${f2(k.acp)}</td><td class="r">${f2(k.loc)}</td><td class="r">${pct(k.r1)}</td><td class="r">${pct(k.r3)}</td><td class="r">${pct(k.c3)}</td></tr>`).join('')}</table></div></div>`;
+  if (P.aud) o += `<div class="sec"><h2>钱花给了谁（受众，按花费）</h2><div class="grid2"><div><b>省份</b>${bars(P.aud.prov)}</div><div><b>城市</b>${bars(P.aud.city)}</div><div><b>年龄</b>${bars(P.aud.age)}</div>${P.aud.gender && P.aud.gender.length ? `<div><b>性别</b>${bars(P.aud.gender)}</div>` : ''}</div><div class="mute sm" style="margin-top:6px">拿这个和「真正来吃的人」对：桌访新客从哪来、生意经新客特征、美团顾客居住地（准备包第 2 步）。</div></div>`;
+  if (P.search && P.search.length) o += `<div class="sec"><h2>抖音搜索词（生意经）</h2><div class="tw"><table><tr><th>词</th><th class="r">曝光人数</th><th class="r">种草搜占比</th><th class="r">我们的曝光占比</th><th class="r">成交人数</th><th class="r">曝光→成交</th></tr>${P.search.map(x => `<tr><td>${h(x.q)}</td><td class="r">${f2(x.uv)}</td><td class="r">${pct(x.zc)}</td><td class="r">${pct(x.me)}</td><td class="r">${f2(x.pay)}</td><td class="r">${pct(x.cvr)}</td></tr>`).join('')}</table></div></div>`;
+  if (cur === 'dy') o += `<div class="sec"><h2>看以前投的</h2><div class="mute sm">本地推近 3 天没花钱时插件不读。要诊断以前那一波（比如 2026 年 4–7 月），选好日子让插件去拉一次，拉完这页就按那段数诊断。</div><p>从 <input type="date" id="hf" value="2026-07-01"> 到 <input type="date" id="ht" value="2026-07-23"> <button class="btn dk" id="hist">让插件去拉本地推这段的数</button> <a href="?hist=1">看已经拉过的那段</a></p></div>`;
+  $('app').innerHTML = o;
+}
+document.addEventListener('click', async e => {
+  const b = e.target.closest('[data-k]'); if (b) { cur = b.dataset.k; render(); return; }
+  if (e.target.id === 'hist') { const r = await post('ask', { src: 'lamp', from: $('hf').value, to: $('ht').value }); alert(r.ok ? r.text + '（拉完约 10–20 分钟后刷新这页，点「看已经拉过的那段」）' : r.error); }
+});
+(async () => { try { D = await get('diag' + (location.search.includes('hist=1') ? '?hist=1' : '')); if (D.ok === false) throw new Error(D.error); const bad = D.plats.find(p => p.first >= 0); if (bad) cur = bad.key; render(); } catch (e) { $('app').textContent = '没读到：' + e.message; } })();
+</script>

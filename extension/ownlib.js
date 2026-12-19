@@ -571,6 +571,54 @@
     finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TB.busy = false; forceRender(); }
   }
   setTimeout(() => autoTlBid(), 5 * 60e3); setInterval(() => autoTlBid(), 10 * 60e3); /* 服务器定节奏：没开开关、没有在投计划时不派活 */
+  /* ---------- 投流 Agent 数据源（林总 12-19：课程里的平台数据都接进来）：生意经、美团经营参谋、抖音指数、本地推、聚光，只读，服务器定节奏（每天/每周一次，两份之间隔 8 分钟以上） ---------- */
+  const TS = { busy: false };
+  async function autoTlSrc(force) {
+    if (TS.busy || TB.busy || XK.busy || DR.busy || DY.busy || TU.busy || JY.busy || GJ.busy || TG.busy) return; let dev = null; try { dev = await devInfo(); } catch (e) { }
+    const me = { dev: dev ? dev.id : '', v: chrome.runtime.getManifest().version };
+    let need; try { need = await srv(`/lib/tlsrc/need?dev=${me.dev}&v=${me.v}${force ? '&force=1' : ''}`); } catch (e) { if (force) gjlog('✗ 投流数据源：' + e.message); return; }
+    if (!need.need) { if (force) gjlog('投流数据源：' + (need.why || '现在不用读')); return; }
+    const t = need.task; TS.busy = true; forceRender(); let w = null;
+    const lim = (p, ms, m) => Promise.race([p, new Promise((_, rej) => setTimeout(() => rej(new Error(m)), ms))]);
+    const put = o => srv('/lib/tlsrc/ingest', Object.assign({}, me, { src: t.src, from: t.from, to: t.to, qid: t.qid, extra: t.extra }, o));
+    const stop = async er => { er = /no tab|no window|closed|removed/i.test(er) ? '读到一半窗口被关掉了' : /cannot access|error page/i.test(er) ? t.name + '的页面没打开（多半是当时网络不通）' : er; gjlog('✗ 投流数据源·' + t.name + '：' + er); try { await put({ err: er }); } catch (e) { } };
+    const LOGIN = { jg: /^https:\/\/ad\.xiaohongshu\.com\/(aurora|microapp)\//, sjy: /^https:\/\/www\.life-data\.cn\/(?!.*login)/, lamp: /^https:\/\/localads\.chengzijianzhan\.cn\/lamp\//, mt: /^https:\/\/ecom\.meituan\.com\/(?!.*(login|epassport))/, dyidx: /^https:\/\/trendinsight\.oceanengine\.com\// };
+    try {
+      gjlog(`打开${t.name}，读投流要用的数（${t.from}～${t.to}）…`);
+      w = await lim(chrome.windows.create({ url: t.src === 'dyidx' ? t.url : t.url, focused: false, width: 1280, height: 900, type: 'normal' }), 60e3, t.name + '的窗口 1 分钟没打开'); /* 每次自己新开窗口 */
+      const tab = w.tabs[0].id; await waitLoad(tab, 30000); await sleep(7000); const tb = await chrome.tabs.get(tab).catch(() => ({}));
+      if (!LOGIN[t.src].test(tb.url || '')) return await stop(`没登录${t.name}（页面跳到了登录页）：请在这个浏览器打开它登录`);
+      let d;
+      if (t.src === 'dyidx') {
+        d = { data: {} }; const errs = [];
+        for (const kw of t.kws) {
+          const one = {};
+          for (const tabName of t.tabs) {
+            try {
+              await chrome.tabs.update(tab, { url: `https://trendinsight.oceanengine.com/arithmetic-index/analysis?keyword=${encodeURIComponent(kw)}&tab=${tabName}&appName=aweme` });
+              await waitLoad(tab, 30000); await sleep(9000 + Math.random() * 4000);
+              const cur = await chrome.tabs.get(tab).catch(() => ({})); if (!LOGIN.dyidx.test(cur.url || '')) throw new Error('没登录抖音指数');
+              await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['tlsrcrun.js'] }), 60e3, '抖音指数页面 1 分钟没响应');
+              const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [tabName], func: tn => { try { return __rmTlsFiber(tn); } catch (e) { return { error: String(e && e.message || e) }; } } }), 60e3, '抖音指数页面 1 分钟没读完');
+              const x = (r && r.result) || { error: '页面没响应' }; if (x.error) { errs.push(kw + '·' + tabName + '：' + x.error); if (/没登录/.test(x.error)) throw new Error(x.error); } else one[tabName] = x;
+            } catch (e) { errs.push(kw + '·' + tabName + '：' + e.message); if (/没登录/.test(e.message)) return await stop(e.message); }
+          }
+          if (Object.keys(one).length) d.data[kw] = one;
+          await sleep(8000 + Math.random() * 6000); /* 一个词隔 8–14 秒，慢慢查 */
+        }
+        if (!Object.keys(d.data).length) return await stop('一个词都没读到（' + errs.slice(0, 3).join('；') + '）');
+        d.errs = errs;
+      } else {
+        await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', files: ['tlsrcrun.js'] }), 60e3, t.name + '页面 1 分钟没响应');
+        const [r] = await lim(chrome.scripting.executeScript({ target: { tabId: tab }, world: 'MAIN', args: [t], func: async tk => { try { return await window[tk.fn](tk); } catch (e) { return { error: String(e && e.message || e) }; } } }), 8 * 60e3, t.name + '页面 8 分钟没读完');
+        d = (r && r.result) || { error: '页面没响应' };
+      }
+      if (d.error) return await stop(d.error);
+      const j = await put({ data: d.data, errs: d.errs }); gjlog(j.ok ? `✓ 投流数据源·${t.name}：${j.text}` : `✗ 投流数据源·${t.name}：` + (j.error || '没存进去'));
+    } catch (e) { await stop(e.message); }
+    finally { try { if (w) await chrome.windows.remove(w.id); } catch (e) { } TS.busy = false; forceRender(); }
+  }
+  setTimeout(() => autoTlSrc(), 7 * 60e3); setInterval(() => autoTlSrc(), 10 * 60e3); /* 服务器定节奏：每天或每周一次，本地推没在花钱就不读 */
   setTimeout(() => autoDyl(), 6 * 60e3); setInterval(() => autoDyl(), 10 * 60e3); // 服务器按北京时间 9 点起放行，一天最多建 3 个任务
 
   // ---------- 同类爆款调研：在小红书搜同类关键词，读回近期高赞笔记 ----------
