@@ -29,7 +29,21 @@ async function keepAlive() {
     if (!side.length && !bg.length) await chrome.windows.create({ url: PANEL + '?auto=1', state: 'minimized', type: 'normal', focused: false });
   } catch (e) { }
 }
+/* 插件在后台开的读数窗口（登记在 winreg.js）：开它的页面没了 5 分钟、或开了超过 2 小时，就关掉，免得后台堆一堆窗口 */
+async function sweepWins() {
+  try {
+    const SS = chrome.storage.session; if (!SS) return;
+    const all = await SS.get(null), now = Date.now();
+    for (const [k, v] of Object.entries(all)) {
+      if (k.startsWith('rmpg_') && now - (v || 0) > 24 * 3600e3) { await SS.remove(k).catch(() => { }); continue; }
+      if (!k.startsWith('rmwin_') || !v) continue;
+      const hb = all['rmpg_' + v.pid] || 0;
+      if (now - hb > 5 * 60e3 || now - v.at > 2 * 3600e3) { try { await chrome.windows.remove(Number(k.slice(6))); } catch (e) { } await SS.remove(k).catch(() => { }); }
+    }
+  } catch (e) { }
+}
+chrome.windows.onRemoved.addListener(id => { try { chrome.storage.session.remove('rmwin_' + id); } catch (e) { } });
 chrome.alarms.create('rm-keepalive', { periodInMinutes: 5, delayInMinutes: 1 });
-chrome.alarms.onAlarm.addListener(a => { if (a.name === 'rm-keepalive') keepAlive(); });
+chrome.alarms.onAlarm.addListener(a => { if (a.name === 'rm-keepalive') { keepAlive(); sweepWins(); } });
 chrome.runtime.onStartup.addListener(() => setTimeout(keepAlive, 20000));
 chrome.runtime.onInstalled.addListener(() => setTimeout(keepAlive, 20000));
